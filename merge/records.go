@@ -18,7 +18,9 @@ import (
 // one is missing or of the wrong type, one is defined more than once, or a
 // record involved has no raw Tags. A missing record's error also wraps
 // gedcom.ErrUnknownXRef. FoldRepeatedEvents wraps it the same way for a
-// record named that is missing, of the wrong type or has no raw Tags.
+// record named that is missing, of the wrong type or has no raw Tags, and
+// FoldEvent for two events it cannot fold or that conflict with no
+// FoldEventOptions.NotePrefix.
 var ErrInvalidMerge = errors.New("invalid record merge")
 
 // RecordMergeOptions configures Individuals, Families, Sources and

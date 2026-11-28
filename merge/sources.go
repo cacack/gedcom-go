@@ -10,7 +10,8 @@ import (
 // document has; Drop is drop's, repointed, which it does not, so a caller
 // that wants its value (as a note, say) takes it from here. When drop itself
 // repeats such a line and keep has none, drop's first is carried and Keep is
-// that line, for each later one.
+// that line, for each later one. FoldEvent reports the lines of an event it
+// folds the same way (FoldReport.Conflicts), one level down.
 type Conflict struct {
 	Keep, Drop Substructure
 }
@@ -62,54 +63,14 @@ func Repositories(doc *gedcom.Document, keep, drop string, opts RecordMergeOptio
 	return mergeRecords(doc, gedcom.RecordTypeRepository, keep, drop, opts)
 }
 
-// onceTags is, per record type and GEDCOM version, the level-1 tags the
-// version's grammar allows at most once. The library's grammar tables are
-// generated into the validator, which merge does not import, so the tags are
-// listed here; TestOnceTagsMatchSpec holds the list to the cardinalities
-// vendored under testdata/spec.
-var onceTags = map[gedcom.RecordType]map[gedcom.Version][]string{
-	gedcom.RecordTypeSource: {
-		gedcom.Version55:  {"ABBR", "AUTH", "CHAN", "DATA", "PUBL", "REPO", "RIN", "TEXT", "TITL"},
-		gedcom.Version551: {"ABBR", "AUTH", "CHAN", "DATA", "PUBL", "RIN", "TEXT", "TITL"},
-		gedcom.Version70:  {"ABBR", "AUTH", "CHAN", "CREA", "DATA", "PUBL", "TEXT", "TITL"},
-	},
-	gedcom.RecordTypeRepository: {
-		gedcom.Version55:  {"ADDR", "CHAN", "NAME", "RIN"},
-		gedcom.Version551: {"ADDR", "CHAN", "NAME", "RIN"},
-		gedcom.Version70:  {"ADDR", "CHAN", "CREA", "NAME"},
-	},
-}
-
 // onceOnly returns the level-1 tags that may occur only once in a record of
-// type typ in doc: those of the version doc's header declares, else of the
-// version detected, else those every version allows only once. It is nil
-// for a record type merged without that rule (individuals and families).
+// type typ in doc, by its GEDCOM version (onceIn). It is nil for a record
+// type merged without that rule (individuals and families).
 func onceOnly(doc *gedcom.Document, typ gedcom.RecordType) map[string]bool {
-	byVersion := onceTags[typ]
-	if byVersion == nil {
+	if typ != gedcom.RecordTypeSource && typ != gedcom.RecordTypeRepository {
 		return nil
 	}
-	once := map[string]bool{}
-	if doc.Header != nil {
-		for _, v := range []gedcom.Version{doc.Header.DeclaredVersion, doc.Header.Version} {
-			if tags, ok := byVersion[v]; ok {
-				for _, tag := range tags {
-					once[tag] = true
-				}
-				return once
-			}
-		}
-	}
-	count := map[string]int{}
-	for _, tags := range byVersion {
-		for _, tag := range tags {
-			count[tag]++
-		}
-	}
-	for tag, n := range count {
-		once[tag] = n == len(byVersion)
-	}
-	return once
+	return onceIn(doc.Header, func(t onceTable) []string { return t[string(typ)].tags })
 }
 
 // collapsesRepeats reports whether merging two records of type typ removes a

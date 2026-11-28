@@ -39,7 +39,8 @@ it.
 [`docs/reference/gedcom-7-coverage.md`](../../../docs/reference/gedcom-7-coverage.md)
 from these files, and `internal/cmd/gengrammar` generates the validator's grammar
 tables (`validator/grammar_tables.go`) from them at `go generate` time, as do
-`internal/cmd/genplacement` (the decoder's placement tables) and
+`internal/cmd/genplacement` (the decoder's placement tables),
+`internal/cmd/genonce` (merge's once-only lines) and
 `internal/cmd/genforeign` (the converter's). `internal/payloadgrammar` reads
 `grammar.abnf` as a test oracle for the library's payload parsers; see
 [ADR 0013](../../../docs/decisions/0013-payload-grammar-oracle.md). They are
