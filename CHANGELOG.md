@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.18.0](https://github.com/cacack/gedcom-go/compare/v3.17.0...v3.18.0) (2026-11-28)
+
+
+### Features
+
+* **decoder:** keep extension subtags under a citation's DATA ([ca63aa7](https://github.com/cacack/gedcom-go/commit/ca63aa77b57781a2f5064e6cd64c53f8e2cf39dc)), closes [#974](https://github.com/cacack/gedcom-go/issues/974)
+* **merge:** fold one named event into another, reporting conflicts ([62b5d0e](https://github.com/cacack/gedcom-go/commit/62b5d0ea38ba2241c951097cce705b6f60ed5844)), closes [#973](https://github.com/cacack/gedcom-go/issues/973)
+
 ## [3.17.0](https://github.com/cacack/gedcom-go/compare/v3.16.0...v3.17.0) (2026-11-26)
 
 
