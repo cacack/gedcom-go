@@ -424,7 +424,7 @@ jobs:
           go-version: stable
 
       - name: Install apidiff
-        run: go install golang.org/x/exp/cmd/apidiff@v0.0.0-20260410095643-746e56fc9e2f
+        run: go install golang.org/x/exp/cmd/apidiff@v0.0.0-20260820142414-ca536658362e
 
       - name: Check API compatibility
         run: ./scripts/check-api-compat.sh
