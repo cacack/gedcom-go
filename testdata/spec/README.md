@@ -11,7 +11,9 @@ and `internal/cmd/gengrammar` generates the validator's grammar tables
 [ADR 0011](../../docs/decisions/0011-grammar-conformance-check.md).
 `internal/cmd/genplacement` generates the decoder's tag placement tables
 (`decoder/placement_gen.go`), which tell a misplaced standard tag
-(`MISPLACED_TAG`) from an unknown one.
+(`MISPLACED_TAG`) from an unknown one, and `internal/cmd/genonce` generates
+merge's table of the lines a structure may hold only once
+(`merge/once_gen.go`).
 
 | Directory | Where it came from |
 |-----------|--------------------|

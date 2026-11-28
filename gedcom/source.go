@@ -168,6 +168,17 @@ type SourceCitationData struct {
 	// DATA in every GEDCOM version, so a citation quoting two passages carries
 	// two entries. nil means the DATA block had no TEXT.
 	Text []*SourceText `json:",omitempty"`
+
+	// Tags are DATA's extension subtags (a leading underscore), each with its
+	// subordinate lines, such as the "_WWW https://..." Ancestry writes under
+	// a citation's DATA. Levels are relative to DATA: its DATA line is level
+	// 0, so a direct subtag is level 1, as SourceCitation.Tags is to the
+	// citation. The decoder fills it with copies of the raw lines, values as
+	// written, and the encoder writes it after DATE and TEXT, re-levelled
+	// under DATA. Only level-1 extension tags and their subordinates are
+	// written from it, and, as with SourceCitation.Tags, only when the record
+	// is written from its entity.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // SourceText is one TEXT substructure of a source citation's DATA block: a

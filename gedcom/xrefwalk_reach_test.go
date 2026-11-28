@@ -41,6 +41,7 @@ func fullyPopulatedRecords() []*Record {
 			NoteXRefs:  []string{"@CITE_NX@"},
 			Media:      []*MediaLink{{MediaXRef: "@CITE_OBJE@", NoteXRefs: []string{"@CITE_OBJE_NX@"}}},
 			Tags:       []*Tag{{Level: 1, Tag: "_LINK", XRef: "@CITE_TAG_X@", Value: "@CITE_TAG@"}},
+			Data:       &SourceCitationData{Tags: []*Tag{{Level: 1, Tag: "_LINK", Value: "@CITE_DATA_TAG@"}}},
 		}
 	}
 	assoc := func(x string) *Association {
@@ -216,7 +217,7 @@ func plantedPointers(t *testing.T) map[string]string {
 
 	var collect func(v reflect.Value, path string, depth int)
 	collect = func(v reflect.Value, path string, depth int) {
-		if depth > 8 || !v.IsValid() {
+		if depth > 10 || !v.IsValid() {
 			return
 		}
 		switch v.Kind() {
@@ -317,7 +318,7 @@ func TestApplyRewritesEveryPointerField(t *testing.T) {
 	var stale []string
 	var check func(v reflect.Value, path string, depth int)
 	check = func(v reflect.Value, path string, depth int) {
-		if depth > 8 || !v.IsValid() {
+		if depth > 10 || !v.IsValid() {
 			return
 		}
 		switch v.Kind() {

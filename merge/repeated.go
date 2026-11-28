@@ -24,7 +24,8 @@ type EventGroup struct {
 	Members []Substructure
 }
 
-// FoldReport describes what FoldRepeatedEvents or FoldRepeatedNames did.
+// FoldReport describes what FoldRepeatedEvents, FoldRepeatedNames or
+// FoldEvent did.
 type FoldReport struct {
 	// Folded lists one fold per substructure removed, in the order of
 	// RepeatedEvents' groups (RepeatedNames' for FoldRepeatedNames) and of
@@ -32,6 +33,13 @@ type FoldReport struct {
 	// removed and Fold.Into the group's first member after every fold into
 	// it, both with the tags of the folded document.
 	Folded []RecordFold
+	// Conflicts lists, in drop's order, the lines of the substructure
+	// FoldEvent folded that differ from keep's where keep may hold only
+	// one: Keep is keep's line, with the lines beneath it, in the folded
+	// document; Drop is drop's, which is not. For the two events' own
+	// values, each is the event's line with its CONT and CONC lines. Only
+	// FoldEvent reports any.
+	Conflicts []Conflict
 }
 
 // RecordFold is one substructure of a record folded into another of the

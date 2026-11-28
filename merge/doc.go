@@ -29,6 +29,9 @@
 //     one individual holds twice, by gedcom.SamePersonalName.
 //   - FoldSubstructure: fold one substructure of a record into a sibling,
 //     in place, keeping each line's layout.
+//   - FoldEvent: fold one named event of a record into another, reporting
+//     each line it may hold only once that differs as a conflict, and
+//     refusing the fold or keeping the dropped value as a note.
 //   - Sources and Repositories: the same for source and repository
 //     records, reporting a line that may occur only once and differs
 //     between the two as a conflict instead of adding it.

@@ -301,3 +301,51 @@ func ExampleFoldSubstructure() {
 	// 2 NICK Nan
 	// 1 SEX F
 }
+
+// ExampleFoldEvent folds a person's second birth into the first. The two
+// places differ, and a birth may have only one, so the dropped place is
+// kept as a note.
+func ExampleFoldEvent() {
+	doc, err := decoder.Decode(strings.NewReader(`0 HEAD
+1 GEDC
+2 VERS 5.5.1
+0 @I1@ INDI
+1 BIRT
+2 DATE 1 JAN 1900
+2 PLAC Boston
+1 BIRT
+2 DATE 1 JAN 1900
+2 PLAC Salem
+2 SOUR @S1@
+0 TRLR
+`))
+	if err != nil {
+		fmt.Println("error:", err)
+		return
+	}
+
+	births := doc.GetRecord("@I1@").FindAll("BIRT")
+	if _, _, err := merge.FoldEvent(doc, "@I1@", births[0], births[1], merge.FoldEventOptions{}); err != nil {
+		fmt.Println("refused:", errors.Is(err, merge.ErrInvalidMerge))
+	}
+	out, report, err := merge.FoldEvent(doc, "@I1@", births[0], births[1], merge.FoldEventOptions{NotePrefix: "Alt: "})
+	if err != nil {
+		fmt.Println("error:", err)
+		return
+	}
+	for _, c := range report.Conflicts {
+		fmt.Println("conflict:", c.Drop.Tags[0].Tag, c.Keep.Tags[0].Value, "/", c.Drop.Tags[0].Value)
+	}
+	for _, t := range out.GetRecord("@I1@").Tags {
+		fmt.Println(strings.TrimSpace(fmt.Sprint(t.Level, " ", t.Tag, " ", t.Value)))
+	}
+
+	// Output:
+	// refused: true
+	// conflict: PLAC Boston / Salem
+	// 1 BIRT
+	// 2 DATE 1 JAN 1900
+	// 2 PLAC Boston
+	// 2 SOUR @S1@
+	// 2 NOTE Alt: PLAC Salem
+}

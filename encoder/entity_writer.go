@@ -1312,6 +1312,13 @@ func sourceCitationDataToTags(data *gedcom.SourceCitationData, level int, opts *
 		tags = appendTextQualifiers(tags, text.MIME, text.Language, level+2, opts)
 	}
 
+	// Extension subtags (#974), relative to DATA, re-levelled under it.
+	for _, t := range ownExtensionBlocks(data.Tags, nil) {
+		relevelled := *t
+		relevelled.Level += level
+		tags = append(tags, &relevelled)
+	}
+
 	return tags
 }
 

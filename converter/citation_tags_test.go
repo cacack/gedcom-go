@@ -43,3 +43,27 @@ func TestConvertKeepsCitationExtensionTags(t *testing.T) {
 		t.Error("converted Record.Tags lacks 3 _RESN")
 	}
 }
+
+// TestConvertKeepsCitationDataExtensionTags checks that a 5.5.1 to 7.0
+// conversion keeps an extension subtag under a citation's DATA in the
+// re-derived SourceCitationData.Tags.
+// Ref: Issue #974
+func TestConvertKeepsCitationDataExtensionTags(t *testing.T) {
+	in := "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n0 @I1@ INDI\n1 BIRT\n2 SOUR @S1@\n3 DATA\n4 _WWW https://example.com/record/123\n0 @S1@ SOUR\n1 TITL Census\n0 TRLR\n"
+	doc, err := decoder.Decode(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("Decode() error = %v", err)
+	}
+	got, _, err := converter.Convert(doc, gedcom.Version70)
+	if err != nil {
+		t.Fatalf("Convert() error = %v", err)
+	}
+	indi := got.GetIndividual("@I1@")
+	if indi == nil || len(indi.Events) != 1 || len(indi.Events[0].SourceCitations) != 1 || indi.Events[0].SourceCitations[0].Data == nil {
+		t.Fatalf("converted @I1@ = %+v", indi)
+	}
+	tags := indi.Events[0].SourceCitations[0].Data.Tags
+	if len(tags) != 1 || tags[0].Tag != "_WWW" || tags[0].Value != "https://example.com/record/123" || tags[0].Level != 1 {
+		t.Errorf("converted citation Data.Tags = %+v", tags)
+	}
+}

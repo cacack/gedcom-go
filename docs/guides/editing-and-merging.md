@@ -13,7 +13,7 @@ Seven tasks, each a section below:
 | [Add a record](#adding-a-record) | `Document.FreeXRef`, `Document.AddRecord`, `Record.AddMediaLink`, `Document.AttachMedia` |
 | [See what changed](#seeing-what-changed) | `gedcom.Diff` |
 | [Combine two files](#combining-two-files) | `merge.Combine` |
-| [Merge duplicate records](#merging-duplicate-records) | `merge.Individuals`, `merge.Families`, `merge.RepeatedEvents`, `merge.FoldRepeatedEvents`, `merge.RepeatedNames`, `merge.FoldRepeatedNames`, `merge.Sources`, `merge.Repositories` |
+| [Merge duplicate records](#merging-duplicate-records) | `merge.Individuals`, `merge.Families`, `merge.RepeatedEvents`, `merge.FoldRepeatedEvents`, `merge.FoldEvent`, `merge.RepeatedNames`, `merge.FoldRepeatedNames`, `merge.Sources`, `merge.Repositories` |
 | [Cut a branch and zip it back](#cutting-a-branch-and-zipping-it-back) | `Document.BoundedSubset`, `merge.ZipSharedXRefs` |
 
 Two rules hold throughout:
@@ -511,6 +511,40 @@ citations, notes and other lines of the rest; `report.Folded` lists each
 structure removed with its record's XRef. Records with no group keep their
 lines, so a layout-preserving encode writes them unchanged. Folding the
 result again folds nothing. The input is not modified.
+
+### Folding Two Events You Name
+
+`FoldRepeatedEvents` folds only events that agree. When you have decided that
+two events of one record are one event even though they differ (two births
+in different places, say), `merge.FoldEvent` folds the one you name into the
+other and reports what differs:
+
+```go
+births := doc.GetRecord("@I1@").FindAll("BIRT")
+folded, report, err := merge.FoldEvent(doc, "@I1@", births[0], births[1],
+    merge.FoldEventOptions{NotePrefix: "Alt: "})
+if err != nil {
+    return err
+}
+for _, c := range report.Conflicts {
+    fmt.Printf("%s: kept %q, noted %q\n", c.Drop.Tags[0].Tag, c.Keep.Tags[0].Value, c.Drop.Tags[0].Value)
+}
+```
+
+The lines the GEDCOM grammar allows only once under the event (`PLAC`,
+`DATE`, `TYPE`, `AGE`, `CAUS`, a birth's `FAMC`, and the rest, for the
+version the header declares) are compared: one only the dropped event has
+moves over, one both hold identically is kept once, and one that differs is
+a conflict, as is a differing event value (`1 EVEN Fair` and `1 EVEN
+Market`). With `NotePrefix` set, each conflict is written under the kept
+event as a note naming the dropped line's tag, `NOTE Alt: PLAC Salem`, with
+any lines beneath it on `CONT` lines at their levels counted from it (`1
+MAP`, `2 LATI N42.5`); with it empty, `FoldEvent` refuses any fold with a
+conflict, returning an error wrapping `merge.ErrInvalidMerge` that names
+each conflicting tag, and `event value` for the events' own values. Lines that may repeat (`SOUR`, `NOTE`,
+`OBJE`, vendor tags) move over as `merge.FoldSubstructure` moves them. The
+record's other lines keep their layout, every other record is untouched, and
+the input is not modified.
 
 ### Names Recorded Twice in One Individual
 

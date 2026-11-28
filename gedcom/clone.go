@@ -915,6 +915,7 @@ func cloneSourceCitation(sc *SourceCitation) *SourceCitation {
 			Date:       sc.Data.Date,
 			Time:       sc.Data.Time,
 			DatePhrase: sc.Data.DatePhrase,
+			Tags:       CloneTags(sc.Data.Tags),
 		}
 		if sc.Data.Text != nil {
 			copied.Data.Text = make([]*SourceText, len(sc.Data.Text))
