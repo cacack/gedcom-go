@@ -199,8 +199,10 @@ and the lossless guarantee — see [docs/guides/vendor-extensions.md](docs/guide
 
 Extension tags without a typed field stay on the entity that holds them: a
 record's in its `Tags`, and a source citation's (such as an application's
-`_RESN`) in `SourceCitation.Tags`, at levels relative to the citation. The
-encoder writes both back when a record is written from its entity.
+`_RESN`) in `SourceCitation.Tags`, at levels relative to the citation, and
+one under a citation's `DATA` (such as Ancestry's `_WWW`) in
+`SourceCitationData.Tags`, at levels relative to `DATA`. The encoder writes
+all three back when a record is written from its entity.
 
 ### Ancestry.com Extensions
 

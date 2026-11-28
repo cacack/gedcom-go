@@ -707,6 +707,11 @@ func walkCitations(citations []*SourceCitation, cb refCallback) {
 		for _, t := range sc.Tags {
 			walkTag(t, cb)
 		}
+		if sc.Data != nil {
+			for _, t := range sc.Data.Tags {
+				walkTag(t, cb)
+			}
+		}
 	}
 }
 

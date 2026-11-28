@@ -853,7 +853,11 @@ func parseSourceCitationData(tags []*gedcom.Tag, dataIdx, baseLevel int, collect
 				// survives in document order (issue #497).
 				data.Text = append(data.Text, parseSourceText(tags, i, collector))
 			default:
-				if !strings.HasPrefix(tag.Tag, "_") {
+				if strings.HasPrefix(tag.Tag, "_") {
+					// An extension such as Ancestry's _WWW, kept with its
+					// subordinates relative to DATA (#974).
+					data.Tags = appendRelativeBlock(data.Tags, tags, i, baseLevel)
+				} else {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 				}
 			}

@@ -70,6 +70,21 @@ for _, cite := range event.SourceCitations {
 }
 ```
 
+Extension subtags under a citation's `DATA`, such as the `_WWW` link
+Ancestry writes there, are kept the same way in `SourceCitationData.Tags`,
+at levels relative to `DATA` (its `DATA` line is level 0), and written back
+under `DATA` after its `DATE` and `TEXT`:
+
+```go
+if cite.Data != nil {
+    for _, t := range cite.Data.Tags {
+        if t.Level == 1 && t.Tag == "_WWW" {
+            fmt.Println("record link:", t.Value)
+        }
+    }
+}
+```
+
 ## Vendor detection
 
 The originating software is detected from the header's `HEAD.SOUR` subtree and
@@ -131,6 +146,7 @@ order. Unrecognized sources return `VendorUnknown` — never an error.
 | Tag | Location | Access |
 |-----|----------|--------|
 | `_APID` | source citation | **typed:** `SourceCitation.AncestryAPID` |
+| `_WWW` | source citation `DATA` | raw `SourceCitationData.Tags` |
 | `_TREE` | header (`HEAD.SOUR`) | **typed:** `Header.AncestryTreeID` |
 | `_FREL`, `_MREL` | family `CHIL` | **typed:** `Family.ChildLinks` (see [`_FREL` / `_MREL`](#_frel--_mrel--child-relationships)) |
 | `_MILT` | individual | raw `Tags` (validated by registry) |
