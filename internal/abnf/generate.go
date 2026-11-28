@@ -2,7 +2,7 @@ package abnf
 
 import (
 	"fmt"
-	"math/rand/v2"
+	"math/rand/v2" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used -- deterministic test input, not security
 	"strings"
 	"unicode"
 )
