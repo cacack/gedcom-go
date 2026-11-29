@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/cacack/gedcom-go/v3/internal/clip"
 )
@@ -15,7 +16,9 @@ import (
 // ErrXRefContainsSpace is wrapped by the [ParseError] reported for an XRef
 // identifier containing a space. Such an identifier is invalid in GEDCOM 7.0
 // but valid in 5.5 and 5.5.1, so a caller that knows the document's version
-// can match this with errors.Is to tell the two apart.
+// can match this with errors.Is to tell the two apart. An identifier holding
+// other whitespace, such as a tab, is reported the same way, though no
+// version allows it; gedcom.IsPointerXRefForVersion makes that call.
 //
 // [Parser.Parse] stops at the first error and discards the recovered lines,
 // so it rejects such a line whatever the version; a version-aware caller uses
@@ -103,7 +106,7 @@ func (p *Parser) Reset() {
 //
 // Two XRef shapes are reported as errors: an identifier containing a space
 // (e.g. "0 @NoTe ref@ NOTE text"), which GEDCOM 7.0 forbids but 5.5 and 5.5.1
-// allow, and, at level 0, an identifier with no closing "@" at all (e.g.
+// allow, or other whitespace such as a tab, which no version allows, and, at level 0, an identifier with no closing "@" at all (e.g.
 // "0 @I1 INDI"), which no version allows. The recovered Line is returned
 // alongside the error so lenient callers can keep the record instead of
 // dropping it; see [parseSpacedXRef] and [parseUnterminatedXRef]. A level-0
@@ -266,7 +269,7 @@ func trimDelimiter(s string) string {
 //
 // ok is false unless the field in the XRef position opens with "@", a later
 // "@" closes the identifier at a field boundary, and the identifier really
-// does contain a space. Every other shape keeps its existing parse (the field
+// does contain a space or other whitespace. Every other shape keeps its existing parse (the field
 // becomes the tag): requiring a space keeps well-formed identifiers such as
 // "0 @I1@INDI" on that path, and requiring a field boundary keeps a pointer in
 // the value ("1 @I1 NOTE see @P1@") from posing as the closing "@".
@@ -283,13 +286,17 @@ func splitSpacedXRef(xrefField, line string) (xref, rest string, ok bool) {
 	}
 	closeIdx := open + 1 + closeOffset
 
+	// Any whitespace strings.Fields splits on counts, not only the space: a
+	// tab left out here would make "0 @I\t1@" a record of type "@I" whose
+	// re-encoded "0 @I \t1@" then reads back as a spaced identifier (#979).
+	// gedcom.IsPointerXRefForVersion still allows only the space.
 	xref = line[open : closeIdx+1]
-	if !strings.Contains(xref, " ") {
+	if !strings.ContainsFunc(xref, unicode.IsSpace) {
 		return "", "", false
 	}
 
 	rest = line[closeIdx+1:]
-	if rest != "" && rest[0] != ' ' && rest[0] != '\t' {
+	if r, _ := utf8.DecodeRuneInString(rest); rest != "" && !unicode.IsSpace(r) {
 		return "", "", false
 	}
 	return xref, rest, true

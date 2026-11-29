@@ -768,10 +768,10 @@ func subordinateXRefReadsBack(xref string) bool {
 // closedXRefReadsBack reports whether xref, delimited by "@" at both ends,
 // reads back as one identifier when written before a tag. With no whitespace
 // it is a single field, which the parser takes whole. With whitespace it must
-// be the 5.5 spaced shape the parser recovers (splitSpacedXRef in package
-// parser): no "@" inside, which would close it early ("@A@ SUBM @B@" reads as
-// "@A@" of type SUBM); an ASCII space, which is what the recovery looks for;
-// and a first field that is not "@" alone, which the parser takes for a whole
+// be the spaced shape the parser recovers (splitSpacedXRef in package parser,
+// which looks for any whitespace, a tab included, #979): no "@" inside, which
+// would close it early ("@A@ SUBM @B@" reads as "@A@" of type SUBM); and a
+// first field that is not "@" alone, which the parser takes for a whole
 // identifier ("@ I1@" reads as "@" of type "I1@"). A spaced identifier is only
 // checked here on the rare path, so its strings.Fields allocation is not paid
 // per line.
@@ -783,8 +783,7 @@ func closedXRefReadsBack(xref string) bool {
 		return true
 	}
 	body := xref[1 : len(xref)-1]
-	return !strings.ContainsRune(body, '@') && strings.ContainsRune(body, ' ') &&
-		strings.Fields(xref)[0] != "@"
+	return !strings.ContainsRune(body, '@') && strings.Fields(xref)[0] != "@"
 }
 
 // tagIsLoneXRef reports whether tag is a spaced identifier standing alone on a

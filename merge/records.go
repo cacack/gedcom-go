@@ -95,9 +95,10 @@ type RecordMergeReport struct {
 	// Deduplicated lists Drop's substructures that were not moved because
 	// Keep already held one with the same lines.
 	Deduplicated []Substructure
-	// Folded lists Drop's substructures folded into one of Keep's that
-	// records the same event (see RecordMergeOptions.FoldEvents), in Drop's
-	// order. It is empty unless FoldEvents is set.
+	// Folded lists Drop's substructures folded into one of Keep's, in
+	// Drop's order: a line that may occur only once, such as SEX, with
+	// the value of Keep's (Individuals and Families), and with
+	// RecordMergeOptions.FoldEvents set, an event Keep records too.
 	Folded []Fold
 	// Repointed lists every pointer that named Drop and now names Keep, as
 	// gedcom.Document.RemoveRecord reports them (Reference.XRef is "" for
@@ -124,9 +125,12 @@ type Substructure struct {
 }
 
 // Fold is one substructure of drop folded into one of keep. Drop is drop's
-// substructure as it was, repointed; its lines Into already held, its DATE
-// and PLAC lines, and a level-1 "Y" where Into's value is empty, are not in
-// the merged document. Into is keep's
+// substructure as it was, repointed; its lines Into already held are not in
+// the merged document. For an event fold (RecordMergeOptions.FoldEvents)
+// neither are its DATE and PLAC lines, nor a level-1 "Y" where Into's value
+// is empty. For a fold of a line that may occur only once, its level-1 line
+// is not in the merged document, and every line under it that Into lacked
+// is added under Into. Into is keep's
 // substructure after every fold into it, and its tags are those of the
 // merged document.
 type Fold struct {
@@ -142,7 +146,18 @@ type Fold struct {
 //     after keep's last substructure with the same tag, or at the end. One
 //     identical, line for line, to a substructure keep already holds is not
 //     added, and with RecordMergeOptions.FoldEvents one that records the
-//     same event as one of keep's is folded into it. No other policy
+//     same event as one of keep's is folded into it.
+//   - A line that may occur only once in an individual (SEX, RESN, CHAN,
+//     and the rest of the grammar of the version the header declares, or
+//     else the one the decoder detected; for a document with neither,
+//     those that may occur once in every version) is folded into keep's
+//     line when that has the same value, CONT and CONC lines included: the
+//     lines under drop's that keep's does not hold identically are added
+//     under it, as FoldSubstructure adds them, and the fold is listed in
+//     RecordMergeReport.Folded. So two SEX F lines, one with a citation
+//     under it, leave one SEX F with the citation. It is not folded, but
+//     added beside keep's, when a line under it that may occur only once
+//     differs from keep's (a CHAN whose DATE differs). No other policy
 //     applies: a second SEX that differs from keep's is added, and the
 //     validator reports it.
 //   - Every pointer to drop anywhere in the document, in typed fields and
@@ -173,8 +188,10 @@ func Individuals(doc *gedcom.Document, keep, drop string, opts RecordMergeOption
 // are added under keep, and a child both families list is listed once.
 // Pointers to drop (each spouse's FAMS, each child's FAMC) are repointed to
 // keep, and one that would repeat a sibling line, such as the FAMS of a
-// spouse already linked to keep, is removed. A differing HUSB or WIFE is
-// added like any other substructure, and the validator reports it.
+// spouse already linked to keep, is removed. A line that may occur only once
+// in a family (HUSB, WIFE, CHAN and the rest) with the value of keep's is
+// folded into it as in Individuals; a differing HUSB or WIFE is added like
+// any other substructure, and the validator reports it.
 func Families(doc *gedcom.Document, keep, drop string, opts RecordMergeOptions) (*gedcom.Document, *RecordMergeReport, error) {
 	return mergeRecords(doc, gedcom.RecordTypeFamily, keep, drop, opts)
 }
@@ -227,18 +244,19 @@ func mergeRecords(doc *gedcom.Document, typ gedcom.RecordType, keep, drop string
 	if opts.FoldEvents {
 		fold = &folder{header: out.Header, typ: typ}
 	}
-	keepRec.Tags = mergeSubstructures(keepRec.Tags, dropRec.Tags, fold, onceOnly(out, typ), report)
+	keepRec.Tags = mergeSubstructures(keepRec.Tags, dropRec.Tags, fold, newOnceRule(out, typ), report)
 
 	decoder.SyncEntities(&gedcom.Document{Header: out.Header, Records: synced})
 	return out, report, nil
 }
 
 // mergeSubstructures returns keep's lines with each level-1 substructure of
-// drop deduplicated, left out as a conflict (when its tag is in once and
-// keep holds one, an earlier line of drop's included, so the merged record
-// never gains a repeat), folded (when fold is not nil) or moved under them, and
-// records which in report.
-func mergeSubstructures(keep, drop []*gedcom.Tag, fold *folder, once map[string]bool, report *RecordMergeReport) []*gedcom.Tag {
+// drop deduplicated, left out as a conflict (when once.conflicts, its tag
+// may occur only once and keep holds one, an earlier line of drop's
+// included, so the merged record never gains a repeat), folded into keep's
+// line that may occur only once (once.match), folded into keep's event
+// (when fold is not nil) or moved under them, and records which in report.
+func mergeSubstructures(keep, drop []*gedcom.Tag, fold *folder, once *onceRule, report *RecordMergeReport) []*gedcom.Tag {
 	roots := buildTree(keep)
 	keepRoots := slices.Clone(roots)
 	var into []*node // into[i] is the keep substructure of report.Folded[i]
@@ -248,11 +266,16 @@ func mergeSubstructures(keep, drop []*gedcom.Tag, fold *folder, once map[string]
 			report.Deduplicated = append(report.Deduplicated, sub)
 			continue
 		}
-		if once[n.tag.Tag] {
+		if once.conflicts() && once.tags[n.tag.Tag] {
 			if i := slices.IndexFunc(roots, func(k *node) bool { return k.tag.Tag == n.tag.Tag }); i >= 0 {
 				report.Conflicts = append(report.Conflicts, Conflict{Keep: Substructure{Tags: flatten(roots[i:i+1], nil)}, Drop: sub})
 				continue
 			}
+		} else if i := once.match(keepRoots, n); i >= 0 {
+			foldChildren(keepRoots[i], n)
+			report.Folded = append(report.Folded, Fold{Drop: sub})
+			into = append(into, keepRoots[i])
+			continue
 		}
 		if fold != nil {
 			if i := fold.match(keepRoots, n); i >= 0 {

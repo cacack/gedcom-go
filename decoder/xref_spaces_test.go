@@ -215,3 +215,36 @@ func TestDeclaredVersion(t *testing.T) {
 		})
 	}
 }
+
+// TestTabXRef pins that an identifier holding a tab is recovered like a spaced
+// one (#979) but, since no version allows a tab, rejected even in a document
+// declaring 5.5.1: strict mode fails and lenient mode keeps the record with an
+// INVALID_XREF diagnostic.
+func TestTabXRef(t *testing.T) {
+	data := strings.Replace(spacedXRefDoc("5.5.1"), "0 @U1@ SUBM\n", "0 @I\t2@ INDI\n1 NAME Tab /Example/\n0 @U1@ SUBM\n", 1)
+
+	_, err := DecodeWithDiagnostics(strings.NewReader(data), &DecodeOptions{StrictMode: true})
+	var pe *parser.ParseError
+	// The tab identifier is inserted after line 12, so it is line 13.
+	if !errors.As(err, &pe) || pe.Line != 13 {
+		t.Errorf("strict decode error = %v, want a parse error on line 13", err)
+	}
+
+	result, err := DecodeWithDiagnostics(strings.NewReader(data), nil)
+	if err != nil {
+		t.Fatalf("lenient decode: %v", err)
+	}
+	var lines []int
+	for _, d := range result.Diagnostics {
+		if d.Code == CodeInvalidXRef {
+			lines = append(lines, d.Line)
+		}
+	}
+	if want := []int{13}; !slices.Equal(lines, want) {
+		t.Errorf("INVALID_XREF lines = %v, want %v", lines, want)
+	}
+	person := result.Document.GetIndividual("@I\t2@")
+	if person == nil || len(person.Names) != 1 {
+		t.Fatalf("individual @I\\t2@ = %+v, want it recovered with its NAME", person)
+	}
+}

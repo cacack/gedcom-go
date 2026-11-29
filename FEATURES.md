@@ -59,7 +59,7 @@ Each core operation exposes a dedicated options struct with safe defaults and an
 | `AMBIGUOUS_CODEPAGE` | `CHAR ANSI` over a byte that Windows-1252 and Windows-1250 read differently (`0xE8`: `è` or `č`); a warning | File still read as Windows-1252; one diagnostic, at the first such byte, naming both readings. Not emitted when `DecodeOptions.ANSIEncoding` names the code page |
 | `SYNTAX_ERROR` | A line the parser rejects for any reason other than its level, its cross-reference identifier or being blank | Line skipped (`SKIPPED_RECORD` follows when it was a level-0 line) |
 | `INVALID_LEVEL` | Unparseable, negative, or over-99 level number | Line skipped |
-| `INVALID_XREF` | Cross-reference identifier that is malformed (contains a space in a document whose header does not declare GEDCOM 5.5 or 5.5.1, or has no closing `@`) or that the grammar forbids where it appears (`0 @X1@ HEAD`, `0 @X1@ TRLR`) | Identifier recovered verbatim so the record and its subordinate lines survive; because nothing is invented, an unterminated `@I1` is stored as `@I1` and ordinary `@I1@` pointers elsewhere do not resolve to it. An XRef on `HEAD`/`TRLR`, well-formed or recovered (`0 @I1 HEAD`), makes the line an ordinary record (`Type` `"HEAD"`/`"TRLR"`, `Entity == nil`) instead of the document's header or trailer, so the real header is never overwritten. Reported but *not* recovered when a level-0 identifier has no usable record tag after it (`0 @I1@`, `0 @I 1@`, `0 @I1`): the line keeps its pre-existing parse, so the record survives, owning its subordinate lines, but with `Type` set to the identifier and an empty `XRef`, absent from `XRefMap` — see [compatibility.md](docs/governance/policies/compatibility.md#encoding-and-grammar-limitations). An identifier recovered on a level >= 1 line (`1 @I 1@ NOTE x`) is kept on the raw `gedcom.Tag.XRef` and re-encoded verbatim |
+| `INVALID_XREF` | Cross-reference identifier that is malformed (contains a space in a document whose header does not declare GEDCOM 5.5 or 5.5.1, contains a tab or other whitespace in any version, or has no closing `@`) or that the grammar forbids where it appears (`0 @X1@ HEAD`, `0 @X1@ TRLR`) | Identifier recovered verbatim so the record and its subordinate lines survive; because nothing is invented, an unterminated `@I1` is stored as `@I1` and ordinary `@I1@` pointers elsewhere do not resolve to it. An XRef on `HEAD`/`TRLR`, well-formed or recovered (`0 @I1 HEAD`), makes the line an ordinary record (`Type` `"HEAD"`/`"TRLR"`, `Entity == nil`) instead of the document's header or trailer, so the real header is never overwritten. Reported but *not* recovered when a level-0 identifier has no usable record tag after it (`0 @I1@`, `0 @I 1@`, `0 @I1`): the line keeps its pre-existing parse, so the record survives, owning its subordinate lines, but with `Type` set to the identifier and an empty `XRef`, absent from `XRefMap` — see [compatibility.md](docs/governance/policies/compatibility.md#encoding-and-grammar-limitations). An identifier recovered on a level >= 1 line (`1 @I 1@ NOTE x`) is kept on the raw `gedcom.Tag.XRef` and re-encoded verbatim |
 | `BAD_LEVEL_JUMP` | Indentation skips one or more levels (e.g., `1 BIRT` → `4 DATE`) | Level clamped to `prev + 1` so the subordinate attaches to its natural parent |
 | `UNKNOWN_TAG` | Tag the document's version does not define (or one the decoder does not read where the grammar allows it, or a defined tag whose parent's tag allows it under another structure) in a record or the header, or a level-0 record type outside the standard set (`0 @X1@ FOO`, lower-case `0 @I1@ indi`); underscore-prefixed extension tags and records are not reported. Each tag name is reported line by line up to `MaxUnknownTagDiagnosticsPerTag` (10) times, then once more counting its remaining lines | Preserved in raw form (`Record.Tags`, `Header.Tags`); an unknown record keeps its `Type` as written, with no entity |
 | `MISPLACED_TAG` | A tag the document's GEDCOM version defines, under a parent no structure with that tag allows it under (`1 MARR` on `INDI`, `1 EMAIL` on a 5.5.1 `INDI`, `1 DATE` on an `OBJE` record); the message names the parent (`MARR is not allowed under INDI`). Parents are matched by tag, from the vendored specification tables. Capped per tag name like `UNKNOWN_TAG`, with its own allowance | Preserved in raw form (`Record.Tags`, `Header.Tags`); the fix is to move the line, not rename it |
@@ -853,7 +853,7 @@ combined, report, err := merge.Combine(doc1, doc2, merge.CombineOptions{
 |----------|-------------|
 | `merge.RemapXRefs(doc, transform)`, `merge.RemapXRefsContext(ctx, doc, transform)` | Pure XRef rewrite preserving referential integrity; original document unchanged. The `Context` form stops with an error wrapping `ctx.Err()` once ctx is done. Records whose XRef is not pointer-shaped (e.g. recovered from a malformed line) are left as-is |
 | `merge.Combine(doc1, doc2, opts)` | Merge two documents with a configurable collision strategy (`ErrorOnCollision`, `PrefixDoc2`, `PrefixAllDoc2`, `RenumberDoc2`, `ZipSharedXRefs`) |
-| `merge.Individuals(doc, keep, drop, opts)` | Fold the individual `drop` into `keep`, which the caller names; original document unchanged. `RecordMergeOptions.FoldEvents` folds an event or attribute recording the same event (same tag, value, parsed date and `TYPE`; same place or one missing; an event's `Y` flag matches an empty value) into keep's, listed in `RecordMergeReport.Folded` |
+| `merge.Individuals(doc, keep, drop, opts)` | Fold the individual `drop` into `keep`, which the caller names; original document unchanged. A line the record may hold once (`SEX`, `CHAN`) with keep's value is folded into keep's, listed in `RecordMergeReport.Folded`. `RecordMergeOptions.FoldEvents` folds an event or attribute recording the same event (same tag, value, parsed date and `TYPE`; same place or one missing; an event's `Y` flag matches an empty value) into keep's, listed in `RecordMergeReport.Folded` |
 | `merge.Families(doc, keep, drop, opts)` | The same for two family records; a child both list is listed once |
 | `merge.RepeatedEvents(doc, xrefs...)`, `merge.FoldRepeatedEvents(doc, xrefs...)` | Find, within each individual or family record (or those named), the events and attributes recorded more than once by the `FoldEvents` rule, as `EventGroup`s; fold each group into its first member, keeping every citation and note, with one `RecordFold` per structure removed in `FoldReport.Folded`. Records with no group keep their lines; original document unchanged |
 | `merge.RepeatedNames(doc, xrefs...)`, `merge.FoldRepeatedNames(doc, xrefs...)` | Find, within each individual record (or those named), the `NAME` structures that are the same name (values equal by `gedcom.SamePersonalName`, `TYPE` and name pieces agreeing), as `NameGroup`s; fold each group into its first member as `FoldSubstructure` does, so each distinct citation is kept once, with one `RecordFold` per name removed in `FoldReport.Folded`. Records with no group keep their lines; original document unchanged |
@@ -932,7 +932,12 @@ unless `keep` already holds one with the same lines. Every pointer to `drop`,
 typed or raw (FAMS, FAMC, HUSB, WIFE, CHIL, ASSO, ALIA, vendor tags), is
 repointed to `keep`, except a level-1 line that would then repeat a sibling
 line for line, such as a second CHIL for the same child, which is removed;
-`drop` leaves `Records` and `XRefMap`. No other policy applies: a differing
+`drop` leaves `Records` and `XRefMap`. A line that may occur only once in
+the record for the document's version (`SEX`, `RESN`, `CHAN`, `HUSB`,
+`WIFE`) with the same value as `keep`'s is folded into it: the lines under
+`drop`'s that `keep`'s lacks are added under `keep`'s and the fold is listed
+in `RecordMergeReport.Folded`, unless a line under it that may occur only
+once (a `CHAN`'s `DATE`) differs. No other policy applies: a differing
 `SEX` or `HUSB` is added too, for the validator to report. The raw Tags are
 authoritative, so the edited records' typed Entities are rebuilt from them;
 call `encoder.SyncTags` first to keep typed edits not yet in the Tags.
@@ -1984,9 +1989,17 @@ says, and reports at most once per NAME line, with the record as
 user's job. A record built in code without raw `Tags` is not checked, and
 `QualityReport` does not run them.
 
+`validator.ValidatePersonalNames(names, checks)` runs the same checks over
+typed `gedcom.PersonalName` values keyed by individual xref, reading each
+name's `Full` as the NAME value, for a caller holding a document built in code
+or rebuilt from a database. Its issues match `ValidateAll`'s for the same value
+(code, severity, message, `RecordXRef`, `Details`) with `LineNumber` 0.
+`NAME_PART_PUNCTUATION`, `NAME_VENDOR_TAG` and `NAME_PART_MISMATCH` read the raw
+lines under NAME and are raw-line only; they never report there.
+
 | Error Code | Severity | Description |
 |------------|----------|-------------|
-| NAME_ALL_CAPS | Warning | A given name or surname with a word of two or more letters all in capitals (`John /SMITH/`); single initials are fine |
+| NAME_ALL_CAPS | Warning | A given name or surname with a word of two or more letters all in capitals (`John /SMITH/`); single initials are fine, and so is a Roman numeral after the first word of the given name (`Edward VIII`, `Louis XIV`) |
 | NAME_TEXT_AFTER_SURNAME | Warning | Text after the closing slash (`John /Smith/ Jr`) |
 | NAME_SPACING | Warning | A leading, trailing or doubled space, or a space just inside the surname slashes |
 | NAME_QUOTES_OR_PARENS | Warning | A double quote (straight or curly) or a parenthesis in the value |

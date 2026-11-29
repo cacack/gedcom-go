@@ -462,9 +462,17 @@ What happens:
 
 - **Every level-1 structure of `drop` moves under `keep`**, after `keep`'s
   last structure with the same tag, unless `keep` already holds one that is
-  identical line for line. By default that is the whole policy. A second `NAME` is added,
-  and so is a differing `SEX` or a second `BIRT`: both claims are kept for you
-  or the validator to resolve.
+  identical line for line. A second `NAME` is added, and so is a differing
+  `SEX` or a second `BIRT`: both claims are kept for you or the validator to
+  resolve.
+- **A line the record may hold only once is folded when the values match.**
+  For `SEX`, `RESN`, `CHAN`, a family's `HUSB` and `WIFE`, and the other
+  lines the grammar of the document's version allows once, a `drop` line with
+  the value of `keep`'s is folded into it: `1 SEX F` with a `2 SOUR` under it
+  adds the citation under `keep`'s `1 SEX F`, and a line `keep`'s already
+  holds is not doubled. `report.Folded` lists each fold. When a line under it
+  that may occur only once differs (two `CHAN` with different `DATE`s), it is
+  added as before.
 - **With `FoldEvents`, the same event is written once.** Set
   `RecordMergeOptions.FoldEvents` and an event or attribute of `drop` (a
   structure the decoder reads into `Events` or `Attributes`, so not `CHAN`,
