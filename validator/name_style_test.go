@@ -359,6 +359,67 @@ func TestNameStyleStrictness(t *testing.T) {
 	}
 }
 
+// TestValidatePersonalNamesParity pins that ValidatePersonalNames, given the
+// typed names the decoder builds, reports what ValidateAll reports for the
+// raw NAME lines, all but LineNumber, which it leaves 0.
+func TestValidatePersonalNamesParity(t *testing.T) {
+	tests := []struct {
+		value    string
+		wantCode string
+	}{
+		{"John /SMITH/", CodeNameAllCaps},
+		{"John  Paul /Smith/", CodeNameSpacing},
+		{`John "Jack" /Smith/`, CodeNameQuotesOrParens},
+		{"Mary /Smith or Smyth/", CodeNameUncertainMark},
+	}
+	for _, tt := range tests {
+		t.Run(tt.value, func(t *testing.T) {
+			doc := styleDoc(t, "1 NAME "+tt.value)
+			raw := styleIssues(doc, allStyleCodes()...)
+			names := map[string][]*gedcom.PersonalName{"@I1@": doc.GetIndividual("@I1@").Names}
+			typed := ValidatePersonalNames(names, allStyleCodes())
+			if len(raw) != 1 || raw[0].Code != tt.wantCode {
+				t.Fatalf("raw path: got %v, want one %s", raw, tt.wantCode)
+			}
+			if raw[0].Details["value"] != tt.value {
+				t.Errorf("raw Details[value] = %q, want %q", raw[0].Details["value"], tt.value)
+			}
+			raw[0].LineNumber = 0
+			if !reflect.DeepEqual(typed, raw) {
+				t.Errorf("typed path = %v, want %v", typed, raw)
+			}
+		})
+	}
+}
+
+// TestValidatePersonalNames pins the typed path's scope: only the listed
+// checks run, the raw-line-only checks never report, nil names are skipped,
+// and records come in xref order.
+func TestValidatePersonalNames(t *testing.T) {
+	names := map[string][]*gedcom.PersonalName{
+		"@I2@": {{Full: "John /SMITH/ Jr", Given: "Jon", Suffix: "Jr."}, nil},
+		"@I1@": {{Full: "MARY /Smith/"}, {Full: "Mary /Smith/"}},
+		"@I3@": nil,
+	}
+	var got []string
+	for _, issue := range ValidatePersonalNames(names, allStyleCodes()) {
+		got = append(got, issue.RecordXRef+" "+issue.Code)
+		if issue.LineNumber != 0 {
+			t.Errorf("%s LineNumber = %d, want 0", issue.Code, issue.LineNumber)
+		}
+	}
+	want := []string{"@I1@ " + CodeNameAllCaps, "@I2@ " + CodeNameAllCaps, "@I2@ " + CodeNameTextAfterSurname}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if issues := ValidatePersonalNames(names, []string{CodeNameSpacing, "NOT_A_STYLE_CHECK"}); len(issues) != 0 {
+		t.Errorf("NAME_SPACING only: got %v, want none", issues)
+	}
+	if issues := ValidatePersonalNames(names, nil); len(issues) != 0 {
+		t.Errorf("no checks: got %v, want none", issues)
+	}
+}
+
 // TestNameAllCapsRomanNumerals pins that NAME_ALL_CAPS skips a well-formed
 // Roman numeral after the first word of the given name, and still reports
 // capitals elsewhere: the first given word, the surname, and a word that is

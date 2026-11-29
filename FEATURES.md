@@ -1989,6 +1989,14 @@ says, and reports at most once per NAME line, with the record as
 user's job. A record built in code without raw `Tags` is not checked, and
 `QualityReport` does not run them.
 
+`validator.ValidatePersonalNames(names, checks)` runs the same checks over
+typed `gedcom.PersonalName` values keyed by individual xref, reading each
+name's `Full` as the NAME value, for a caller holding a document built in code
+or rebuilt from a database. Its issues match `ValidateAll`'s for the same value
+(code, severity, message, `RecordXRef`, `Details`) with `LineNumber` 0.
+`NAME_PART_PUNCTUATION`, `NAME_VENDOR_TAG` and `NAME_PART_MISMATCH` read the raw
+lines under NAME and are raw-line only; they never report there.
+
 | Error Code | Severity | Description |
 |------------|----------|-------------|
 | NAME_ALL_CAPS | Warning | A given name or surname with a word of two or more letters all in capitals (`John /SMITH/`); single initials are fine, and so is a Roman numeral after the first word of the given name (`Edward VIII`, `Louis XIV`) |

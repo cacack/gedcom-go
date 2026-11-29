@@ -24,7 +24,8 @@ import (
 // line, with the individual as RecordXRef, the NAME line as LineNumber and
 // the NAME value under Details["value"]. Every check is SeverityWarning, so
 // a check turned on reports at the default StrictnessNormal. A record with no
-// raw Tags (one built in code) is not checked.
+// raw Tags (one built in code) is not checked; [ValidatePersonalNames] runs
+// the checks that read only the value over typed names instead.
 const (
 	// CodeNameAllCaps indicates a given name or surname with a word of two
 	// or more letters all in capitals, such as "John /SMITH/". A single
@@ -170,10 +171,7 @@ func (v *Validator) nameStyleIssues(doc *gedcom.Document) []Issue {
 // validateNameStyle runs the style checks whose codes enabled lists over the
 // level-1 NAME lines of every individual. Codes it does not know are ignored.
 func validateNameStyle(doc *gedcom.Document, enabled []string) []Issue {
-	on := make(map[string]bool, len(enabled))
-	for _, code := range enabled {
-		on[code] = true
-	}
+	on := enabledChecks(enabled)
 	var issues []Issue
 	for _, record := range doc.Records {
 		if record == nil || record.Type != gedcom.RecordTypeIndividual {
@@ -184,23 +182,48 @@ func validateNameStyle(doc *gedcom.Document, enabled []string) []Issue {
 				continue
 			}
 			line := newNameLine(tag, record.Tags[i+1:])
-			for _, check := range styleChecks {
-				if !on[check.Code] {
-					continue
-				}
-				if details, found := check.find(&line); found {
-					issue := NewIssue(check.Severity, check.Code, "Name style: "+check.Description, record.XRef).
-						WithLineNumber(tag.LineNumber).
-						WithDetail("value", tag.Value)
-					for _, key := range slices.Sorted(maps.Keys(details)) {
-						issue = issue.WithDetail(key, details[key])
-					}
-					issues = append(issues, issue)
-				}
-			}
+			issues = append(issues, line.styleIssues(on, record.XRef, tag.LineNumber)...)
 		}
 	}
 	return issues
+}
+
+// ValidatePersonalNames runs the style checks whose codes checks lists over
+// typed names, keyed by individual xref, for a caller holding
+// gedcom.PersonalName values rather than raw NAME lines, such as a document
+// built in code. Each name's Full is read as the raw path reads a NAME value,
+// and the issues have the same codes, severities, messages, RecordXRef and
+// Details["value"] as ValidateAll gives for that value, with LineNumber 0.
+// Codes it does not know are ignored, as are nil names. Records are
+// reported in xref order and each record's names in slice order.
+//
+// NAME_ALL_CAPS, NAME_TEXT_AFTER_SURNAME, NAME_SPACING, NAME_QUOTES_OR_PARENS
+// and NAME_UNCERTAIN_MARK read only the value and run here.
+// NAME_PART_PUNCTUATION, NAME_VENDOR_TAG and NAME_PART_MISMATCH read the raw
+// lines under NAME, which typed names do not hold, so they are raw-line only
+// and never report here.
+func ValidatePersonalNames(names map[string][]*gedcom.PersonalName, checks []string) []Issue {
+	on := enabledChecks(checks)
+	var issues []Issue
+	for _, xref := range slices.Sorted(maps.Keys(names)) {
+		for _, name := range names[xref] {
+			if name == nil {
+				continue
+			}
+			line := newNameLine(&gedcom.Tag{Tag: "NAME", Value: name.Full}, nil)
+			issues = append(issues, line.styleIssues(on, xref, 0)...)
+		}
+	}
+	return issues
+}
+
+// enabledChecks returns the set of the codes enabled lists.
+func enabledChecks(enabled []string) map[string]bool {
+	on := make(map[string]bool, len(enabled))
+	for _, code := range enabled {
+		on[code] = true
+	}
+	return on
 }
 
 // nameLine is a raw NAME line split for the style checks: its value, the
@@ -227,6 +250,27 @@ func newNameLine(name *gedcom.Tag, rest []*gedcom.Tag) nameLine {
 		}
 	}
 	return line
+}
+
+// styleIssues runs the style checks on lists over the line, reporting each
+// against the record xref and the NAME line lineNumber.
+func (l *nameLine) styleIssues(on map[string]bool, xref string, lineNumber int) []Issue {
+	var issues []Issue
+	for _, check := range styleChecks {
+		if !on[check.Code] {
+			continue
+		}
+		if details, found := check.find(l); found {
+			issue := NewIssue(check.Severity, check.Code, "Name style: "+check.Description, xref).
+				WithLineNumber(lineNumber).
+				WithDetail("value", l.value)
+			for _, key := range slices.Sorted(maps.Keys(details)) {
+				issue = issue.WithDetail(key, details[key])
+			}
+			issues = append(issues, issue)
+		}
+	}
+	return issues
 }
 
 // partTags returns the tags of the line's parts that match accepts,
