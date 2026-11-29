@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/cacack/gedcom-go/v3/internal/errmark"
 )
@@ -1567,9 +1569,79 @@ func (d *Date) ToTime() (time.Time, error) {
 	return time.Date(AstronomicalYear(d.Year, d.IsBC), time.Month(d.Month), d.Day, 0, 0, 0, 0, time.UTC), nil
 }
 
-// String returns the original GEDCOM date string.
+// String returns the original GEDCOM date string. WrittenForm returns it
+// spelled as a given version's grammar writes it.
 func (d *Date) String() string {
 	return d.Original
+}
+
+// WrittenForm returns d.Original spelled the way version v's grammar writes a
+// DATE value. It changes spelling only, so ParseDate reads the result as the
+// same date:
+//   - ASCII letters are upper case. GEDCOM 7.0 writes its keywords, months,
+//     calendars and epochs as case-sensitive tags (§1.3 stdTag, §2.4 "%s"
+//     strings); ParseDate reads them in any case in every version (SI-003).
+//   - For Version70 only, a day or primary year loses its leading zeros
+//     ("07 JUN 1882" is "7 JUN 1882"): a 7.0 Integer's leading zeros have no
+//     meaning and should be omitted (§2.2). A dual-year suffix keeps its
+//     digits, whose count carries meaning ("1699/00" is 1700), and 5.5 and
+//     5.5.1 keep every digit as written.
+//
+// Phrase text is copied verbatim: an INT date's text from its first "(" on,
+// and a date phrase such as "(unknown)", which comes back unchanged. So is
+// everything else: whitespace (SI-016), the calendar's escape or keyword
+// form (SI-002; the converter rewrites forms), and extension tags, which are
+// upper case already. d.Original also comes back unchanged when ParseDate
+// rejects it, as for a ParseDateLenient read such as "June 1880" or a PHRASE
+// date the decoder built from an unparseable value. A nil d gives "".
+func (d *Date) WrittenForm(v Version) string {
+	if d == nil {
+		return ""
+	}
+	parsed, err := ParseDate(d.Original)
+	if err != nil || parsed.IsPhrase {
+		return d.Original
+	}
+	datePart, tail := d.Original, ""
+	if parsed.IsInterpreted {
+		// The split parseInterpretedDate makes.
+		if i := strings.IndexByte(datePart, '('); i >= 0 {
+			datePart, tail = datePart[:i], datePart[i:]
+		}
+	}
+	var b strings.Builder
+	b.Grow(len(d.Original))
+	for i := 0; i < len(datePart); i++ {
+		c := datePart[i]
+		if v == Version70 && c == '0' && startsField(datePart, i) {
+			// Keep the last digit of an all-zero run: never strip to empty.
+			for i+1 < len(datePart) && datePart[i] == '0' && isASCIIDigit(datePart[i+1]) {
+				i++
+			}
+			c = datePart[i]
+		}
+		if 'a' <= c && c <= 'z' {
+			c -= 'a' - 'A'
+		}
+		b.WriteByte(c)
+	}
+	b.WriteString(tail)
+	return b.String()
+}
+
+// startsField reports whether byte i of s begins a whitespace-separated
+// field, as strings.Fields splits s.
+func startsField(s string, i int) bool {
+	if i == 0 {
+		return true
+	}
+	r, _ := utf8.DecodeLastRuneInString(s[:i])
+	return unicode.IsSpace(r)
+}
+
+// isASCIIDigit reports whether c is a decimal digit.
+func isASCIIDigit(c byte) bool {
+	return '0' <= c && c <= '9'
 }
 
 // PhraseSubstructure returns the GEDCOM 7.0 PHRASE that qualifies a DATE
