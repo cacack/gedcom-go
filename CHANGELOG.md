@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.19.0](https://github.com/cacack/gedcom-go/compare/v3.18.0...v3.19.0) (2026-11-29)
+
+
+### Features
+
+* **merge:** fold a once-only line such as SEX into keep's when the values match ([7ddc430](https://github.com/cacack/gedcom-go/commit/7ddc4304f90afe98457c0022de008cd3b125e174)), closes [#980](https://github.com/cacack/gedcom-go/issues/980)
+* **validator:** exempt regnal Roman numerals from NAME_ALL_CAPS ([4e76219](https://github.com/cacack/gedcom-go/commit/4e76219de7eb7d77b116feb59a683f6926385afe)), closes [#977](https://github.com/cacack/gedcom-go/issues/977)
+* **validator:** run the name style checks on typed PersonalName values ([ce51dc4](https://github.com/cacack/gedcom-go/commit/ce51dc42cddda22a22544b05a3cc04c3e4396121)), closes [#978](https://github.com/cacack/gedcom-go/issues/978)
+
+
+### Bug Fixes
+
+* **parser:** recover an XRef holding a tab like a spaced one ([4b405d4](https://github.com/cacack/gedcom-go/commit/4b405d4b803f09e2d4f368b63e19579126b9bcc3)), closes [#979](https://github.com/cacack/gedcom-go/issues/979)
+
 ## [3.18.0](https://github.com/cacack/gedcom-go/compare/v3.17.0...v3.18.0) (2026-11-28)
 
 
