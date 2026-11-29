@@ -853,7 +853,7 @@ combined, report, err := merge.Combine(doc1, doc2, merge.CombineOptions{
 |----------|-------------|
 | `merge.RemapXRefs(doc, transform)`, `merge.RemapXRefsContext(ctx, doc, transform)` | Pure XRef rewrite preserving referential integrity; original document unchanged. The `Context` form stops with an error wrapping `ctx.Err()` once ctx is done. Records whose XRef is not pointer-shaped (e.g. recovered from a malformed line) are left as-is |
 | `merge.Combine(doc1, doc2, opts)` | Merge two documents with a configurable collision strategy (`ErrorOnCollision`, `PrefixDoc2`, `PrefixAllDoc2`, `RenumberDoc2`, `ZipSharedXRefs`) |
-| `merge.Individuals(doc, keep, drop, opts)` | Fold the individual `drop` into `keep`, which the caller names; original document unchanged. `RecordMergeOptions.FoldEvents` folds an event or attribute recording the same event (same tag, value, parsed date and `TYPE`; same place or one missing; an event's `Y` flag matches an empty value) into keep's, listed in `RecordMergeReport.Folded` |
+| `merge.Individuals(doc, keep, drop, opts)` | Fold the individual `drop` into `keep`, which the caller names; original document unchanged. A line the record may hold once (`SEX`, `CHAN`) with keep's value is folded into keep's, listed in `RecordMergeReport.Folded`. `RecordMergeOptions.FoldEvents` folds an event or attribute recording the same event (same tag, value, parsed date and `TYPE`; same place or one missing; an event's `Y` flag matches an empty value) into keep's, listed in `RecordMergeReport.Folded` |
 | `merge.Families(doc, keep, drop, opts)` | The same for two family records; a child both list is listed once |
 | `merge.RepeatedEvents(doc, xrefs...)`, `merge.FoldRepeatedEvents(doc, xrefs...)` | Find, within each individual or family record (or those named), the events and attributes recorded more than once by the `FoldEvents` rule, as `EventGroup`s; fold each group into its first member, keeping every citation and note, with one `RecordFold` per structure removed in `FoldReport.Folded`. Records with no group keep their lines; original document unchanged |
 | `merge.RepeatedNames(doc, xrefs...)`, `merge.FoldRepeatedNames(doc, xrefs...)` | Find, within each individual record (or those named), the `NAME` structures that are the same name (values equal by `gedcom.SamePersonalName`, `TYPE` and name pieces agreeing), as `NameGroup`s; fold each group into its first member as `FoldSubstructure` does, so each distinct citation is kept once, with one `RecordFold` per name removed in `FoldReport.Folded`. Records with no group keep their lines; original document unchanged |
@@ -932,7 +932,12 @@ unless `keep` already holds one with the same lines. Every pointer to `drop`,
 typed or raw (FAMS, FAMC, HUSB, WIFE, CHIL, ASSO, ALIA, vendor tags), is
 repointed to `keep`, except a level-1 line that would then repeat a sibling
 line for line, such as a second CHIL for the same child, which is removed;
-`drop` leaves `Records` and `XRefMap`. No other policy applies: a differing
+`drop` leaves `Records` and `XRefMap`. A line that may occur only once in
+the record for the document's version (`SEX`, `RESN`, `CHAN`, `HUSB`,
+`WIFE`) with the same value as `keep`'s is folded into it: the lines under
+`drop`'s that `keep`'s lacks are added under `keep`'s and the fold is listed
+in `RecordMergeReport.Folded`, unless a line under it that may occur only
+once (a `CHAN`'s `DATE`) differs. No other policy applies: a differing
 `SEX` or `HUSB` is added too, for the validator to report. The raw Tags are
 authoritative, so the edited records' typed Entities are rebuilt from them;
 call `encoder.SyncTags` first to keep typed edits not yet in the Tags.

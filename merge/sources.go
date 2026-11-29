@@ -1,6 +1,8 @@
 package merge
 
 import (
+	"slices"
+
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
@@ -63,14 +65,52 @@ func Repositories(doc *gedcom.Document, keep, drop string, opts RecordMergeOptio
 	return mergeRecords(doc, gedcom.RecordTypeRepository, keep, drop, opts)
 }
 
-// onceOnly returns the level-1 tags that may occur only once in a record of
-// type typ in doc, by its GEDCOM version (onceIn). It is nil for a record
-// type merged without that rule (individuals and families).
-func onceOnly(doc *gedcom.Document, typ gedcom.RecordType) map[string]bool {
-	if typ != gedcom.RecordTypeSource && typ != gedcom.RecordTypeRepository {
-		return nil
+// onceRule is what a merge of two records of type typ does with a level-1
+// line of drop that may occur only once in the record, by the GEDCOM
+// version of the document under header (onceIn).
+type onceRule struct {
+	header *gedcom.Header
+	typ    gedcom.RecordType
+	// tags is the level-1 tags that may occur only once.
+	tags map[string]bool
+}
+
+func newOnceRule(doc *gedcom.Document, typ gedcom.RecordType) *onceRule {
+	return &onceRule{header: doc.Header, typ: typ,
+		tags: onceIn(doc.Header, func(t onceTable) []string { return t[string(typ)].tags })}
+}
+
+// conflicts reports whether such a line that keep holds differently is
+// left out as a conflict (sources and repositories) rather than folded into
+// keep's when the values match (individuals and families).
+func (o *onceRule) conflicts() bool {
+	return o.typ == gedcom.RecordTypeSource || o.typ == gedcom.RecordTypeRepository
+}
+
+// match returns the index of the first of subs that drop's level-1 line d
+// folds into, or -1 when none does: d's tag may occur only once, the line
+// has d's tag and value (CONT and CONC lines included), and each line
+// directly under d that may occur only once under that tag is one the line
+// lacks or holds identically, so the fold repeats nothing.
+func (o *onceRule) match(subs []*node, d *node) int {
+	if !o.tags[d.tag.Tag] {
+		return -1
 	}
-	return onceIn(doc.Header, func(t onceTable) []string { return t[string(typ)].tags })
+	under := onceIn(o.header, func(t onceTable) []string { return t[string(o.typ)].children[d.tag.Tag] })
+	return slices.IndexFunc(subs, func(k *node) bool {
+		if k.tag.Tag != d.tag.Tag || fullValue(k) != fullValue(d) {
+			return false
+		}
+		for _, c := range d.children {
+			if isContinuation(d, c) || !under[c.tag.Tag] || slices.ContainsFunc(k.children, func(x *node) bool { return sameTree(x, c, nil) }) {
+				continue
+			}
+			if slices.ContainsFunc(k.children, func(x *node) bool { return x.tag.Tag == c.tag.Tag }) {
+				return false
+			}
+		}
+		return true
+	})
 }
 
 // collapsesRepeats reports whether merging two records of type typ removes a
