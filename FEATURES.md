@@ -1991,7 +1991,7 @@ user's job. A record built in code without raw `Tags` is not checked, and
 
 | Error Code | Severity | Description |
 |------------|----------|-------------|
-| NAME_ALL_CAPS | Warning | A given name or surname with a word of two or more letters all in capitals (`John /SMITH/`); single initials are fine |
+| NAME_ALL_CAPS | Warning | A given name or surname with a word of two or more letters all in capitals (`John /SMITH/`); single initials are fine, and so is a Roman numeral after the first word of the given name (`Edward VIII`, `Louis XIV`) |
 | NAME_TEXT_AFTER_SURNAME | Warning | Text after the closing slash (`John /Smith/ Jr`) |
 | NAME_SPACING | Warning | A leading, trailing or doubled space, or a space just inside the surname slashes |
 | NAME_QUOTES_OR_PARENS | Warning | A double quote (straight or curly) or a parenthesis in the value |

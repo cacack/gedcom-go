@@ -5,6 +5,7 @@ package validator
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -27,7 +28,13 @@ import (
 const (
 	// CodeNameAllCaps indicates a given name or surname with a word of two
 	// or more letters all in capitals, such as "John /SMITH/". A single
-	// initial, "J. R. Smith", is not reported.
+	// initial, "J. R. Smith", is not reported, nor is a regnal or
+	// generational numeral in the given name: a word after its first that is
+	// a well-formed Roman numeral, the letters I, V, X, L, C, D and M in
+	// standard subtractive order (1 to 3999), such as "Edward VIII" or
+	// "Louis XIV". The given name's first word and every surname word are
+	// checked as written, since "MIX", "DC" or "MD" may be a name in
+	// capitals.
 	CodeNameAllCaps = "NAME_ALL_CAPS"
 
 	// CodeNameTextAfterSurname indicates text after the closing slash of
@@ -112,7 +119,7 @@ type styleCheck struct {
 var styleChecks = []styleCheck{
 	{StyleCheck{CodeNameAllCaps, SeverityWarning, "a given name or surname with a word of two or more letters all in capitals"},
 		func(l *nameLine) (map[string]string, bool) {
-			return nil, hasCapitalWord(l.given) || hasCapitalWord(l.surname)
+			return nil, hasCapitalWord(l.given, true) || hasCapitalWord(l.surname, false)
 		}},
 	{StyleCheck{CodeNameTextAfterSurname, SeverityWarning, "text after the closing slash of the surname"},
 		func(l *nameLine) (map[string]string, bool) { return nil, l.suffix != "" }},
@@ -350,16 +357,24 @@ func wordsEqual(a, b []string) bool {
 }
 
 // hasCapitalWord reports whether s has a word, a run of letters, of two or
-// more letters that are all upper case.
-func hasCapitalWord(s string) bool {
+// more letters that are all upper case. With numerals, a word after the
+// first that is a Roman numeral is not counted.
+func hasCapitalWord(s string, numerals bool) bool {
 	notLetter := func(r rune) bool { return !unicode.IsLetter(r) }
-	for _, word := range strings.FieldsFunc(s, notLetter) {
+	for i, word := range strings.FieldsFunc(s, notLetter) {
+		if numerals && i > 0 && romanNumeral.MatchString(word) {
+			continue
+		}
 		if utf8.RuneCountInString(word) >= 2 && strings.IndexFunc(word, func(r rune) bool { return !unicode.IsUpper(r) }) < 0 {
 			return true
 		}
 	}
 	return false
 }
+
+// romanNumeral matches a well-formed Roman numeral from 1 to 3999 in
+// capitals, such as "III", "IV" or "XIV".
+var romanNumeral = regexp.MustCompile(`^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$`)
 
 // hasAlternative reports whether the word "or" stands between two words of
 // value, slashes counting as spaces.

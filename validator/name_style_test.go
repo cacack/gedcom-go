@@ -358,3 +358,32 @@ func TestNameStyleStrictness(t *testing.T) {
 		}
 	}
 }
+
+// TestNameAllCapsRomanNumerals pins that NAME_ALL_CAPS skips a well-formed
+// Roman numeral after the first word of the given name, and still reports
+// capitals elsewhere: the first given word, the surname, and a word that is
+// not a well-formed numeral.
+func TestNameAllCapsRomanNumerals(t *testing.T) {
+	for value, want := range map[string]int{
+		"Edward VIII /Windsor/":                 0,
+		"Edward_VIII /Windsor/":                 0,
+		"Louis XIV //":                          0,
+		"Henry IV /Tudor/":                      0,
+		"Frederick_III //":                      0,
+		"Alexander III Alexandrovich /Romanov/": 0,
+		"John MCMXCIX /Smith/":                  0,
+		"John /SMITH/":                          1,
+		"JOHN /Smith/":                          1,
+		"MIX /Smith/":                           1,
+		"John /MD/":                             1,
+		"John /Smith III/":                      1,
+		"Henry IIII /Tudor/":                    1,
+		"Henry VX /Tudor/":                      1,
+		"Edward VIII /WINDSOR/":                 1,
+	} {
+		issues := styleIssues(styleDoc(t, "1 NAME "+value), CodeNameAllCaps)
+		if len(issues) != want {
+			t.Errorf("%q: got %d NAME_ALL_CAPS issues, want %d: %v", value, len(issues), want, issues)
+		}
+	}
+}
