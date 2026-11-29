@@ -253,7 +253,9 @@ var frenchMonthNames = map[string]int{
 //
 // A day or year is unsigned decimal digits: a sign ("-1850", "+5 JAN 1850")
 // is an error naming the component, as is a day or year written as 0, which
-// no calendar has (0 is the "absent" value of Day and Year). A B.C. year takes
+// no calendar has (0 is the "absent" value of Day and Year). Leading zeros
+// are read in every version ("07 JUN 0882" is 7 JUN 882); Date.WrittenForm
+// drops them for GEDCOM 7.0 (SI-025). A B.C. year takes
 // a BC suffix, which only the Gregorian and Julian calendars have. A day past
 // its month's length ("31 FEB 2000") and a reversed range such as "BET 1860
 // AND 1850" parse; Validate reports them (SI-017). A day or year too large
@@ -1583,9 +1585,9 @@ func (d *Date) String() string {
 //     strings); ParseDate reads them in any case in every version (SI-003).
 //   - For Version70 only, a day or primary year loses its leading zeros
 //     ("07 JUN 1882" is "7 JUN 1882"): a 7.0 Integer's leading zeros have no
-//     meaning and should be omitted (§2.2). A dual-year suffix keeps its
-//     digits, whose count carries meaning ("1699/00" is 1700), and 5.5 and
-//     5.5.1 keep every digit as written.
+//     meaning and should be omitted (§2.2, SI-025). A dual-year suffix keeps
+//     its digits, whose count carries meaning ("1699/00" is 1700), and 5.5
+//     and 5.5.1 keep every digit as written.
 //
 // Phrase text is copied verbatim: an INT date's text from its first "(" on,
 // and a date phrase such as "(unknown)", which comes back unchanged. So is

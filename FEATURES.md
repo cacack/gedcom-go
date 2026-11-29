@@ -1569,6 +1569,8 @@ err := date.Validate()
 
 `ParseDate` itself rejects a day or year written as `0` (`0 JAN 1850`, `1 JAN 0`, `0 BC`) — no calendar has one, and `0` is the "absent" value — and a signed day or year (`-1850`, `+1850`, `-5 JAN 1850`); write a B.C. year with a `BC` suffix. The decoder reports such a value as `INVALID_VALUE` and keeps it in the raw tags; the validator reports it as `INVALID_DATE`, as not a GEDCOM date.
 
+`ParseDate` reads month codes, keywords and calendar names in any case, and a day or year with leading zeros, in every version. `Date.WrittenForm(v)` returns `Original` spelled as version `v` writes it: letters in capitals and, for `Version70` only, a day or year without its leading zeros (`07 Jun 1882` is `7 JUN 1882`); a dual-year suffix (`1699/00`), phrase text, whitespace and the calendar form are kept, and a value `ParseDate` rejects comes back unchanged.
+
 `ParseDateLenient` is `ParseDate` plus a fixed list of English spellings, for exporters that pass a date through as typed (Ancestry, MacFamilyTree). It returns the date and the GEDCOM form the value was read as (`""` for a date `ParseDate` accepts); `Date.Original` stays the value as given. Matched case-insensitively:
 
 | Spelling | Example | Read as |
@@ -1842,9 +1844,18 @@ checked through its typed events, attributes and LDS ordinances, reading a nil
 `<TYPE>.DATE`. `ValidateAll`, `Validate`, `QualityReport` and the streaming validator's
 `ValidateRecord` (on every record type) run this check; `ValidateDateLogic` does not.
 
+In a GEDCOM 7.0 document, a date that parses and is not `INVALID_DATE` is also compared
+with its written form, `gedcom.Date.WrittenForm(gedcom.Version70)`: `abt 1923` is
+`DATE_CASE` and `07 JUN 1882` is `DATE_LEADING_ZERO`, each with the `written` form in
+`Details`. The value judged is the one written: the raw `DATE` value, or a typed record's
+`Date` string. 5.5, 5.5.1 and unknown-version documents are not checked; the streaming
+validator checks them under `StreamingOptions.Version`.
+
 | Error Code | Severity | Description |
 |------------|----------|-------------|
 | INVALID_DATE | Warning | Date (or range/period end date) names a day its month does not have, or a dual year that is not the following year, or a range or period ends before it starts, or the value is not a GEDCOM date |
+| DATE_CASE | Warning | GEDCOM 7.0 only: a month, keyword, calendar name or epoch is not in capitals |
+| DATE_LEADING_ZERO | Info | GEDCOM 7.0 only: a day or year has a leading zero; hidden at the default `StrictnessNormal` |
 
 **Orphaned Reference Detection:**
 
@@ -2193,7 +2204,7 @@ the 7.0 null pointer (never orphaned) or as a 5.5/5.5.1 identifier that must be
 declared. Left empty, `@VOID@` is taken as the null pointer.
 
 **Two-Phase Validation**:
-- **Immediate**: Date logic errors (death before birth), `INVALID_DATE` on every record type (as `ValidateAll` reports it), structural issues detected per-record
+- **Immediate**: Date logic errors (death before birth), `INVALID_DATE` on every record type (as `ValidateAll` reports it), and `DATE_CASE` and `DATE_LEADING_ZERO` when `Version` is 7.0, structural issues detected per-record
 - **Deferred**: Cross-reference validation (orphaned FAMC, FAMS, HUSB, WIFE, CHIL, SOUR, ASSO, REPO, NOTE) in `Finalize()`. Note pointers are checked on individual, family and source records and on every typed structure below them that carries notes -- names, events, attributes, source citations, LDS ordinances, change and creation dates, FAMC/FAMS links, ASSO, OBJE links, PLAC and REPO links; `Details["field"]` locates each (e.g. `Events[0].PlaceDetail.NoteXRefs[0]`)
 
 **Note**: Parent-child date logic checks (child born before parent) require a complete document and are not supported in streaming mode.

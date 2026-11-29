@@ -93,8 +93,8 @@ const (
 	// CodeDateLeadingZero indicates a DATE value in a GEDCOM 7.0 document
 	// whose day or year is written with a leading zero, such as
 	// "07 JUN 1882" (an Info): "Leading zeros have no semantic meaning and
-	// should be omitted" (spec §2.2). 5.5 and 5.5.1 files are not checked,
-	// since 5.5.1 fixes its YEAR at 3-4 digits. Details["value"] is the value
+	// should be omitted" (spec §2.2, SI-025). 5.5 and 5.5.1 files are not
+	// checked, since 5.5.1 fixes its YEAR at 3-4 digits. Details["value"] is the value
 	// as written and Details["written"] its written form,
 	// gedcom.Date.WrittenForm(gedcom.Version70).
 	CodeDateLeadingZero = "DATE_LEADING_ZERO"
