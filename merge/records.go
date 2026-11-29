@@ -125,10 +125,12 @@ type Substructure struct {
 }
 
 // Fold is one substructure of drop folded into one of keep. Drop is drop's
-// substructure as it was, repointed; its lines Into already held, its DATE
-// and PLAC lines, and a level-1 "Y" where Into's value is empty, are not in
-// the merged document, nor is its level-1 line when it is one that may
-// occur only once. Into is keep's
+// substructure as it was, repointed; its lines Into already held are not in
+// the merged document. For an event fold (RecordMergeOptions.FoldEvents)
+// neither are its DATE and PLAC lines, nor a level-1 "Y" where Into's value
+// is empty. For a fold of a line that may occur only once, its level-1 line
+// is not in the merged document, and every line under it that Into lacked
+// is added under Into. Into is keep's
 // substructure after every fold into it, and its tags are those of the
 // merged document.
 type Fold struct {
