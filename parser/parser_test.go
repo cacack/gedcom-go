@@ -836,6 +836,34 @@ func TestParseLineXRefWithoutTag(t *testing.T) {
 	}
 }
 
+// TestParseLineXRefWithTab pins #979: an identifier holding a tab or other
+// whitespace strings.Fields splits on is recovered like a spaced one, so the
+// line reads the same before and after the encoder writes it back. It used to
+// become a record of type "@0" whose re-encoded "0 @0 \t0@" read back as a
+// spaced identifier.
+func TestParseLineXRefWithTab(t *testing.T) {
+	tests := []struct {
+		input string
+		want  Line
+	}{
+		{"0 @0\t0@", Line{Level: 0, Tag: "@0\t0@", LineNumber: 1}},
+		{"0 @I\t1@ INDI", Line{Level: 0, XRef: "@I\t1@", Tag: "INDI", LineNumber: 1}},
+		{"0 @I 1@\tNOTE x", Line{Level: 0, XRef: "@I 1@", Tag: "NOTE", Value: "x", LineNumber: 1}},
+		{"1 @X\v1@ NOTE x", Line{Level: 1, XRef: "@X\v1@", Tag: "NOTE", Value: "x", LineNumber: 1}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.input, func(t *testing.T) {
+			line, err := NewParser().ParseLine(tt.input)
+			if err == nil {
+				t.Error("ParseLine() error = nil, want an error: no version allows a tab in an identifier")
+			}
+			if line == nil || *line != tt.want {
+				t.Errorf("ParseLine() = %+v, want %+v", line, tt.want)
+			}
+		})
+	}
+}
+
 // TestRecoveredXRefValueSpacing covers the two XRef-recovery paths, which reach
 // trimDelimiter without the strings.Fields guard the well-formed path has. The
 // one-delimiter rule from #426 applies to them, but a remainder of nothing but

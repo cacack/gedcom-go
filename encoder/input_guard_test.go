@@ -59,7 +59,6 @@ func TestEncodeRejectsMalformedLine(t *testing.T) {
 		"structural HEAD":        {&gedcom.Record{Type: "HEAD"}, "HEAD", "0 HEAD\n0 TRLR"},
 		"CONT past level 99":     {indi(&gedcom.Tag{Level: 99, Tag: "_X", Value: "a\nb"}), "@I1@ INDI", "100 CONT"},
 		"closed xref with @":     {&gedcom.Record{XRef: "@A@ SUBM @B@", Type: gedcom.RecordTypeIndividual}, "@A@ SUBM @B@ INDI", "0 @A@"},
-		"closed xref with tab":   {&gedcom.Record{XRef: "@I\t1@", Type: gedcom.RecordTypeIndividual}, "INDI", "0 @I\t"},
 		"closed xref lone @":     {&gedcom.Record{XRef: "@ I1@", Type: gedcom.RecordTypeIndividual}, "@ I1@ INDI", "0 @ I1@"},
 		"subordinate xref no @":  {indi(&gedcom.Tag{Level: 1, Tag: "FAMC", XRef: "I 1"}), "@I1@ INDI", "1 I 1"},
 		"subordinate unclosed":   {indi(&gedcom.Tag{Level: 1, Tag: "_X", XRef: "@X1"}), "@I1@ INDI", "1 @X1"},
@@ -81,7 +80,7 @@ func TestEncodeRejectsMalformedLine(t *testing.T) {
 // the ordinary form, a 5.5 spaced one, and the unterminated shape a lenient
 // decode recovers, which must re-encode byte for byte (issue #385).
 func TestEncodeAcceptsReadableRecordXRef(t *testing.T) {
-	for _, xref := range []string{"@I1@", "@I 1@", "@I1", "@", "@VOID@"} {
+	for _, xref := range []string{"@I1@", "@I 1@", "@I\t1@", "@I1", "@", "@VOID@"} {
 		t.Run(xref, func(t *testing.T) {
 			var buf bytes.Buffer
 			rec := &gedcom.Record{XRef: xref, Type: gedcom.RecordTypeIndividual,
@@ -110,6 +109,8 @@ func TestEncodeRoundTripsRecoveredXRef(t *testing.T) {
 		"0 @I1\n1 NOTE x\n",
 		"0 @I 1@ INDI\n1 NAME A /B/\n",
 		"0 @I 1@\n1 NOTE x\n",
+		"0 @I\t1@ INDI\n1 NAME A /B/\n",
+		"0 @I\t1@\n1 NOTE x\n",
 		"0 @I1@ INDI\n1 @X 1@ _X y\n",
 		"0 @I1@ INDI\n1 @ NOTE x\n",
 	} {
