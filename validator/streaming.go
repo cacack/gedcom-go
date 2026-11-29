@@ -118,7 +118,8 @@ func NewStreamingValidator(opts StreamingOptions) *StreamingValidator {
 //   - Registers the record's XRef as declared, reporting CodeDuplicateXRef
 //     if an earlier record already declared it
 //   - Reports every DATE in the record as [Validator.ValidateAll] does
-//     (CodeInvalidDate), on every record type
+//     (CodeInvalidDate, and under Version 7.0 CodeDateCase and
+//     CodeDateLeadingZero), on every record type
 //   - Validates record structure and entity-specific rules
 //   - Collects XRef references for deferred validation
 //   - Returns immediate issues (malformed dates, invalid structure, etc.)
@@ -154,7 +155,7 @@ func (sv *StreamingValidator) ValidateRecord(record *gedcom.Record) []Issue {
 		}
 	}
 
-	issues = appendRecordDateIssues(issues, record)
+	issues = appendRecordDateIssues(issues, sv.opts.Version, record)
 
 	// Validate based on record type
 	switch record.Type {

@@ -1,6 +1,9 @@
 // dates.go reports dates that do not exist on their calendar, such as
 // 31 FEB 1900, ranges that end before they start, and values that are not
-// GEDCOM dates at all, such as FOO BAR, as CodeInvalidDate.
+// GEDCOM dates at all, such as FOO BAR, as CodeInvalidDate. In a GEDCOM 7.0
+// document it also reports a date that parses but is not in its written
+// form: CodeDateCase for one not in capitals (abt 1923) and
+// CodeDateLeadingZero for a day or year with a leading zero (07 JUN 1882).
 //
 // The decoder parses an impossible date without complaint -- its grammar is
 // valid -- so gedcom.Date.Validate, which checks the day against the month and
@@ -29,6 +32,14 @@ import (
 // as a diagnostic. An empty or all-space value, which 7.0 permits beside a
 // PHRASE, is not reported.
 //
+// In a GEDCOM 7.0 document (by grammarVersion), a date that parses and is
+// not reported as CodeInvalidDate is compared with gedcom.Date.WrittenForm:
+// one whose letters are not in capitals is reported as a CodeDateCase
+// warning, and one whose day or year has a leading zero as a
+// CodeDateLeadingZero info, each with Details["written"] holding the written
+// form. Neither is reported in a 5.5, 5.5.1 or unknown-version document:
+// 5.5.1 is silent on case (SI-003) and fixes its YEAR at 3-4 digits.
+//
 // Raw tags are walked where a record has them, so every DATE is checked --
 // events, attributes, LDS ordinances, citations, CHAN -- and the issue
 // carries the DATE line. Details["tag"] is the tag holding the date (e.g.
@@ -42,35 +53,38 @@ import (
 // verbatim. The header is checked the same way, with an empty RecordXRef.
 func validateDates(doc *gedcom.Document) []Issue {
 	var issues []Issue
+	var version gedcom.Version
 	if doc.Header != nil {
+		version = grammarVersion(doc.Header)
 		if len(doc.Header.Tags) > 0 {
-			issues = appendRawDateIssues(issues, "", "HEAD", doc.Header.Tags)
+			issues = appendRawDateIssues(issues, version, "", "HEAD", doc.Header.Tags)
 		} else {
-			issues = appendDateValueIssue(issues, "", "HEAD", "DATE", nil, doc.Header.Date, 0)
+			issues = appendDateValueIssue(issues, version, "", "HEAD", "DATE", nil, doc.Header.Date, 0)
 		}
 	}
 	for _, record := range doc.Records {
-		issues = appendRecordDateIssues(issues, record)
+		issues = appendRecordDateIssues(issues, version, record)
 	}
 	return issues
 }
 
 // appendRecordDateIssues checks every DATE in one record, as validateDates
-// does; a nil record is skipped. The StreamingValidator calls it per record.
-func appendRecordDateIssues(issues []Issue, record *gedcom.Record) []Issue {
+// does, under the document's version; a nil record is skipped. The
+// StreamingValidator calls it per record, with StreamingOptions.Version.
+func appendRecordDateIssues(issues []Issue, version gedcom.Version, record *gedcom.Record) []Issue {
 	if record == nil {
 		return issues
 	}
 	if len(record.Tags) > 0 {
-		return appendRawDateIssues(issues, record.XRef, string(record.Type), record.Tags)
+		return appendRawDateIssues(issues, version, record.XRef, string(record.Type), record.Tags)
 	}
-	return appendTypedDateIssues(issues, record)
+	return appendTypedDateIssues(issues, version, record)
 }
 
 // appendRawDateIssues checks every DATE tag in tags, tracking the path of
 // enclosing tags so the issue can name the tag that holds the date. holder
 // is the tag reported for a level-1 DATE: the record type, or HEAD.
-func appendRawDateIssues(issues []Issue, recordXRef, holder string, tags []*gedcom.Tag) []Issue {
+func appendRawDateIssues(issues []Issue, version gedcom.Version, recordXRef, holder string, tags []*gedcom.Tag) []Issue {
 	var path []string
 	for _, tag := range tags {
 		if tag == nil || tag.Level < 1 {
@@ -87,14 +101,14 @@ func appendRawDateIssues(issues []Issue, recordXRef, holder string, tags []*gedc
 		if len(path) >= 2 {
 			tagHolder = path[len(path)-2]
 		}
-		issues = appendDateValueIssue(issues, recordXRef, tagHolder, strings.Join(path, "."), nil, tag.Value, tag.LineNumber)
+		issues = appendDateValueIssue(issues, version, recordXRef, tagHolder, strings.Join(path, "."), nil, tag.Value, tag.LineNumber)
 	}
 	return issues
 }
 
 // appendTypedDateIssues checks the ParsedDates of an individual's or
 // family's events, attributes and LDS ordinances.
-func appendTypedDateIssues(issues []Issue, record *gedcom.Record) []Issue {
+func appendTypedDateIssues(issues []Issue, version gedcom.Version, record *gedcom.Record) []Issue {
 	var events []*gedcom.Event
 	var attributes []*gedcom.Attribute
 	var ordinances []*gedcom.LDSOrdinance
@@ -105,17 +119,17 @@ func appendTypedDateIssues(issues []Issue, record *gedcom.Record) []Issue {
 	}
 	for _, e := range events {
 		if e != nil {
-			issues = appendDateValueIssue(issues, record.XRef, string(e.Type), string(e.Type)+".DATE", e.ParsedDate, e.Date, 0)
+			issues = appendDateValueIssue(issues, version, record.XRef, string(e.Type), string(e.Type)+".DATE", e.ParsedDate, e.Date, 0)
 		}
 	}
 	for _, a := range attributes {
 		if a != nil {
-			issues = appendDateValueIssue(issues, record.XRef, string(a.Type), string(a.Type)+".DATE", a.ParsedDate, a.Date, 0)
+			issues = appendDateValueIssue(issues, version, record.XRef, string(a.Type), string(a.Type)+".DATE", a.ParsedDate, a.Date, 0)
 		}
 	}
 	for _, o := range ordinances {
 		if o != nil {
-			issues = appendDateValueIssue(issues, record.XRef, string(o.Type), string(o.Type)+".DATE", o.ParsedDate, o.Date, 0)
+			issues = appendDateValueIssue(issues, version, record.XRef, string(o.Type), string(o.Type)+".DATE", o.ParsedDate, o.Date, 0)
 		}
 	}
 	return issues
@@ -123,8 +137,10 @@ func appendTypedDateIssues(issues []Issue, record *gedcom.Record) []Issue {
 
 // appendDateValueIssue appends a CodeInvalidDate issue when date fails
 // dateError. A nil date is parsed from value: an empty or all-space value is
-// skipped, and one gedcom.ParseDate rejects is reported as not a date.
-func appendDateValueIssue(issues []Issue, recordXRef, holder, path string, date *gedcom.Date, value string, line int) []Issue {
+// skipped, and one gedcom.ParseDate rejects is reported as not a date. A
+// date with neither finding has value checked against its written form
+// (appendWrittenFormIssues).
+func appendDateValueIssue(issues []Issue, version gedcom.Version, recordXRef, holder, path string, date *gedcom.Date, value string, line int) []Issue {
 	var message string
 	if date == nil {
 		if strings.TrimSpace(value) == "" {
@@ -139,9 +155,11 @@ func appendDateValueIssue(issues []Issue, recordXRef, holder, path string, date 
 	if date != nil {
 		err := dateError(date)
 		if err == nil {
-			return issues
+			return appendWrittenFormIssues(issues, version, recordXRef, holder, path, value, line)
 		}
-		value = date.Original
+		if date.Original != "" {
+			value = date.Original
+		}
 		message = fmt.Sprintf("%s date %q does not exist: %v", holder, value, err)
 	}
 	return append(issues, NewIssue(SeverityWarning, CodeInvalidDate, message, recordXRef).
@@ -149,6 +167,50 @@ func appendDateValueIssue(issues []Issue, recordXRef, holder, path string, date 
 		WithDetail("tag", holder).
 		WithDetail("path", path).
 		WithDetail("value", value))
+}
+
+// appendWrittenFormIssues reports value, a DATE value that parsed and exists,
+// when it is not in its GEDCOM 7.0 written form: CodeDateCase when its
+// letters differ from the written form's (WrittenForm changes only their
+// case), and CodeDateLeadingZero when the written form is shorter (only a
+// stripped leading zero shortens it). value is the value as it is or will be
+// written -- a DATE tag's value, or the typed entity's Date string the
+// encoder writes -- so it is spelled from value, not from a ParsedDate's
+// Original. Nothing is reported for a version other than 7.0, nor for a
+// value ParseDate rejects, which WrittenForm returns unchanged.
+func appendWrittenFormIssues(issues []Issue, version gedcom.Version, recordXRef, holder, path, value string, line int) []Issue {
+	if version != gedcom.Version70 {
+		return issues
+	}
+	written := (&gedcom.Date{Original: value}).WrittenForm(gedcom.Version70)
+	report := func(severity Severity, code, message string) {
+		issues = append(issues, NewIssue(severity, code, message, recordXRef).
+			WithLineNumber(line).
+			WithDetail("tag", holder).
+			WithDetail("path", path).
+			WithDetail("value", value).
+			WithDetail("written", written))
+	}
+	if asciiLetters(value) != asciiLetters(written) {
+		report(SeverityWarning, CodeDateCase,
+			fmt.Sprintf("%s date %q is not in capitals as GEDCOM 7.0 writes it: %q", holder, value, written))
+	}
+	if len(written) < len(value) {
+		report(SeverityInfo, CodeDateLeadingZero,
+			fmt.Sprintf("%s date %q has a leading zero GEDCOM 7.0 omits: %q", holder, value, written))
+	}
+	return issues
+}
+
+// asciiLetters returns the ASCII letters of s, in order.
+func asciiLetters(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 // dateError is gedcom.Date.Validate, except that a dual-dated endpoint such

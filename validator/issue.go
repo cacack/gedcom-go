@@ -80,6 +80,25 @@ const (
 	// Details["value"] is the value as written.
 	CodeInvalidDate = "INVALID_DATE"
 
+	// CodeDateCase indicates a DATE value in a GEDCOM 7.0 document whose
+	// month, keyword, calendar name or epoch is not in capitals, such as
+	// "abt 1923" or "7 Jun 1882" (a Warning). 7.0 writes a month as a stdTag
+	// (spec §1.3) and its keywords as case-sensitive %s strings (§2.4);
+	// gedcom.ParseDate reads them in any case. 5.5 and 5.5.1 files are not
+	// checked, since 5.5.1 is silent on case (SI-003).
+	// Details["value"] is the value as written and Details["written"] its
+	// written form, gedcom.Date.WrittenForm(gedcom.Version70).
+	CodeDateCase = "DATE_CASE"
+
+	// CodeDateLeadingZero indicates a DATE value in a GEDCOM 7.0 document
+	// whose day or year is written with a leading zero, such as
+	// "07 JUN 1882" (an Info): "Leading zeros have no semantic meaning and
+	// should be omitted" (spec §2.2). 5.5 and 5.5.1 files are not checked,
+	// since 5.5.1 fixes its YEAR at 3-4 digits. Details["value"] is the value
+	// as written and Details["written"] its written form,
+	// gedcom.Date.WrittenForm(gedcom.Version70).
+	CodeDateLeadingZero = "DATE_LEADING_ZERO"
+
 	// CodeUnreasonableParentAge indicates a parent's age at child's birth is implausible.
 	// Used when parent is too young (e.g., <12) or too old (e.g., mother >55, father >90).
 	CodeUnreasonableParentAge = "UNREASONABLE_PARENT_AGE"
