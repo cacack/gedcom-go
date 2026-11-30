@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.20.0](https://github.com/cacack/gedcom-go/compare/v3.19.0...v3.20.0) (2026-11-30)
+
+
+### Features
+
+* **converter:** write DATE values in their 7.0 written form ([a3c8d27](https://github.com/cacack/gedcom-go/commit/a3c8d27b38b4759c89f0c3ca495b8562c86f74a8)), closes [#987](https://github.com/cacack/gedcom-go/issues/987)
+* **gedcom:** add Date.WrittenForm to spell a DATE value as a version writes it ([f7bab72](https://github.com/cacack/gedcom-go/commit/f7bab72c04c3f421536153b4d359d5913feba596)), closes [#983](https://github.com/cacack/gedcom-go/issues/983)
+* **gedcom:** add Document.Citations to list a source's citations ([4a029cf](https://github.com/cacack/gedcom-go/commit/4a029cf3b6466e71b11474a0eda494edee782f63)), closes [#984](https://github.com/cacack/gedcom-go/issues/984)
+* **validator:** report 5.5-only date forms in a 7.0 document ([f967ce5](https://github.com/cacack/gedcom-go/commit/f967ce559eb34af0cb9c17849ef5b83aad11a8f7)), closes [#986](https://github.com/cacack/gedcom-go/issues/986)
+* **validator:** report 7.0 dates not in their written form ([b5aaf20](https://github.com/cacack/gedcom-go/commit/b5aaf201dc485d433a47b78940b41df25fc414d3)), closes [#983](https://github.com/cacack/gedcom-go/issues/983)
+
+
+### Bug Fixes
+
+* **converter:** write typed CHAN and CREA dates in their 7.0 written form ([7148940](https://github.com/cacack/gedcom-go/commit/7148940de9c64a4c312fe8f474c859ba89652e93)), closes [#987](https://github.com/cacack/gedcom-go/issues/987)
+* **validator:** give DATE_V5_FORM a 7.0 form 7.0 accepts ([1dc9910](https://github.com/cacack/gedcom-go/commit/1dc991082a0a79b6fe11470fd0e550a9a5065341)), closes [#986](https://github.com/cacack/gedcom-go/issues/986)
+
 ## [3.19.0](https://github.com/cacack/gedcom-go/compare/v3.18.0...v3.19.0) (2026-11-29)
 
 
