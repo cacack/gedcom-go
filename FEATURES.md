@@ -1858,8 +1858,8 @@ with its written form, `gedcom.Date.WrittenForm(gedcom.Version70)`: `abt 1923` i
 validator checks them under `StreamingOptions.Version`. `QualityReport` applies no
 strictness or `SkipRules`, so it reports both codes. With `CheckGrammar` on, an exact date
 in `HEAD.DATE` or `CHAN.DATE` not in capitals is also an `INVALID_PAYLOAD` error. The
-converter does not rewrite dates to their written form, so a 5.5.1 file converted to 7.0
-can carry `DATE_CASE` warnings in `ConversionReport.ValidationIssues`.
+converter writes dates in this form when converting to 7.0, so a converted 5.5.1 file
+carries no `DATE_CASE` or `DATE_LEADING_ZERO` for them.
 
 | Error Code | Severity | Description |
 |------------|----------|-------------|
@@ -2382,6 +2382,7 @@ Bidirectional conversion between GEDCOM versions with transformation tracking.
 | Media types | Both | Maps between legacy (JPG) and IANA (image/jpeg) |
 | Date calendars | Both | Maps calendar escapes (`@#DJULIAN@`) to 7.0 keywords (`JULIAN`) and back, per date in ranges and periods; non-standard calendars are left unchanged and reported as Preserved. A non-Gregorian calendar on a header date converted to 7.0 (`HEAD.DATE`, `HEAD.SOUR.DATA.DATE`, which 7.0 types as calendar-free `DateExact`) is left unchanged and reported as Preserved, needing attention |
 | Date epochs and phrases | Both | Spells the B.C. epoch `BCE` for 7.0 (from `B.C.`, `BC`, `B.C.E.`) and `B.C.` for 5.x; moves `INT <date> (<phrase>)` to `DATE <date>` + `PHRASE` and `(<phrase>)` to an empty `DATE` + `PHRASE` for 7.0, and folds a `DATE` + `PHRASE` back into those forms for 5.x. A phrase with no target form is reported (DataLoss `Date phrases` and a Preserved note on the upgrade; the `PHRASE tags` DataLoss on the downgrade) |
+| Date written form | Upgrade to 7.0 | Writes each date `ParseDate` reads in capitals without leading zeros, as `gedcom.Date.WrittenForm(gedcom.Version70)` gives it (`abt 1923` → `ABT 1923`, `07 Jun 1882` → `7 JUN 1882`); phrase text is kept as written. A `Normalized` note each. 5.x targets keep case and digits as written |
 | Newlines to CONT | Downgrade from 7.0 | Expands embedded newlines to CONT tags |
 | Long lines to CONC | Downgrade from 7.0 | Splits a value line past 5.x's 255-character limit onto CONC tags, between two non-spaces, so the encoded output has no over-length line and decodes back to the same text |
 | `SNOTE` → Note records | Downgrade from 7.0 | `SNOTE` records become `NOTE` records, and `SNOTE` pointers become `NOTE` pointers; the record's `MIME` and `LANG` are removed and reported as data loss; an entity-only `SUBM`'s `RefNumbers` (`REFN`, which 5.5.1 `SUBM` lacks) are cleared and reported as `SUBM.REFN structures` |
