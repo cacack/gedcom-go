@@ -1861,11 +1861,24 @@ in `HEAD.DATE` or `CHAN.DATE` not in capitals is also an `INVALID_PAYLOAD` error
 converter writes dates in this form when converting to 7.0, so a converted 5.5.1 file
 carries no `DATE_CASE` or `DATE_LEADING_ZERO` for them.
 
+A 7.0 date that parses and is not `INVALID_DATE` is also reported as `DATE_V5_FORM` when it
+holds a 5.5/5.5.1 form 7.0 removed: a dual year (`21 FEB 1750/51`), a `B.C.`, `BC` or
+`B.C.E.` epoch, an `@#D…@` calendar escape, a date phrase (`(unknown)`) or an `INT` date.
+One issue per value names every form it holds, in the message and `Details["forms"]`, and,
+where every form has a 7.0 equivalent, gives the 7.0 `DATE` value in `Details["v7"]`
+(`44 BCE` for `44 BC`, `JULIAN 1 JAN 1700` for `@#DJULIAN@ 1 JAN 1700`, `""` for a date
+phrase) and the `PHRASE` beside it in `Details["phrase"]` (`about then` for
+`INT 1850 (about then)`). A dual year has no 7.0 form, so `v7` is absent. Version scope and
+streaming are as for `DATE_CASE`. The converter rewrites escapes, epochs and the phrases it
+can move, but leaves a dual year, so a 5.5.1 file with one converted to 7.0 carries a
+`DATE_V5_FORM` warning in `ConversionReport.ValidationIssues`.
+
 | Error Code | Severity | Description |
 |------------|----------|-------------|
 | INVALID_DATE | Warning | Date (or range/period end date) names a day its month does not have, or a dual year that is not the following year, or a range or period ends before it starts, or the value is not a GEDCOM date |
 | DATE_CASE | Warning | GEDCOM 7.0 only: a month, keyword, calendar name or epoch is not in capitals |
 | DATE_LEADING_ZERO | Info | GEDCOM 7.0 only: a day or year has a leading zero; hidden at the default `StrictnessNormal` (not by `QualityReport`) |
+| DATE_V5_FORM | Warning | GEDCOM 7.0 only: a dual year, `B.C.`/`BC`/`B.C.E.` epoch, `@#D…@` calendar escape, date phrase or `INT` date, forms 7.0 removed |
 
 **Orphaned Reference Detection:**
 
@@ -2214,7 +2227,7 @@ the 7.0 null pointer (never orphaned) or as a 5.5/5.5.1 identifier that must be
 declared. Left empty, `@VOID@` is taken as the null pointer.
 
 **Two-Phase Validation**:
-- **Immediate**: Date logic errors (death before birth), `INVALID_DATE` on every record type (as `ValidateAll` reports it), and `DATE_CASE` and `DATE_LEADING_ZERO` when `Version` is 7.0, structural issues detected per-record
+- **Immediate**: Date logic errors (death before birth), `INVALID_DATE` on every record type (as `ValidateAll` reports it), and `DATE_CASE`, `DATE_LEADING_ZERO` and `DATE_V5_FORM` when `Version` is 7.0, structural issues detected per-record
 - **Deferred**: Cross-reference validation (orphaned FAMC, FAMS, HUSB, WIFE, CHIL, SOUR, ASSO, REPO, NOTE) in `Finalize()`. Note pointers are checked on individual, family and source records and on every typed structure below them that carries notes -- names, events, attributes, source citations, LDS ordinances, change and creation dates, FAMC/FAMS links, ASSO, OBJE links, PLAC and REPO links; `Details["field"]` locates each (e.g. `Events[0].PlaceDetail.NoteXRefs[0]`)
 
 **Note**: Parent-child date logic checks (child born before parent) require a complete document and are not supported in streaming mode.
