@@ -336,6 +336,9 @@ func (v *DateLogicValidator) checkReasonableAge(ind *gedcom.Individual) *Issue {
 }
 
 // checkReasonableParentAge checks if an individual was a reasonable age when their children were born.
+// Only birth children count: a child whose FAMC to the family carries a
+// non-birth pedigree (ADOPTED, FOSTER, OTHER, ...) is skipped, since a step,
+// adoptive or foster parent's age says nothing about the child's birth.
 // Returns Issues with Warning severity for each child where the parent's age was unreasonable.
 func (v *DateLogicValidator) checkReasonableParentAge(doc *gedcom.Document, ind *gedcom.Individual) []Issue {
 	if doc == nil {
@@ -357,7 +360,7 @@ func (v *DateLogicValidator) checkReasonableParentAge(doc *gedcom.Document, ind 
 	}
 
 	var issues []Issue
-	children := ind.Children(doc)
+	children := birthChildren(doc, ind)
 
 	for _, child := range children {
 		childBirth := child.BirthDate()
@@ -416,6 +419,31 @@ func (v *DateLogicValidator) checkReasonableParentAge(doc *gedcom.Document, ind 
 	}
 
 	return issues
+}
+
+// birthChildren returns ind's children, as Individual.Children does, less any
+// child linked to that family by a non-birth pedigree (see isBirthChildIn).
+func birthChildren(doc *gedcom.Document, ind *gedcom.Individual) []*gedcom.Individual {
+	var children []*gedcom.Individual
+	for _, fam := range ind.FamiliesAsSpouse(doc) {
+		for _, child := range fam.ChildrenIndividuals(doc) {
+			if isBirthChildIn(child, fam) {
+				children = append(children, child)
+			}
+		}
+	}
+	return children
+}
+
+// isBirthChildIn reports whether every FAMC link from child to fam has a birth
+// pedigree (see gedcom.IsBirthPedigree).
+func isBirthChildIn(child *gedcom.Individual, fam *gedcom.Family) bool {
+	for _, link := range child.ChildInFamilies {
+		if link.FamilyXRef == fam.XRef && !gedcom.IsBirthPedigree(link.Pedigree) {
+			return false
+		}
+	}
+	return true
 }
 
 // maxAge reads the age checked against a maximum from a gedcom.AgeAt range:
