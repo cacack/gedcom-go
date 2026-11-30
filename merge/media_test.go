@@ -1,0 +1,221 @@
+package merge_test
+
+import (
+	"bytes"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/cacack/gedcom-go/v3/encoder"
+	"github.com/cacack/gedcom-go/v3/gedcom"
+	"github.com/cacack/gedcom-go/v3/merge"
+)
+
+// mediaTree holds one picture twice, as @O1@ and @O2@: @I1@ links only
+// @O2@, from the record and from a citation; @I2@ links both, side by side.
+const mediaTree = sourceHead + `0 @I1@ INDI
+1 NAME Ada /Example/
+1 OBJE @O2@
+1 SOUR @S1@
+2 PAGE p. 4
+2 OBJE @O2@
+0 @I2@ INDI
+1 NAME Ben /Example/
+1 OBJE @O1@
+2 _PRIM Y
+1 OBJE @O2@
+2 _CROP top
+2 _PRIM Y
+1 BIRT
+2 DATE 1900
+2 OBJE @O2@
+2 OBJE @O1@
+0 @S1@ SOUR
+1 TITL Register
+0 @O1@ OBJE
+1 FILE photos/ada.jpg
+2 FORM jpg
+1 NOTE Shared.
+0 @O2@ OBJE
+1 FILE photos/ada.jpg
+2 FORM jpg
+1 NOTE Shared.
+1 REFN 42
+0 TRLR
+`
+
+func TestMedia(t *testing.T) {
+	doc := decodeZip(t, mediaTree)
+	before := doc.Clone()
+
+	out, report := mustMerge(t, merge.Media, doc, "@O1@", "@O2@")
+	if !reflect.DeepEqual(doc, before) {
+		t.Fatal("Media modified its input")
+	}
+
+	var buf bytes.Buffer
+	if err := encoder.Encode(&buf, out); err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	if strings.Contains(buf.String(), "@O2@") {
+		t.Errorf("merged document still names @O2@:\n%s", buf.String())
+	}
+
+	// @I1@'s two links name @O1@, and every line but those of @I2@, which
+	// held both, is as it was with @O2@ read as @O1@.
+	checkOnlyPointersChanged(t, doc, out, "@O1@", "@O2@", "@O1@", "@I2@")
+	var repointed []string
+	for _, ref := range report.Repointed {
+		repointed = append(repointed, ref.XRef+" "+strings.Join(ref.Path, "."))
+	}
+	if want := []string{"@I1@ INDI.OBJE", "@I1@ INDI.SOUR.OBJE"}; !reflect.DeepEqual(repointed, want) {
+		t.Errorf("Repointed = %q, want %q", repointed, want)
+	}
+
+	// A link to @O2@ beside one to @O1@ is folded into it, at any level,
+	// whichever comes first.
+	wantI2 := []string{
+		"1 NAME Ben /Example/", "1 OBJE @O1@", "2 _PRIM Y", "2 _CROP top",
+		"1 BIRT", "2 DATE 1900", "2 OBJE @O1@",
+	}
+	if got := recordLines(t, out, "@I2@"); !reflect.DeepEqual(got, wantI2) {
+		t.Errorf("@I2@ lines =\n%q\nwant\n%q", got, wantI2)
+	}
+	wantCollapsed := []gedcom.Reference{
+		{XRef: "@I2@", Path: []string{"INDI", "OBJE"}},
+		{XRef: "@I2@", Path: []string{"INDI", "BIRT", "OBJE"}},
+	}
+	if !reflect.DeepEqual(report.Collapsed, wantCollapsed) {
+		t.Errorf("Collapsed = %v, want %v", report.Collapsed, wantCollapsed)
+	}
+	if links := out.GetIndividual("@I2@").Media; len(links) != 1 || links[0].MediaXRef != "@O1@" {
+		t.Errorf("typed @I2@ media = %+v, want one link to @O1@", links)
+	}
+
+	wantO1 := []string{"1 FILE photos/ada.jpg", "2 FORM jpg", "1 NOTE Shared.", "1 REFN 42"}
+	if got := recordLines(t, out, "@O1@"); !reflect.DeepEqual(got, wantO1) {
+		t.Errorf("@O1@ lines =\n%q\nwant\n%q", got, wantO1)
+	}
+	if got, want := firstTags(report.Moved), []string{"REFN"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Moved = %v, want %v", got, want)
+	}
+	if got, want := firstTags(report.Deduplicated), []string{"FILE", "NOTE"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Deduplicated = %v, want %v", got, want)
+	}
+	if len(report.Conflicts) != 0 {
+		t.Errorf("Conflicts = %+v, want none", report.Conflicts)
+	}
+	checkNoNewErrors(t, doc, out)
+}
+
+// TestMedia_Files checks what becomes of drop's FILE lines and of the
+// lines a media record may hold once.
+func TestMedia_Files(t *testing.T) {
+	const keep = `0 @O1@ OBJE
+1 FILE a.jpg
+2 FORM jpg
+1 CHAN
+2 DATE 1 JAN 2020
+`
+	tests := []struct {
+		name      string
+		drop      string
+		want      []string
+		moved     []string
+		folded    []string
+		conflicts [][2][]string
+	}{
+		{
+			name: "different file",
+			drop: "1 FILE b.jpg\n2 FORM jpg\n1 NOTE Only in drop.\n1 RIN 7\n1 CHAN\n2 DATE 2 FEB 2021\n",
+			want: []string{
+				"1 FILE a.jpg", "2 FORM jpg", "1 FILE b.jpg", "2 FORM jpg",
+				"1 CHAN", "2 DATE 1 JAN 2020", "1 NOTE Only in drop.", "1 RIN 7",
+			},
+			moved: []string{"FILE", "NOTE", "RIN"},
+			conflicts: [][2][]string{
+				{{"1 FILE a.jpg", "2 FORM jpg"}, {"1 FILE b.jpg", "2 FORM jpg"}},
+				{{"1 CHAN", "2 DATE 1 JAN 2020"}, {"1 CHAN", "2 DATE 2 FEB 2021"}},
+			},
+		},
+		{
+			name:   "same file with a title keep lacks",
+			drop:   "1 FILE a.jpg\n2 FORM jpg\n2 TITL Portrait\n",
+			want:   []string{"1 FILE a.jpg", "2 FORM jpg", "2 TITL Portrait", "1 CHAN", "2 DATE 1 JAN 2020"},
+			folded: []string{"FILE"},
+		},
+		{
+			name:  "same file in another form",
+			drop:  "1 FILE a.jpg\n2 FORM png\n",
+			want:  []string{"1 FILE a.jpg", "2 FORM jpg", "1 FILE a.jpg", "2 FORM png", "1 CHAN", "2 DATE 1 JAN 2020"},
+			moved: []string{"FILE"},
+			conflicts: [][2][]string{
+				{{"1 FILE a.jpg", "2 FORM jpg"}, {"1 FILE a.jpg", "2 FORM png"}},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := decodeZip(t, sourceHead+keep+"0 @O2@ OBJE\n"+tt.drop+"0 TRLR\n")
+			out, report := mustMerge(t, merge.Media, doc, "@O1@", "@O2@")
+			if got := recordLines(t, out, "@O1@"); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("@O1@ lines =\n%q\nwant\n%q", got, tt.want)
+			}
+			if got := firstTags(report.Moved); !reflect.DeepEqual(got, tt.moved) {
+				t.Errorf("Moved = %v, want %v", got, tt.moved)
+			}
+			var folded []string
+			for _, f := range report.Folded {
+				folded = append(folded, f.Drop.Tags[0].Tag)
+			}
+			if !reflect.DeepEqual(folded, tt.folded) {
+				t.Errorf("Folded = %v, want %v", folded, tt.folded)
+			}
+			var conflicts [][2][]string
+			for _, c := range report.Conflicts {
+				conflicts = append(conflicts, [2][]string{tagLines(c.Keep.Tags), tagLines(c.Drop.Tags)})
+			}
+			if !reflect.DeepEqual(conflicts, tt.conflicts) {
+				t.Errorf("Conflicts = %q, want %q", conflicts, tt.conflicts)
+			}
+		})
+	}
+}
+
+func TestMedia_Errors(t *testing.T) {
+	tests := []struct {
+		name       string
+		keep, drop string
+		unknown    bool
+	}{
+		{"into itself", "@O1@", "@O1@", false},
+		{"missing drop", "@O1@", "@O9@", true},
+		{"missing keep", "@O9@", "@O1@", true},
+		{"individual as keep", "@I1@", "@O2@", false},
+		{"source as drop", "@O1@", "@S1@", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := decodeZip(t, mediaTree)
+			before := doc.Clone()
+			out, report, err := merge.Media(doc, tt.keep, tt.drop, merge.RecordMergeOptions{})
+			if !errors.Is(err, merge.ErrInvalidMerge) {
+				t.Fatalf("err = %v, want ErrInvalidMerge", err)
+			}
+			if got := errors.Is(err, gedcom.ErrUnknownXRef); got != tt.unknown {
+				t.Errorf("errors.Is(err, ErrUnknownXRef) = %t, want %t", got, tt.unknown)
+			}
+			if out != nil || report != nil {
+				t.Error("want nil document and report")
+			}
+			if !reflect.DeepEqual(doc, before) {
+				t.Error("document modified")
+			}
+		})
+	}
+
+	if _, _, err := merge.Media(nil, "@O1@", "@O2@", merge.RecordMergeOptions{}); !errors.Is(err, merge.ErrNilDocument) {
+		t.Errorf("nil doc: err = %v, want ErrNilDocument", err)
+	}
+}

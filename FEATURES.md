@@ -880,6 +880,7 @@ combined, report, err := merge.Combine(doc1, doc2, merge.CombineOptions{
 | `merge.FoldEvent(doc, xref, keep, drop, opts)` | Fold one named event or attribute of an individual or family into another with the same tag. Lines the version's grammar allows once under the event (`PLAC`, `DATE`, `TYPE`, `AGE`, ...) and the event's own value are compared: one keep lacks moves, an identical one is kept once, and one that differs is a conflict, listed in `FoldReport.Conflicts` and written under keep as `NOTE <prefix><TAG> <value>` (lines beneath it following at their relative levels) with `FoldEventOptions.NotePrefix`, or refused with an error wrapping `ErrInvalidMerge` without it. Repeatable lines (`SOUR`, `NOTE`, `OBJE`) move as `FoldSubstructure` moves them; other lines keep their layout; original document unchanged |
 | `merge.Sources(doc, keep, drop, opts)` | Fold the source `drop` into `keep` and repoint every citation of it, at any depth. A line that may occur only once (`TITL`, `AUTH`, ...) is carried when keep lacks it; one that differs stays keep's and is listed in `RecordMergeReport.Conflicts` |
 | `merge.Repositories(doc, keep, drop, opts)` | The same for two repository records and the `REPO` pointers of sources |
+| `merge.Media(doc, keep, drop, opts)` | The same for two multimedia (`OBJE`) records and every link to them, at any depth. A `FILE` of drop with keep's value is folded into keep's; a different one is added and listed in `RecordMergeReport.Conflicts`. A link to drop beside a link to keep is folded into it and listed in `RecordMergeReport.Collapsed` |
 
 `PrefixDoc2` and `RenumberDoc2` rename only the doc2 records whose XRef doc1
 also holds, and the XRefs doc2 points at but does not define that doc1 holds,
@@ -981,6 +982,16 @@ tags) are added and deduplicated as in `Individuals`. Every citation of
 lines (`PAGE`, `DATA`, `QUAY`) are unchanged. `Repositories` removes a `REPO`
 line of a source that would repeat a sibling line for line, as `Individuals`
 does a `CHIL`.
+
+`Media` does the same for two multimedia (`OBJE`) records. A `FILE` of `drop`
+with the value of one of `keep`'s is folded into it when the `FORM` and
+`TITL` under them agree; any other is added beside `keep`'s and also listed in
+`RecordMergeReport.Conflicts`, since the record then names two files. Every
+link to `drop`, under a record, an event or a citation, is repointed to
+`keep`, except one beside a link to `keep` under the same parent: that one is
+removed, listed in `RecordMergeReport.Collapsed`, and the lines under it
+(`CROP`, `TITL`, vendor tags) that the link to `keep` lacks are added under
+that link.
 
 ### Record Diff
 
@@ -2372,7 +2383,7 @@ pipeline. Each checks it as it goes and returns its error wrapped, so
 | `converter.ConvertWithOptions` | `ConvertOptions.Context` | Per conversion step, and per record while copying the document and validating the result |
 | `encoder.EncodeWithOptions`, `EncodeStreamingWithOptions`, `EncodeRecord`, `StreamEncoder.WriteRecord` | `EncodeOptions.Context` | Per record |
 | `merge.Combine` | `CombineOptions.Context` | Per record compared, remapped and copied |
-| `merge.Individuals`, `merge.Families`, `merge.Sources`, `merge.Repositories` | `RecordMergeOptions.Context` | Per record copied |
+| `merge.Individuals`, `merge.Families`, `merge.Sources`, `merge.Repositories`, `merge.Media` | `RecordMergeOptions.Context` | Per record copied |
 | `parser.LazyParser.BuildIndexContext` | its `ctx` argument | Per record indexed |
 
 ## Version Conversion

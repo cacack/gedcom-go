@@ -13,8 +13,8 @@ import (
 	"github.com/cacack/gedcom-go/v3/internal/errmark"
 )
 
-// ErrInvalidMerge is wrapped by the error Individuals, Families, Sources and
-// Repositories return when the two records named cannot be merged: they are the same record,
+// ErrInvalidMerge is wrapped by the error Individuals, Families, Sources,
+// Repositories and Media return when the two records named cannot be merged: they are the same record,
 // one is missing or of the wrong type, one is defined more than once, or a
 // record involved has no raw Tags. A missing record's error also wraps
 // gedcom.ErrUnknownXRef. FoldRepeatedEvents wraps it the same way for a
@@ -23,8 +23,8 @@ import (
 // FoldEventOptions.NotePrefix.
 var ErrInvalidMerge = errors.New("invalid record merge")
 
-// RecordMergeOptions configures Individuals, Families, Sources and
-// Repositories.
+// RecordMergeOptions configures Individuals, Families, Sources, Repositories
+// and Media.
 type RecordMergeOptions struct {
 	// Context allows cancellation and timeout control. It is checked before
 	// the merge starts and before each record copied; once it is done the
@@ -85,8 +85,8 @@ type RecordMergeOptions struct {
 	FoldEvents bool
 }
 
-// RecordMergeReport describes what Individuals, Families, Sources or
-// Repositories did. It is nil on every error path.
+// RecordMergeReport describes what Individuals, Families, Sources,
+// Repositories or Media did. It is nil on every error path.
 type RecordMergeReport struct {
 	// Keep is the surviving record's XRef; Drop is the absorbed record's.
 	Keep, Drop string
@@ -112,8 +112,8 @@ type RecordMergeReport struct {
 	// Conflicts lists Drop's substructures that were not carried to Keep
 	// because the line may occur only once in the record and Keep holds a
 	// different one (its own, or the first of Drop's it was given), in
-	// Drop's order. Only Sources and Repositories report
-	// any.
+	// Drop's order. Only Sources, Repositories and Media report any; Media
+	// also lists a FILE of Drop it added beside Keep's.
 	Conflicts []Conflict
 }
 
@@ -217,11 +217,15 @@ func mergeRecords(doc *gedcom.Document, typ gedcom.RecordType, keep, drop string
 	// Lines that would repeat a sibling once repointed are removed before
 	// repointing, so only pointers that named drop are ever collapsed.
 	synced := []*gedcom.Record{keepRec}
+	collapse := collapseRepeats
+	if typ == gedcom.RecordTypeMedia {
+		collapse = collapseLinks
+	}
 	for _, r := range out.Records {
 		if r == nil || r == dropRec || !collapsesRepeats(typ) {
 			continue
 		}
-		if collapsed := collapseRepeats(r, keep, drop); len(collapsed) > 0 {
+		if collapsed := collapse(r, keep, drop); len(collapsed) > 0 {
 			report.Collapsed = append(report.Collapsed, collapsed...)
 			if r != keepRec {
 				synced = append(synced, r)
@@ -287,6 +291,11 @@ func mergeSubstructures(keep, drop []*gedcom.Tag, fold *folder, once *onceRule, 
 		}
 		roots = insertAfterLastSameTag(roots, n)
 		report.Moved = append(report.Moved, sub)
+		if once.isMediaFile(n) {
+			if i := slices.IndexFunc(keepRoots, func(k *node) bool { return k.tag.Tag == n.tag.Tag }); i >= 0 {
+				report.Conflicts = append(report.Conflicts, Conflict{Keep: Substructure{Tags: flatten(keepRoots[i:i+1], nil)}, Drop: sub})
+			}
+		}
 	}
 	for i, k := range into {
 		report.Folded[i].Into = Substructure{Tags: flatten([]*node{k}, nil)}
