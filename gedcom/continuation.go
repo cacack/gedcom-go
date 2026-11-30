@@ -18,10 +18,16 @@ func (r *Record) FullValue(t *Tag) string {
 	if t == nil {
 		return ""
 	}
-	var sub []*Tag
-	if r != nil {
-		sub = subtree(r.Tags, t)
+	if r == nil {
+		return t.Value
 	}
+	return fullValue(r.Tags, t)
+}
+
+// fullValue is FullValue over tags: t's value with its continuation lines in
+// tags folded in, or t.Value when t is not in tags. t is not nil.
+func fullValue(tags []*Tag, t *Tag) string {
+	sub := subtree(tags, t)
 	var b strings.Builder
 	folded := false
 	for _, c := range sub {
