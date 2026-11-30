@@ -606,3 +606,93 @@ func TestBirthAncestorsWithGenerations_InvalidInput(t *testing.T) {
 		t.Errorf("BirthAncestorsWithGenerations(@I5@) = %#v, want empty non-nil", got)
 	}
 }
+
+func TestBirthDescendantsWithGenerations_SkipsNonBirthChildren(t *testing.T) {
+	doc := buildStepParentFixture()
+	for _, tc := range []struct {
+		name      string
+		seed      string
+		wantBirth []Relative
+		wantAll   []Relative
+	}{
+		// Peter's stepchild John (PEDI OTHER) is left out.
+		{"other", "@I4@", []Relative{}, []Relative{{"@I1@", 1}}},
+		// Richard (PEDI ADOPTED) is left out, and so is his son John.
+		{"adopted", "@I6@", []Relative{}, []Relative{{"@I2@", 1}, {"@I1@", 2}}},
+		// Mary (PEDI FOSTER) is left out, and so is her son John.
+		{"foster", "@I8@", []Relative{}, []Relative{{"@I3@", 1}, {"@I1@", 2}}},
+		// Peter (no PEDI) is kept; his stepchild John is not.
+		{"below a birth child", "@I5@", []Relative{{"@I4@", 1}}, []Relative{{"@I4@", 1}, {"@I1@", 2}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := doc.BirthDescendantsWithGenerations(tc.seed, 0); !reflect.DeepEqual(got, tc.wantBirth) {
+				t.Errorf("BirthDescendantsWithGenerations(%s) = %v, want %v", tc.seed, got, tc.wantBirth)
+			}
+			if got := doc.DescendantsWithGenerations(tc.seed, 0); !reflect.DeepEqual(got, tc.wantAll) {
+				t.Errorf("DescendantsWithGenerations(%s) = %v, want %v", tc.seed, got, tc.wantAll)
+			}
+		})
+	}
+}
+
+func TestBirthDescendantsWithGenerations_KeepsBirthChildren(t *testing.T) {
+	doc := buildStepParentFixture()
+	for _, tc := range []struct {
+		name string
+		seed string
+		want []Relative
+	}{
+		{"no PEDI", "@I7@", []Relative{{"@I2@", 1}, {"@I1@", 2}}},
+		{"lowercase birth", "@I9@", []Relative{{"@I3@", 1}, {"@I1@", 2}}},
+		// Mary is John's mother through both the step family (PEDI OTHER,
+		// first) and the birth family (PEDI BIRTH); the birth link keeps him.
+		{"birth and non-birth link", "@I3@", []Relative{{"@I1@", 1}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := doc.BirthDescendantsWithGenerations(tc.seed, 0)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("BirthDescendantsWithGenerations(%s) = %v, want %v", tc.seed, got, tc.want)
+			}
+			if all := doc.DescendantsWithGenerations(tc.seed, 0); !reflect.DeepEqual(got, all) {
+				t.Errorf("BirthDescendantsWithGenerations(%s) = %v, DescendantsWithGenerations = %v; want equal", tc.seed, got, all)
+			}
+		})
+	}
+}
+
+func TestBirthDescendantsWithGenerations_MaxGenerations(t *testing.T) {
+	doc := buildGenealogyFixture()
+	for _, limit := range []int{0, -1, 1, 2, 5} {
+		got := doc.BirthDescendantsWithGenerations("@I1@", limit)
+		want := doc.DescendantsWithGenerations("@I1@", limit)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("BirthDescendantsWithGenerations(@I1@, %d) = %v, want %v", limit, got, want)
+		}
+	}
+	stepDoc := buildStepParentFixture()
+	if got, want := stepDoc.BirthDescendantsWithGenerations("@I7@", 1), []Relative{{"@I2@", 1}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("BirthDescendantsWithGenerations(@I7@, 1) = %v, want %v", got, want)
+	}
+}
+
+func TestBirthDescendantsWithGenerations_InvalidInput(t *testing.T) {
+	var nilDoc *Document
+	doc := buildStepParentFixture()
+	for _, tc := range []struct {
+		name string
+		doc  *Document
+		xref string
+	}{
+		{"nil document", nilDoc, "@I1@"},
+		{"empty xref", doc, ""},
+		{"unknown xref", doc, "@NOPE@"},
+		{"non-individual xref", doc, "@F1@"},
+	} {
+		if got := tc.doc.BirthDescendantsWithGenerations(tc.xref, 0); got != nil {
+			t.Errorf("%s: BirthDescendantsWithGenerations = %v, want nil", tc.name, got)
+		}
+	}
+	if got := doc.BirthDescendantsWithGenerations("@I1@", 0); got == nil || len(got) != 0 {
+		t.Errorf("BirthDescendantsWithGenerations(@I1@) = %#v, want empty non-nil", got)
+	}
+}

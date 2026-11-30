@@ -672,6 +672,10 @@ parent reached by both a birth and a non-birth link is kept:
 birthLine := doc.BirthAncestorsWithGenerations("@I1@", 0)
 ```
 
+`BirthDescendantsWithGenerations` is the same walk downward: it follows a
+child only through a birth link to the family, so adopted, foster and step
+children and their descendants are left out.
+
 - BFS ordering: closer generations precede farther ones
 - Follows a family link only when both sides record it (see
   [Relationship Traversal](#relationship-traversal)), so a stray `FAMS` does not
