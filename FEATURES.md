@@ -693,6 +693,10 @@ living, reason := ind.PresumedLiving(doc, gedcom.LivingConfig{ReferenceYear: 202
   (the protective default)
 - `reason` (`LivingReason`) names the deciding rule; `ReferenceYear` (default
   the current year) makes results reproducible
+- `PresumedLivingDecision` applies the same rules and also names the deciding
+  event: its tag (`DEAT` when present, otherwise `BURI` or `CREM` for a death),
+  its date as written and the xref of the individual, spouse family or child
+  it is on
 - Parents' and spouses' dates, negative assertions and LDS ordinances are not
   consulted; only parsed dates (`ParsedDate`) count
 - With a nil `doc` only the individual's own record is read

@@ -95,14 +95,45 @@ const (
 // read, so LivingReasonWithinThreshold and LivingReasonNoDates then mean that
 // relatives were not consulted, not that they had no old dates.
 func (i *Individual) PresumedLiving(doc *Document, cfg LivingConfig) (bool, LivingReason) {
+	d := i.PresumedLivingDecision(doc, cfg)
+	return d.Living, d.Reason
+}
+
+// LivingDecision is the outcome of [Individual.PresumedLivingDecision]: the
+// result and rule of [Individual.PresumedLiving], plus the event that decided.
+type LivingDecision struct {
+	// Living and Reason are what PresumedLiving returns.
+	Living bool
+	Reason LivingReason
+
+	// Tag is the deciding event's or attribute's tag ("BIRT", "MARR",
+	// "OCCU", ...). For LivingReasonDeath it is "DEAT" when the individual
+	// has one, otherwise "BURI" or "CREM". Empty for
+	// LivingReasonWithinThreshold and LivingReasonNoDates.
+	Tag string
+
+	// Date is the deciding event's DATE as written (its Date field), which
+	// may be empty for LivingReasonDeath.
+	Date string
+
+	// XRef is the record the deciding event is on: the individual for
+	// LivingReasonDeath and LivingReasonOldEvent, the spouse family for
+	// LivingReasonOldFamilyEvent, the child for LivingReasonOldChildEvent.
+	XRef string
+}
+
+// PresumedLivingDecision applies the rules of [Individual.PresumedLiving]
+// and also reports the event that decided, so a caller can say why someone
+// is presumed dead ("child @I2@ born 3 MAR 1901") or tell a death by burial
+// only from one with a DEAT. Where several events would decide under the
+// same rule, the first in record order is reported, the individual's events
+// before their attributes.
+func (i *Individual) PresumedLivingDecision(doc *Document, cfg LivingConfig) LivingDecision {
 	if i == nil {
-		return true, LivingReasonNoDates
+		return LivingDecision{Living: true, Reason: LivingReasonNoDates}
 	}
-	for _, event := range i.OccurredEvents() {
-		switch event.Type {
-		case EventDeath, EventBurial, EventCremation:
-			return false, LivingReasonDeath
-		}
+	if death := i.livingDeathEvent(); death != nil {
+		return LivingDecision{Reason: LivingReasonDeath, Tag: string(death.Type), Date: death.Date, XRef: i.XRef}
 	}
 
 	maxAge := cfg.MaxAge
@@ -115,23 +146,40 @@ func (i *Individual) PresumedLiving(doc *Document, cfg LivingConfig) (bool, Livi
 	}
 	s := livingScan{cutoffYear: refYear - maxAge}
 
-	if s.individual(i) {
-		return false, LivingReasonOldEvent
+	if tag, date, ok := s.individual(i); ok {
+		return LivingDecision{Reason: LivingReasonOldEvent, Tag: tag, Date: date, XRef: i.XRef}
 	}
 	for _, fam := range i.FamiliesAsSpouse(doc) {
-		if s.events(fam.OccurredEvents()) {
-			return false, LivingReasonOldFamilyEvent
+		if tag, date, ok := s.events(fam.OccurredEvents()); ok {
+			return LivingDecision{Reason: LivingReasonOldFamilyEvent, Tag: tag, Date: date, XRef: fam.XRef}
 		}
 	}
 	for _, child := range i.Children(doc) {
-		if s.individual(child) {
-			return false, LivingReasonOldChildEvent
+		if tag, date, ok := s.individual(child); ok {
+			return LivingDecision{Reason: LivingReasonOldChildEvent, Tag: tag, Date: date, XRef: child.XRef}
 		}
 	}
 	if s.dated {
-		return true, LivingReasonWithinThreshold
+		return LivingDecision{Living: true, Reason: LivingReasonWithinThreshold}
 	}
-	return true, LivingReasonNoDates
+	return LivingDecision{Living: true, Reason: LivingReasonNoDates}
+}
+
+// livingDeathEvent returns the individual's first occurred DEAT, or failing
+// that its first BURI or CREM, or nil when it has none.
+func (i *Individual) livingDeathEvent() *Event {
+	var disposal *Event
+	for _, event := range i.OccurredEvents() {
+		switch event.Type {
+		case EventDeath:
+			return event
+		case EventBurial, EventCremation:
+			if disposal == nil {
+				disposal = event
+			}
+		}
+	}
+	return disposal
 }
 
 // livingScan looks for a date before cutoffYear, remembering whether any date
@@ -141,27 +189,29 @@ type livingScan struct {
 	dated      bool
 }
 
-// individual reports whether any of ind's occurred events or attributes is
-// dated before the cutoff.
-func (s *livingScan) individual(ind *Individual) bool {
-	if s.events(ind.OccurredEvents()) {
-		return true
+// individual reports the tag and date of the first of ind's occurred events
+// or attributes dated before the cutoff, and whether there is one.
+func (s *livingScan) individual(ind *Individual) (tag, date string, ok bool) {
+	if tag, date, ok := s.events(ind.OccurredEvents()); ok {
+		return tag, date, true
 	}
 	for _, attr := range ind.Attributes {
 		if attr != nil && s.old(attr.ParsedDate) {
-			return true
+			return string(attr.Type), attr.Date, true
 		}
 	}
-	return false
+	return "", "", false
 }
 
-func (s *livingScan) events(events []*Event) bool {
+// events reports the tag and date of the first event dated before the
+// cutoff, and whether there is one.
+func (s *livingScan) events(events []*Event) (tag, date string, ok bool) {
 	for _, event := range events {
 		if s.old(event.ParsedDate) {
-			return true
+			return string(event.Type), event.Date, true
 		}
 	}
-	return false
+	return "", "", false
 }
 
 // old reports whether the latest year d can denote is before the cutoff.
