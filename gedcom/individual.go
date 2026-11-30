@@ -840,8 +840,7 @@ type Sibling struct {
 	// Pedigree is the pedigree of the individual's own FAMC link through
 	// which the sibling is reached, kept as written ("adopted", "foster",
 	// "OTHER", ...): for a full sibling, the link to Family; for a half
-	// sibling, the link to Parent, a birth link winning when there are
-	// several. It is empty for a birth link (see IsBirthPedigree), so a half
+	// sibling, the link to Parent. A birth link wins when there are several. It is empty for a birth link (see IsBirthPedigree), so a half
 	// sibling through a step-parent, reached by a PEDI OTHER link, can be told
 	// from a blood half sibling.
 	Pedigree string
@@ -891,18 +890,29 @@ func (i *Individual) Siblings(doc *Document) []Sibling {
 		}
 	}
 
-	isOwn := make(map[*Family]bool)
+	var own []*Family
+	ownPedigrees := make(map[*Family]string)
 	for _, link := range i.ChildInFamilies {
-		if fam := doc.GetFamily(link.FamilyXRef); i.IsChildIn(fam) && !isOwn[fam] {
-			isOwn[fam] = true
-			addChildren(fam, nil, link.Pedigree)
+		fam := doc.GetFamily(link.FamilyXRef)
+		if !i.IsChildIn(fam) {
+			continue
 		}
+		prev, ok := ownPedigrees[fam]
+		if !ok {
+			own = append(own, fam)
+		}
+		if !ok || (!IsBirthPedigree(prev) && IsBirthPedigree(link.Pedigree)) {
+			ownPedigrees[fam] = link.Pedigree
+		}
+	}
+	for _, fam := range own {
+		addChildren(fam, nil, ownPedigrees[fam])
 	}
 
 	parents, pedigrees := i.parentPedigrees(doc)
 	for _, parent := range parents {
 		for _, fam := range parent.FamiliesAsSpouse(doc) {
-			if !isOwn[fam] {
+			if _, isOwn := ownPedigrees[fam]; !isOwn {
 				addChildren(fam, parent, pedigrees[parent])
 			}
 		}

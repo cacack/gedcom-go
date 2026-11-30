@@ -246,6 +246,23 @@ func TestIndividual_Siblings_ParentAndPedigree(t *testing.T) {
 		}
 	})
 
+	t.Run("full sibling birth link preferred over duplicate FAMC", func(t *testing.T) {
+		// @I1@ links to @F1@ twice, adopted first and birth second.
+		inds := []*Individual{
+			{XRef: "@I1@", ChildInFamilies: []FamilyLink{
+				{FamilyXRef: "@F1@", Pedigree: "adopted"},
+				{FamilyXRef: "@F1@", Pedigree: "birth"},
+			}},
+			{XRef: "@B1@", ChildInFamilies: []FamilyLink{{FamilyXRef: "@F1@"}}},
+		}
+		fams := []*Family{{XRef: "@F1@", Children: []string{"@I1@", "@B1@"}}}
+		doc := createRelationshipTestDocument(inds, fams)
+		want := []got{{"@B1@", "@F1@", "", "", false}}
+		if got := siblingsOf(doc, "@I1@"); !reflect.DeepEqual(got, want) {
+			t.Errorf("Siblings(@I1@) = %v, want %v", got, want)
+		}
+	})
+
 	t.Run("full sibling carries own link pedigree", func(t *testing.T) {
 		// In relativesDoc @I4@ is adopted into @F1@ and born into @F2@.
 		doc := relativesDoc()
