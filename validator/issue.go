@@ -99,6 +99,22 @@ const (
 	// gedcom.Date.WrittenForm(gedcom.Version70).
 	CodeDateLeadingZero = "DATE_LEADING_ZERO"
 
+	// CodeDateV5Form indicates a DATE value in a GEDCOM 7.0 document holding
+	// a GEDCOM 5.5/5.5.1 form 7.0 removed (a Warning): a dual year
+	// ("21 FEB 1750/51"), a B.C., BC or B.C.E. epoch (7.0 writes BCE), an
+	// @#D...@ calendar escape (7.0 writes a keyword such as JULIAN), a date
+	// phrase ("(unknown)") or an INT date ("INT 1850 (text)"), the last two
+	// written in 7.0 as a PHRASE substructure. gedcom.ParseDate reads them in
+	// every version (SI-002, SI-015). One issue is reported per value, and
+	// the message and Details["forms"] name every form it holds, comma
+	// separated: "dual year", "B.C. epoch", "calendar escape", "date phrase"
+	// and "INT date". Details["value"] is the value as written. When every
+	// form has a 7.0 equivalent, Details["v7"] is the 7.0 DATE value (""
+	// for a date phrase) and Details["phrase"], when set, the PHRASE beside
+	// it; a dual year has none, so Details["v7"] is then absent. 5.5, 5.5.1
+	// and unknown-version files are not checked.
+	CodeDateV5Form = "DATE_V5_FORM"
+
 	// CodeUnreasonableParentAge indicates a parent's age at child's birth is implausible.
 	// Used when parent is too young (e.g., <12) or too old (e.g., mother >55, father >90).
 	CodeUnreasonableParentAge = "UNREASONABLE_PARENT_AGE"

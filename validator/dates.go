@@ -3,7 +3,8 @@
 // GEDCOM dates at all, such as FOO BAR, as CodeInvalidDate. In a GEDCOM 7.0
 // document it also reports a date that parses but is not in its written
 // form: CodeDateCase for one not in capitals (abt 1923) and
-// CodeDateLeadingZero for a day or year with a leading zero (07 JUN 1882).
+// CodeDateLeadingZero for a day or year with a leading zero (07 JUN 1882),
+// and CodeDateV5Form for a date holding a form 7.0 removed (44 BC).
 //
 // The decoder parses an impossible date without complaint -- its grammar is
 // valid -- so gedcom.Date.Validate, which checks the day against the month and
@@ -38,7 +39,11 @@ import (
 // warning, and one whose day or year has a leading zero as a
 // CodeDateLeadingZero info, each with Details["written"] holding the written
 // form. Neither is reported in a 5.5, 5.5.1 or unknown-version document:
-// 5.5.1 is silent on case (SI-003) and fixes its YEAR at 3-4 digits.
+// 5.5.1 is silent on case (SI-003) and fixes its YEAR at 3-4 digits. Such a
+// 7.0 date is also reported as a CodeDateV5Form warning when it holds a
+// 5.5/5.5.1 form 7.0 removed (SI-002, SI-015), with Details["v7"] holding
+// its 7.0 form where one exists; again 5.5, 5.5.1 and unknown-version
+// documents are not checked.
 //
 // Raw tags are walked where a record has them, so every DATE is checked --
 // events, attributes, LDS ordinances, citations, CHAN -- and the issue
@@ -139,7 +144,7 @@ func appendTypedDateIssues(issues []Issue, version gedcom.Version, record *gedco
 // dateError. A nil date is parsed from value: an empty or all-space value is
 // skipped, and one gedcom.ParseDate rejects is reported as not a date. A
 // date with neither finding has value checked against its written form
-// (appendWrittenFormIssues).
+// (appendWrittenFormIssues) and for 5.5-only forms (appendV5FormIssue).
 func appendDateValueIssue(issues []Issue, version gedcom.Version, recordXRef, holder, path string, date *gedcom.Date, value string, line int) []Issue {
 	var message string
 	if date == nil {
@@ -155,7 +160,8 @@ func appendDateValueIssue(issues []Issue, version gedcom.Version, recordXRef, ho
 	if date != nil {
 		err := dateError(date)
 		if err == nil {
-			return appendWrittenFormIssues(issues, version, recordXRef, holder, path, value, line)
+			issues = appendWrittenFormIssues(issues, version, recordXRef, holder, path, value, line)
+			return appendV5FormIssue(issues, version, recordXRef, holder, path, value, line)
 		}
 		if date.Original != "" {
 			value = date.Original
@@ -200,6 +206,100 @@ func appendWrittenFormIssues(issues []Issue, version gedcom.Version, recordXRef,
 			fmt.Sprintf("%s date %q has a leading zero GEDCOM 7.0 omits: %q", holder, value, written))
 	}
 	return issues
+}
+
+// v7CalendarKeywords rewrites each standard 5.5/5.5.1 calendar escape, in
+// capitals, as its GEDCOM 7.0 keyword. They are the only escapes
+// gedcom.ParseDate reads.
+var v7CalendarKeywords = strings.NewReplacer(
+	"@#DGREGORIAN@", "GREGORIAN",
+	"@#DJULIAN@", "JULIAN",
+	"@#DHEBREW@", "HEBREW",
+	"@#DFRENCH R@", "FRENCH_R",
+)
+
+// appendV5FormIssue reports value, a DATE value that parsed and exists, as
+// one CodeDateV5Form warning when it holds a 5.5/5.5.1 form GEDCOM 7.0
+// removed (v5DateForms), naming each form. As in appendWrittenFormIssues,
+// value is judged, not a ParsedDate, and only a 7.0 document is checked.
+func appendV5FormIssue(issues []Issue, version gedcom.Version, recordXRef, holder, path, value string, line int) []Issue {
+	if version != gedcom.Version70 {
+		return issues
+	}
+	date, err := gedcom.ParseDate(value)
+	if err != nil {
+		return issues
+	}
+	forms, v7, phrase, hasV7 := v5DateForms(date)
+	if len(forms) == 0 {
+		return issues
+	}
+	message := fmt.Sprintf("%s date %q uses a form GEDCOM 7.0 removed (%s); ", holder, value, strings.Join(forms, ", "))
+	switch {
+	case !hasV7:
+		message += "7.0 has no form for it"
+	case v7 == "":
+		message += fmt.Sprintf("7.0 writes an empty DATE with PHRASE %q", phrase)
+	case phrase != "":
+		message += fmt.Sprintf("7.0 writes %q with PHRASE %q", v7, phrase)
+	default:
+		message += fmt.Sprintf("7.0 writes %q", v7)
+	}
+	issue := NewIssue(SeverityWarning, CodeDateV5Form, message, recordXRef).
+		WithLineNumber(line).
+		WithDetail("tag", holder).
+		WithDetail("path", path).
+		WithDetail("value", value).
+		WithDetail("forms", strings.Join(forms, ", "))
+	if hasV7 {
+		issue = issue.WithDetail("v7", v7)
+		if phrase != "" {
+			issue = issue.WithDetail("phrase", phrase)
+		}
+	}
+	return append(issues, issue)
+}
+
+// v5DateForms returns the 5.5/5.5.1 forms GEDCOM 7.0 removed that date, a
+// parsed DATE value, holds, and its 7.0 form: the DATE value v7 with the
+// PHRASE beside it ("" for none), where hasV7 reports one exists. The
+// phrase forms come from date's fields (IsPhrase, IsInterpreted); a Date
+// does not record whether its calendar was an escape or a keyword, nor how
+// its epoch was spelled, so those, and the dual year, are read from its
+// written form outside any phrase. v7 is built from that written form, so
+// it is in capitals and without leading zeros as well.
+func v5DateForms(date *gedcom.Date) (forms []string, v7, phrase string, hasV7 bool) {
+	datePart := date.WrittenForm(gedcom.Version70)
+	switch {
+	case date.IsPhrase:
+		forms, phrase, datePart = append(forms, "date phrase"), date.Phrase, ""
+	case date.IsInterpreted:
+		forms, phrase = append(forms, "INT date"), date.InterpretedFrom
+		datePart, _, _ = strings.Cut(datePart, "(")
+		datePart = strings.TrimPrefix(strings.TrimSpace(datePart), "INT")
+	}
+	// Only a dual year writes a slash in a date that parses.
+	hasV7 = !strings.Contains(datePart, "/")
+	if !hasV7 {
+		forms = append(forms, "dual year")
+	}
+	if strings.Contains(datePart, "@#D") {
+		forms = append(forms, "calendar escape")
+		datePart = v7CalendarKeywords.Replace(datePart)
+	}
+	words := strings.Fields(datePart)
+	epoch := false
+	for i, word := range words {
+		// Under an extension calendar ParseDate takes only BCE or a tag, so
+		// every other spelling is the standard epoch.
+		if word == "BC" || word == "B.C." || word == "B.C.E." {
+			words[i], epoch = "BCE", true
+		}
+	}
+	if epoch {
+		forms = append(forms, "B.C. epoch")
+	}
+	return forms, strings.Join(words, " "), phrase, hasV7
 }
 
 // asciiLetters returns the ASCII letters of s, in order.
