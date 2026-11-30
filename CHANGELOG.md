@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.23.0](https://github.com/cacack/gedcom-go/compare/v3.22.0...v3.23.0) (2026-11-30)
+
+
+### Features
+
+* **gedcom:** move a structure to a different parent ([f82ba80](https://github.com/cacack/gedcom-go/commit/f82ba800b64f7e816ecf6e23cff76c5fe490e8d6))
+
 ## [3.22.0](https://github.com/cacack/gedcom-go/compare/v3.21.0...v3.22.0) (2026-11-30)
 
 
