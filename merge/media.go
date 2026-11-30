@@ -25,7 +25,8 @@ import (
 //     FoldSubstructure adds them, except a line that may occur only once
 //     under an OBJE link (CROP and TITL in 7.0; FILE, FORM and TITL in 5.5;
 //     TITL in 5.5.1) that the line naming keep holds differently: that one
-//     stays keep's and the pair is listed in RecordMergeReport.Conflicts.
+//     stays keep's and the pair is listed in RecordMergeReport.Conflicts,
+//     with Conflict.Link naming the removed link as Collapsed does.
 //
 // The lines that may occur only once are each version's own grammar: RIN
 // and CHAN in 5.5 and 5.5.1, with FORM, TITL, BLOB and OBJE in 5.5; RESN,
@@ -67,8 +68,9 @@ func collapseLinks(r *gedcom.Record, keep, drop string, once map[string]bool, re
 			n.children = walk(n.children, p)
 			if n.tag.Value == drop {
 				if i := slices.IndexFunc(nodes, func(k *node) bool { return k.tag.Tag == n.tag.Tag && k.tag.Value == keep }); i >= 0 {
-					foldLink(nodes[i], n, once, report)
-					removed = append(removed, gedcom.Reference{XRef: r.XRef, Path: p})
+					ref := gedcom.Reference{XRef: r.XRef, Path: p}
+					foldLink(nodes[i], n, ref, once, report)
+					removed = append(removed, ref)
 					continue
 				}
 			}
@@ -85,8 +87,9 @@ func collapseLinks(r *gedcom.Record, keep, drop string, once map[string]bool, re
 
 // foldLink is foldChildren for the link d folded into the link k, except
 // that, when they are OBJE links, a line under d whose tag is in once and
-// that k holds differently is not added but listed in report.Conflicts.
-func foldLink(k, d *node, once map[string]bool, report *RecordMergeReport) {
+// that k holds differently is not added but listed in report.Conflicts,
+// with ref, where d was, as Conflict.Link.
+func foldLink(k, d *node, ref gedcom.Reference, once map[string]bool, report *RecordMergeReport) {
 	for _, c := range d.children {
 		if isContinuation(d, c) {
 			continue
@@ -97,6 +100,7 @@ func foldLink(k, d *node, once map[string]bool, report *RecordMergeReport) {
 					report.Conflicts = append(report.Conflicts, Conflict{
 						Keep: Substructure{Tags: flatten(k.children[i:i+1], nil)},
 						Drop: Substructure{Tags: flatten([]*node{c}, nil)},
+						Link: ref,
 					})
 				}
 				continue

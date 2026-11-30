@@ -178,6 +178,9 @@ func TestMedia_Files(t *testing.T) {
 				if want := c.Drop.Tags[0].Tag == "FILE"; c.Carried != want {
 					t.Errorf("Conflict %q Carried = %t, want %t", tagLines(c.Drop.Tags), c.Carried, want)
 				}
+				if !reflect.DeepEqual(c.Link, gedcom.Reference{}) {
+					t.Errorf("Conflict %q Link = %+v, want zero", tagLines(c.Drop.Tags), c.Link)
+				}
 			}
 			if !reflect.DeepEqual(conflicts, tt.conflicts) {
 				t.Errorf("Conflicts = %q, want %q", conflicts, tt.conflicts)
@@ -235,6 +238,51 @@ func TestMedia_LinkOnce(t *testing.T) {
 		t.Errorf("Conflicts = %q, want %q", conflicts, wantConflicts)
 	}
 	checkNoNewErrors(t, doc, out)
+}
+
+// TestMedia_LinkConflictReference checks that each conflict under a folded
+// link names that link, when links collapse in two records.
+func TestMedia_LinkConflictReference(t *testing.T) {
+	doc := decodeZip(t, "0 HEAD\n1 GEDC\n2 VERS 7.0\n"+`0 @I1@ INDI
+1 OBJE @O1@
+2 TITL A
+1 OBJE @O2@
+2 TITL B
+0 @I2@ INDI
+1 BIRT
+2 OBJE @O1@
+3 CROP
+4 TOP 1
+2 OBJE @O2@
+3 CROP
+4 TOP 2
+0 @O1@ OBJE
+1 FILE a.jpg
+2 FORM image/jpeg
+0 @O2@ OBJE
+1 FILE a.jpg
+2 FORM image/jpeg
+0 TRLR
+`)
+	_, report := mustMerge(t, merge.Media, doc, "@O1@", "@O2@")
+	type link struct {
+		Drop []string
+		Link gedcom.Reference
+	}
+	var got []link
+	for _, c := range report.Conflicts {
+		got = append(got, link{tagLines(c.Drop.Tags), c.Link})
+	}
+	want := []link{
+		{[]string{"2 TITL B"}, gedcom.Reference{XRef: "@I1@", Path: []string{"INDI", "OBJE"}}},
+		{[]string{"3 CROP", "4 TOP 2"}, gedcom.Reference{XRef: "@I2@", Path: []string{"INDI", "BIRT", "OBJE"}}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Conflicts = %+v, want %+v", got, want)
+	}
+	if !reflect.DeepEqual(report.Collapsed, []gedcom.Reference{want[0].Link, want[1].Link}) {
+		t.Errorf("Collapsed = %+v, want the conflicts' links", report.Collapsed)
+	}
 }
 
 func TestMedia_Errors(t *testing.T) {

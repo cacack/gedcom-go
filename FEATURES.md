@@ -884,7 +884,7 @@ combined, report, err := merge.Combine(doc1, doc2, merge.CombineOptions{
 | `merge.FoldEvent(doc, xref, keep, drop, opts)` | Fold one named event or attribute of an individual or family into another with the same tag. Lines the version's grammar allows once under the event (`PLAC`, `DATE`, `TYPE`, `AGE`, ...) and the event's own value are compared: one keep lacks moves, an identical one is kept once, and one that differs is a conflict, listed in `FoldReport.Conflicts` and written under keep as `NOTE <prefix><TAG> <value>` (lines beneath it following at their relative levels) with `FoldEventOptions.NotePrefix`, or refused with an error wrapping `ErrInvalidMerge` without it. Repeatable lines (`SOUR`, `NOTE`, `OBJE`) move as `FoldSubstructure` moves them; other lines keep their layout; original document unchanged |
 | `merge.Sources(doc, keep, drop, opts)` | Fold the source `drop` into `keep` and repoint every citation of it, at any depth. A line that may occur only once (`TITL`, `AUTH`, ...) is carried when keep lacks it; one that differs stays keep's and is listed in `RecordMergeReport.Conflicts` |
 | `merge.Repositories(doc, keep, drop, opts)` | The same for two repository records and the `REPO` pointers of sources |
-| `merge.Media(doc, keep, drop, opts)` | The same for two multimedia (`OBJE`) records and every link to them, at any depth. A `FILE` of drop with keep's value is folded into keep's; a different one is added and listed in `RecordMergeReport.Conflicts` with `Carried` set. A link to drop beside a link to keep is folded into it and listed in `RecordMergeReport.Collapsed`; a `CROP` or `TITL` under it that differs from the kept link's is a conflict |
+| `merge.Media(doc, keep, drop, opts)` | The same for two multimedia (`OBJE`) records and every link to them, at any depth. A `FILE` of drop with keep's value is folded into keep's; a different one is added and listed in `RecordMergeReport.Conflicts` with `Carried` set. A link to drop beside a link to keep is folded into it and listed in `RecordMergeReport.Collapsed`; a `CROP` or `TITL` under it that differs from the kept link's is a conflict, naming that link in `Conflict.Link` |
 
 `PrefixDoc2` and `RenumberDoc2` rename only the doc2 records whose XRef doc1
 also holds, and the XRefs doc2 points at but does not define that doc1 holds,
@@ -998,7 +998,8 @@ removed, listed in `RecordMergeReport.Collapsed`, and the lines under it
 identically are added under that link, except a line the link may hold only
 once (`CROP` and `TITL` in 7.0) that the link to `keep` holds differently:
 that one stays `keep`'s and the pair is listed in
-`RecordMergeReport.Conflicts`. A `FILE` conflict, whose line is in the merged
+`RecordMergeReport.Conflicts`, with `Conflict.Link` naming the removed link's
+record and path. A `FILE` conflict, whose line is in the merged
 document, has `Conflict.Carried` set.
 
 ### Record Diff
