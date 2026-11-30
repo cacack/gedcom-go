@@ -1595,7 +1595,14 @@ func (d *Date) String() string {
 // form (SI-002; the converter rewrites forms), and extension tags, which are
 // upper case already. d.Original also comes back unchanged when ParseDate
 // rejects it, as for a ParseDateLenient read such as "June 1880" or a PHRASE
-// date the decoder built from an unparseable value. A nil d gives "".
+// date the decoder built from an unparseable value; call ParseDate first to
+// tell such a value from one already in written form. A nil d gives "".
+//
+// The result is never longer than d.Original: upper-casing keeps the length,
+// and only a stripped leading zero shortens it. The validator's DATE_CASE and
+// DATE_LEADING_ZERO checks rely on this. WrittenForm reads d.Original only;
+// it does not format Day, Month and Year, so a Date built or edited in code
+// gives "" or its stale Original.
 func (d *Date) WrittenForm(v Version) string {
 	if d == nil {
 		return ""

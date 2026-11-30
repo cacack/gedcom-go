@@ -80,8 +80,24 @@ func TestDateWrittenFormReported(t *testing.T) {
 		t.Errorf("INVALID_DATE issues = %d, want 1 (31 feb 1900)", n)
 	}
 	// The default strictness keeps the warning and drops the info.
-	if got := writtenFormKeys(New().ValidateAll(doc)); len(got) != 3 {
-		t.Errorf("StrictnessNormal issues = %v, want the 3 DATE_CASE", got)
+	wantNormal := []string{want[0], want[2], want[3]}
+	if got := writtenFormKeys(New().ValidateAll(doc)); !slices.Equal(got, wantNormal) {
+		t.Errorf("StrictnessNormal issues =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(wantNormal, "\n"))
+	}
+}
+
+// TestDateWrittenFormGrammarOverlap pins the overlap FEATURES.md documents:
+// with CheckGrammar on, an exact date in CHAN.DATE not in capitals is both an
+// INVALID_PAYLOAD error (the grammar check) and a DATE_CASE warning.
+func TestDateWrittenFormGrammarOverlap(t *testing.T) {
+	doc := writtenFormDoc(t, writtenHead70, "1 NAME John /Doe/", "1 CHAN", "2 DATE 1 jan 2020")
+	issues := NewWithConfig(&ValidatorConfig{CheckGrammar: true}).ValidateAll(doc)
+	if n := len(FilterByCode(issues, CodeInvalidPayload)); n != 1 {
+		t.Errorf("INVALID_PAYLOAD issues = %d, want 1", n)
+	}
+	want := []string{`WARNING DATE_CASE @I1@ line 7 CHAN.DATE "1 jan 2020" -> "1 JAN 2020"`}
+	if got := writtenFormKeys(issues); !slices.Equal(got, want) {
+		t.Errorf("written-form issues = %v, want %v", got, want)
 	}
 }
 

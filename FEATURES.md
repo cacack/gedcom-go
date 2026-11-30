@@ -1849,13 +1849,17 @@ with its written form, `gedcom.Date.WrittenForm(gedcom.Version70)`: `abt 1923` i
 `DATE_CASE` and `07 JUN 1882` is `DATE_LEADING_ZERO`, each with the `written` form in
 `Details`. The value judged is the one written: the raw `DATE` value, or a typed record's
 `Date` string. 5.5, 5.5.1 and unknown-version documents are not checked; the streaming
-validator checks them under `StreamingOptions.Version`.
+validator checks them under `StreamingOptions.Version`. `QualityReport` applies no
+strictness or `SkipRules`, so it reports both codes. With `CheckGrammar` on, an exact date
+in `HEAD.DATE` or `CHAN.DATE` not in capitals is also an `INVALID_PAYLOAD` error. The
+converter does not rewrite dates to their written form, so a 5.5.1 file converted to 7.0
+can carry `DATE_CASE` warnings in `ConversionReport.ValidationIssues`.
 
 | Error Code | Severity | Description |
 |------------|----------|-------------|
 | INVALID_DATE | Warning | Date (or range/period end date) names a day its month does not have, or a dual year that is not the following year, or a range or period ends before it starts, or the value is not a GEDCOM date |
 | DATE_CASE | Warning | GEDCOM 7.0 only: a month, keyword, calendar name or epoch is not in capitals |
-| DATE_LEADING_ZERO | Info | GEDCOM 7.0 only: a day or year has a leading zero; hidden at the default `StrictnessNormal` |
+| DATE_LEADING_ZERO | Info | GEDCOM 7.0 only: a day or year has a leading zero; hidden at the default `StrictnessNormal` (not by `QualityReport`) |
 
 **Orphaned Reference Detection:**
 

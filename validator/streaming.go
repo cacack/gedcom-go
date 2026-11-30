@@ -49,7 +49,11 @@ type StreamingOptions struct {
 	// header, so the version has to be given here; leave it empty when
 	// unknown, and @VOID@ is taken as the null pointer, the rule
 	// [gedcom.Document.IsNullPointer] applies to a document that declares
-	// no version (#703).
+	// no version (#703). It also decides whether ValidateRecord compares
+	// each DATE with its written form: only when it is gedcom.Version70 are
+	// CodeDateCase and CodeDateLeadingZero reported, so an empty or other
+	// version skips them, as ValidateAll does for a document whose version
+	// it cannot tell.
 	Version gedcom.Version
 }
 
