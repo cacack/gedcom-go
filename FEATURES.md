@@ -663,6 +663,15 @@ for _, rel := range doc.AncestorsWithGenerations("@I1@", 3) {
 rels := doc.DescendantsWithGenerations("@I1@", 0) // every generation
 ```
 
+`BirthAncestorsWithGenerations` takes the same arguments but follows only
+birth links (`PEDI BIRTH` in any case, or no `PEDI`; see `IsBirthPedigree`),
+so step, adoptive and foster parents and their ancestors are left out. A
+parent reached by both a birth and a non-birth link is kept:
+
+```go
+birthLine := doc.BirthAncestorsWithGenerations("@I1@", 0)
+```
+
 - BFS ordering: closer generations precede farther ones
 - Follows a family link only when both sides record it (see
   [Relationship Traversal](#relationship-traversal)), so a stray `FAMS` does not
@@ -693,6 +702,10 @@ living, reason := ind.PresumedLiving(doc, gedcom.LivingConfig{ReferenceYear: 202
   (the protective default)
 - `reason` (`LivingReason`) names the deciding rule; `ReferenceYear` (default
   the current year) makes results reproducible
+- `PresumedLivingDecision` applies the same rules and also names the deciding
+  event: its tag (`DEAT` when present, otherwise `BURI` or `CREM` for a death),
+  its date as written and the xref of the individual, spouse family or child
+  it is on
 - Parents' and spouses' dates, negative assertions and LDS ordinances are not
   consulted; only parsed dates (`ParsedDate`) count
 - With a nil `doc` only the individual's own record is read
@@ -867,6 +880,7 @@ combined, report, err := merge.Combine(doc1, doc2, merge.CombineOptions{
 | `merge.FoldEvent(doc, xref, keep, drop, opts)` | Fold one named event or attribute of an individual or family into another with the same tag. Lines the version's grammar allows once under the event (`PLAC`, `DATE`, `TYPE`, `AGE`, ...) and the event's own value are compared: one keep lacks moves, an identical one is kept once, and one that differs is a conflict, listed in `FoldReport.Conflicts` and written under keep as `NOTE <prefix><TAG> <value>` (lines beneath it following at their relative levels) with `FoldEventOptions.NotePrefix`, or refused with an error wrapping `ErrInvalidMerge` without it. Repeatable lines (`SOUR`, `NOTE`, `OBJE`) move as `FoldSubstructure` moves them; other lines keep their layout; original document unchanged |
 | `merge.Sources(doc, keep, drop, opts)` | Fold the source `drop` into `keep` and repoint every citation of it, at any depth. A line that may occur only once (`TITL`, `AUTH`, ...) is carried when keep lacks it; one that differs stays keep's and is listed in `RecordMergeReport.Conflicts` |
 | `merge.Repositories(doc, keep, drop, opts)` | The same for two repository records and the `REPO` pointers of sources |
+| `merge.Media(doc, keep, drop, opts)` | The same for two multimedia (`OBJE`) records and every link to them, at any depth. A `FILE` of drop with keep's value is folded into keep's; a different one is added and listed in `RecordMergeReport.Conflicts` with `Carried` set. A link to drop beside a link to keep is folded into it and listed in `RecordMergeReport.Collapsed`; a `CROP` or `TITL` under it that differs from the kept link's is a conflict |
 
 `PrefixDoc2` and `RenumberDoc2` rename only the doc2 records whose XRef doc1
 also holds, and the XRefs doc2 points at but does not define that doc1 holds,
@@ -968,6 +982,20 @@ tags) are added and deduplicated as in `Individuals`. Every citation of
 lines (`PAGE`, `DATA`, `QUAY`) are unchanged. `Repositories` removes a `REPO`
 line of a source that would repeat a sibling line for line, as `Individuals`
 does a `CHIL`.
+
+`Media` does the same for two multimedia (`OBJE`) records. A `FILE` of `drop`
+with the value of one of `keep`'s is folded into it when the `FORM` and
+`TITL` under them agree; any other is added beside `keep`'s and also listed in
+`RecordMergeReport.Conflicts`, since the record then names two files. Every
+link to `drop`, under a record, an event or a citation, is repointed to
+`keep`, except one beside a link to `keep` under the same parent: that one is
+removed, listed in `RecordMergeReport.Collapsed`, and the lines under it
+(`CROP`, `TITL`, vendor tags) that the link to `keep` does not hold
+identically are added under that link, except a line the link may hold only
+once (`CROP` and `TITL` in 7.0) that the link to `keep` holds differently:
+that one stays `keep`'s and the pair is listed in
+`RecordMergeReport.Conflicts`. A `FILE` conflict, whose line is in the merged
+document, has `Conflict.Carried` set.
 
 ### Record Diff
 
@@ -1807,7 +1835,7 @@ Comprehensive data quality validation beyond structural correctness:
 | Child before parent (`CHILD_BEFORE_PARENT`) | Error / Warning | Child born before parent |
 | Marriage before birth (`MARRIAGE_BEFORE_BIRTH`) | Error / Warning | Marriage date before spouse's birth |
 | Impossible age (`IMPOSSIBLE_AGE`) | Warning | Age exceeds configurable maximum (default: 120) |
-| Unreasonable parent age (`UNREASONABLE_PARENT_AGE`) | Warning | Parent age at child's birth outside normal range |
+| Unreasonable parent age (`UNREASONABLE_PARENT_AGE`) | Warning | Birth parent's age at child's birth outside normal range; a child linked only by a non-birth `PEDI` (`ADOPTED`, `FOSTER`, `OTHER`, ...) is skipped |
 
 ```go
 v := validator.New()
@@ -2359,7 +2387,7 @@ pipeline. Each checks it as it goes and returns its error wrapped, so
 | `converter.ConvertWithOptions` | `ConvertOptions.Context` | Per conversion step, and per record while copying the document and validating the result |
 | `encoder.EncodeWithOptions`, `EncodeStreamingWithOptions`, `EncodeRecord`, `StreamEncoder.WriteRecord` | `EncodeOptions.Context` | Per record |
 | `merge.Combine` | `CombineOptions.Context` | Per record compared, remapped and copied |
-| `merge.Individuals`, `merge.Families`, `merge.Sources`, `merge.Repositories` | `RecordMergeOptions.Context` | Per record copied |
+| `merge.Individuals`, `merge.Families`, `merge.Sources`, `merge.Repositories`, `merge.Media` | `RecordMergeOptions.Context` | Per record copied |
 | `parser.LazyParser.BuildIndexContext` | its `ctx` argument | Per record indexed |
 
 ## Version Conversion
@@ -2915,7 +2943,7 @@ Navigate family relationships with convenience methods that eliminate manual cro
 | `FamiliesAsChild(doc)` | `[]*Family` | Families where individual is a child |
 | `FamiliesAsSpouse(doc)` | `[]*Family` | Families where individual is a spouse |
 | `ParentLinks(doc)` | `[]ParentLink` | Parents with the linking family and the child's `Pedigree` (birth, adopted, ...) |
-| `Siblings(doc)` | `[]Sibling` | Full siblings (same FAMC family), then half siblings (a parent's other families), each with `Family` and `Half` |
+| `Siblings(doc)` | `[]Sibling` | Full siblings (same FAMC family), then half siblings (a parent's other families), each with `Family`, `Half`, the shared `Parent` of a half sibling, and `Pedigree`, the individual's own link to that parent (or family), empty for birth, so a step-parent's child is told from a blood half sibling |
 | `IsSpouseIn(fam)` | `bool` | Individual has a `FAMS` to the family and the family names them as `HUSB` or `WIFE` |
 | `IsChildIn(fam)` | `bool` | Individual has a `FAMC` to the family and the family names them as `CHIL` |
 

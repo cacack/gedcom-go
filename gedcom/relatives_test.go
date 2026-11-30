@@ -168,3 +168,111 @@ func TestIndividual_Siblings(t *testing.T) {
 		t.Errorf("Siblings(nil) = %v, want nil", got)
 	}
 }
+
+func TestIndividual_Siblings_ParentAndPedigree(t *testing.T) {
+	type got struct {
+		sibling, family, parent, pedigree string
+		half                              bool
+	}
+	siblingsOf := func(doc *Document, xref string) []got {
+		var out []got
+		for _, s := range doc.GetIndividual(xref).Siblings(doc) {
+			parent := ""
+			if s.Parent != nil {
+				parent = s.Parent.XRef
+			}
+			out = append(out, got{s.Individual.XRef, s.Family.XRef, parent, s.Pedigree, s.Half})
+		}
+		return out
+	}
+
+	t.Run("step-parent's child", func(t *testing.T) {
+		// @I1@ is a birth child of @P1@ + @M1@ (@F1@) and an OTHER child of
+		// @P2@ + @M1@ (@F2@). @P2@ has @C1@ with @S1@ in @F3@; @M1@ has @C2@
+		// with @S2@ in @F4@.
+		inds := []*Individual{
+			{XRef: "@I1@", ChildInFamilies: []FamilyLink{
+				{FamilyXRef: "@F1@", Pedigree: "BIRTH"},
+				{FamilyXRef: "@F2@", Pedigree: "OTHER"},
+			}},
+			{XRef: "@B1@", ChildInFamilies: []FamilyLink{{FamilyXRef: "@F1@"}}},
+			{XRef: "@P1@", SpouseInFamilies: []FamilyLink{{FamilyXRef: "@F1@"}}},
+			{XRef: "@P2@", SpouseInFamilies: []FamilyLink{{FamilyXRef: "@F2@"}, {FamilyXRef: "@F3@"}}},
+			{XRef: "@M1@", SpouseInFamilies: []FamilyLink{{FamilyXRef: "@F1@"}, {FamilyXRef: "@F2@"}, {FamilyXRef: "@F4@"}}},
+			{XRef: "@S1@", SpouseInFamilies: []FamilyLink{{FamilyXRef: "@F3@"}}},
+			{XRef: "@S2@", SpouseInFamilies: []FamilyLink{{FamilyXRef: "@F4@"}}},
+			{XRef: "@C1@", ChildInFamilies: []FamilyLink{{FamilyXRef: "@F3@"}}},
+			{XRef: "@C2@", ChildInFamilies: []FamilyLink{{FamilyXRef: "@F4@"}}},
+		}
+		fams := []*Family{
+			{XRef: "@F1@", Husband: "@P1@", Wife: "@M1@", Children: []string{"@I1@", "@B1@"}},
+			{XRef: "@F2@", Husband: "@P2@", Wife: "@M1@", Children: []string{"@I1@"}},
+			{XRef: "@F3@", Husband: "@P2@", Wife: "@S1@", Children: []string{"@C1@"}},
+			{XRef: "@F4@", Husband: "@S2@", Wife: "@M1@", Children: []string{"@C2@"}},
+		}
+		doc := createRelationshipTestDocument(inds, fams)
+		want := []got{
+			{"@B1@", "@F1@", "", "", false},
+			{"@C2@", "@F4@", "@M1@", "", true},
+			{"@C1@", "@F3@", "@P2@", "OTHER", true},
+		}
+		if got := siblingsOf(doc, "@I1@"); !reflect.DeepEqual(got, want) {
+			t.Errorf("Siblings(@I1@) = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("birth link preferred whatever the FAMC order", func(t *testing.T) {
+		// As above, but @I1@ lists the OTHER link first: @M1@ is still
+		// reached by birth.
+		inds := []*Individual{
+			{XRef: "@I1@", ChildInFamilies: []FamilyLink{
+				{FamilyXRef: "@F2@", Pedigree: "OTHER"},
+				{FamilyXRef: "@F1@"},
+			}},
+			{XRef: "@P1@", SpouseInFamilies: []FamilyLink{{FamilyXRef: "@F1@"}}},
+			{XRef: "@P2@", SpouseInFamilies: []FamilyLink{{FamilyXRef: "@F2@"}}},
+			{XRef: "@M1@", SpouseInFamilies: []FamilyLink{{FamilyXRef: "@F2@"}, {FamilyXRef: "@F1@"}, {FamilyXRef: "@F4@"}}},
+			{XRef: "@C2@", ChildInFamilies: []FamilyLink{{FamilyXRef: "@F4@"}}},
+		}
+		fams := []*Family{
+			{XRef: "@F1@", Husband: "@P1@", Wife: "@M1@", Children: []string{"@I1@"}},
+			{XRef: "@F2@", Husband: "@P2@", Wife: "@M1@", Children: []string{"@I1@"}},
+			{XRef: "@F4@", Wife: "@M1@", Children: []string{"@C2@"}},
+		}
+		doc := createRelationshipTestDocument(inds, fams)
+		want := []got{{"@C2@", "@F4@", "@M1@", "", true}}
+		if got := siblingsOf(doc, "@I1@"); !reflect.DeepEqual(got, want) {
+			t.Errorf("Siblings(@I1@) = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("full sibling birth link preferred over duplicate FAMC", func(t *testing.T) {
+		// @I1@ links to @F1@ twice, adopted first and birth second.
+		inds := []*Individual{
+			{XRef: "@I1@", ChildInFamilies: []FamilyLink{
+				{FamilyXRef: "@F1@", Pedigree: "adopted"},
+				{FamilyXRef: "@F1@", Pedigree: "birth"},
+			}},
+			{XRef: "@B1@", ChildInFamilies: []FamilyLink{{FamilyXRef: "@F1@"}}},
+		}
+		fams := []*Family{{XRef: "@F1@", Children: []string{"@I1@", "@B1@"}}}
+		doc := createRelationshipTestDocument(inds, fams)
+		want := []got{{"@B1@", "@F1@", "", "", false}}
+		if got := siblingsOf(doc, "@I1@"); !reflect.DeepEqual(got, want) {
+			t.Errorf("Siblings(@I1@) = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("full sibling carries own link pedigree", func(t *testing.T) {
+		// In relativesDoc @I4@ is adopted into @F1@ and born into @F2@.
+		doc := relativesDoc()
+		want := []got{
+			{"@I3@", "@F1@", "", "adopted", false},
+			{"@I6@", "@F2@", "", "", false},
+			{"@I9@", "@F4@", "@I2@", "adopted", true},
+		}
+		if got := siblingsOf(doc, "@I4@"); !reflect.DeepEqual(got, want) {
+			t.Errorf("Siblings(@I4@) = %v, want %v", got, want)
+		}
+	})
+}

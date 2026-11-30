@@ -74,6 +74,9 @@ func TestIndividual_PresumedLiving_OwnRecord(t *testing.T) {
 			if living != tt.living || reason != tt.reason {
 				t.Errorf("PresumedLiving = (%v, %q), want (%v, %q)", living, reason, tt.living, tt.reason)
 			}
+			if d := tt.ind.PresumedLivingDecision(nil, tt.cfg); d.Living != living || d.Reason != reason {
+				t.Errorf("PresumedLivingDecision = (%v, %q), PresumedLiving = (%v, %q)", d.Living, d.Reason, living, reason)
+			}
 		})
 	}
 }
@@ -118,6 +121,10 @@ func TestIndividual_PresumedLiving_Relatives(t *testing.T) {
 			t.Errorf("%s (doc %v): PresumedLiving = (%v, %q), want (%v, %q)",
 				tt.xref, tt.doc != nil, living, reason, tt.living, tt.reason)
 		}
+		if d := doc.GetIndividual(tt.xref).PresumedLivingDecision(tt.doc, cfg); d.Living != living || d.Reason != reason {
+			t.Errorf("%s (doc %v): PresumedLivingDecision = (%v, %q), PresumedLiving = (%v, %q)",
+				tt.xref, tt.doc != nil, d.Living, d.Reason, living, reason)
+		}
 	}
 }
 
@@ -132,5 +139,63 @@ func TestIndividual_PresumedLiving_DefaultReferenceYear(t *testing.T) {
 	ind = &Individual{Events: []*Event{livingEvent(t, EventBirth, old)}}
 	if living, reason := ind.PresumedLiving(nil, LivingConfig{}); living || reason != LivingReasonOldEvent {
 		t.Errorf("birth %s: PresumedLiving = (%v, %q), want not living, old event", old, living, reason)
+	}
+}
+
+func TestIndividual_PresumedLivingDecision(t *testing.T) {
+	// @I1@ has no dates; his child @I2@ was born in 1901. @I3@ married in
+	// @F2@ in 1880. @I4@ was buried and has a later DEAT; @I5@ was only
+	// buried; @I6@ only cremated. @I7@ is dated recently, @I8@ not at all.
+	inds := []*Individual{
+		{XRef: "@I1@", SpouseInFamilies: []FamilyLink{{FamilyXRef: "@F1@"}}},
+		{XRef: "@I2@", ChildInFamilies: []FamilyLink{{FamilyXRef: "@F1@"}},
+			Events: []*Event{livingEvent(t, EventBirth, "3 MAR 1901")}},
+		{XRef: "@I3@", SpouseInFamilies: []FamilyLink{{FamilyXRef: "@F2@"}}},
+		{XRef: "@I4@", Events: []*Event{
+			livingEvent(t, EventBurial, "1950"), livingEvent(t, EventDeath, "1949"),
+		}},
+		{XRef: "@I5@", Events: []*Event{livingEvent(t, EventBurial, "")}},
+		{XRef: "@I6@", Events: []*Event{livingEvent(t, EventCremation, "2020")}},
+		{XRef: "@I7@", Events: []*Event{livingEvent(t, EventBirth, "1990")}},
+		{XRef: "@I8@"},
+		{XRef: "@I9@", Attributes: []*Attribute{
+			{Type: AttributeOccupation, Date: "ABT 1880", ParsedDate: mustParse(t, "ABT 1880")},
+		}},
+	}
+	fams := []*Family{
+		{XRef: "@F1@", Husband: "@I1@", Children: []string{"@I2@"}},
+		{XRef: "@F2@", Husband: "@I3@", Events: []*Event{livingEvent(t, EventMarriage, "12 JUN 1880")}},
+	}
+	doc := createRelationshipTestDocument(inds, fams)
+	cfg := LivingConfig{ReferenceYear: 2026}
+
+	tests := []struct {
+		xref string
+		want LivingDecision
+	}{
+		{"@I1@", LivingDecision{Reason: LivingReasonOldChildEvent, Tag: "BIRT", Date: "3 MAR 1901", XRef: "@I2@"}},
+		{"@I2@", LivingDecision{Reason: LivingReasonOldEvent, Tag: "BIRT", Date: "3 MAR 1901", XRef: "@I2@"}},
+		{"@I3@", LivingDecision{Reason: LivingReasonOldFamilyEvent, Tag: "MARR", Date: "12 JUN 1880", XRef: "@F2@"}},
+		{"@I4@", LivingDecision{Reason: LivingReasonDeath, Tag: "DEAT", Date: "1949", XRef: "@I4@"}},
+		{"@I5@", LivingDecision{Reason: LivingReasonDeath, Tag: "BURI", XRef: "@I5@"}},
+		{"@I6@", LivingDecision{Reason: LivingReasonDeath, Tag: "CREM", Date: "2020", XRef: "@I6@"}},
+		{"@I7@", LivingDecision{Living: true, Reason: LivingReasonWithinThreshold}},
+		{"@I8@", LivingDecision{Living: true, Reason: LivingReasonNoDates}},
+		{"@I9@", LivingDecision{Reason: LivingReasonOldEvent, Tag: "OCCU", Date: "ABT 1880", XRef: "@I9@"}},
+	}
+	for _, tt := range tests {
+		ind := doc.GetIndividual(tt.xref)
+		got := ind.PresumedLivingDecision(doc, cfg)
+		if got != tt.want {
+			t.Errorf("%s: PresumedLivingDecision = %+v, want %+v", tt.xref, got, tt.want)
+		}
+		if living, reason := ind.PresumedLiving(doc, cfg); living != got.Living || reason != got.Reason {
+			t.Errorf("%s: PresumedLiving = (%v, %q), decision (%v, %q)", tt.xref, living, reason, got.Living, got.Reason)
+		}
+	}
+
+	var nilInd *Individual
+	if got, want := nilInd.PresumedLivingDecision(doc, cfg), (LivingDecision{Living: true, Reason: LivingReasonNoDates}); got != want {
+		t.Errorf("nil: PresumedLivingDecision = %+v, want %+v", got, want)
 	}
 }

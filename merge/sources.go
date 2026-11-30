@@ -6,16 +6,24 @@ import (
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
-// Conflict is one substructure of drop that Sources or Repositories did not
-// carry to keep, because its line may occur only once in the record and keep
-// holds a different one. Keep is keep's substructure, which the merged
-// document has; Drop is drop's, repointed, which it does not, so a caller
-// that wants its value (as a note, say) takes it from here. When drop itself
+// Conflict is one substructure of drop that Sources, Repositories or Media
+// did not carry to keep, because its line may occur only once in the record
+// and keep holds a different one, or, with Carried set, a FILE of drop that
+// Media added beside keep's FILE. Keep is keep's substructure, which the
+// merged document has; Drop is drop's, repointed, which it does not unless
+// Carried is set, so a caller that wants its value (as a note, say) takes it
+// from here. Media reports a line under a link to drop that it did not carry
+// to the link to keep it folded that link into the same way, at the link's
+// level. When drop itself
 // repeats such a line and keep has none, drop's first is carried and Keep is
 // that line, for each later one. FoldEvent reports the lines of an event it
 // folds the same way (FoldReport.Conflicts), one level down.
 type Conflict struct {
 	Keep, Drop Substructure
+	// Carried reports that Drop is in the merged document too: a FILE of
+	// drop that Media added beside keep's, since a media record may name
+	// more than one file. It is false for every other conflict.
+	Carried bool
 }
 
 // Sources is Individuals for two source records, with one difference: most
@@ -81,19 +89,20 @@ func newOnceRule(doc *gedcom.Document, typ gedcom.RecordType) *onceRule {
 }
 
 // conflicts reports whether such a line that keep holds differently is
-// left out as a conflict (sources and repositories) rather than folded into
-// keep's when the values match (individuals and families).
+// left out as a conflict (sources, repositories and media) rather than
+// folded into keep's when the values match (individuals and families).
 func (o *onceRule) conflicts() bool {
-	return o.typ == gedcom.RecordTypeSource || o.typ == gedcom.RecordTypeRepository
+	return o.typ == gedcom.RecordTypeSource || o.typ == gedcom.RecordTypeRepository || o.typ == gedcom.RecordTypeMedia
 }
 
 // match returns the index of the first of subs that drop's level-1 line d
-// folds into, or -1 when none does: d's tag may occur only once, the line
+// folds into, or -1 when none does: d's tag may occur only once (or d is a
+// media record's FILE, isMediaFile), the line
 // has d's tag and value (CONT and CONC lines included), and each line
 // directly under d that may occur only once under that tag is one the line
 // lacks or holds identically, so the fold repeats nothing.
 func (o *onceRule) match(subs []*node, d *node) int {
-	if !o.tags[d.tag.Tag] {
+	if !o.tags[d.tag.Tag] && !o.isMediaFile(d) {
 		return -1
 	}
 	under := onceIn(o.header, func(t onceTable) []string { return t[string(o.typ)].children[d.tag.Tag] })

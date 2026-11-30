@@ -35,6 +35,8 @@
 //   - Sources and Repositories: the same for source and repository
 //     records, reporting a line that may occur only once and differs
 //     between the two as a conflict instead of adding it.
+//   - Media: the same for multimedia records, folding a link to drop that
+//     sits beside a link to keep into it.
 //
 // What this package does NOT do:
 //

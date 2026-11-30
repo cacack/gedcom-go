@@ -831,6 +831,19 @@ type Sibling struct {
 	// parents in a family the individual is not a child of, such as a child
 	// of a parent's other marriage.
 	Half bool
+
+	// Parent is the shared parent of a half sibling: the parent whose other
+	// family Family is. It is nil for a full sibling, who shares both of
+	// Family's parents.
+	Parent *Individual
+
+	// Pedigree is the pedigree of the individual's own FAMC link through
+	// which the sibling is reached, kept as written ("adopted", "foster",
+	// "OTHER", ...): for a full sibling, the link to Family; for a half
+	// sibling, the link to Parent. A birth link wins when there are several. It is empty for a birth link (see IsBirthPedigree), so a half
+	// sibling through a step-parent, reached by a PEDI OTHER link, can be told
+	// from a blood half sibling.
+	Pedigree string
 }
 
 // Siblings returns this individual's siblings: first the other children of
@@ -845,8 +858,9 @@ type Sibling struct {
 // return.
 //
 // Full and half are read from the family records, not from pedigree: children
-// of the same family are full siblings even when one is adopted. Use
-// ParentLinks on each to compare pedigrees.
+// of the same family are full siblings even when one is adopted. Each
+// sibling's Pedigree gives the individual's own link; use ParentLinks on the
+// sibling for theirs.
 //
 // The doc parameter is required for O(1) cross-reference lookups.
 // Returns an empty slice if doc is nil or no siblings are found. Invalid
@@ -860,28 +874,65 @@ func (i *Individual) Siblings(doc *Document) []Sibling {
 
 	seen := map[string]bool{i.XRef: true}
 	var siblings []Sibling
-	addChildren := func(fam *Family, half bool) {
+	addChildren := func(fam *Family, parent *Individual, pedigree string) {
+		if IsBirthPedigree(pedigree) {
+			pedigree = ""
+		}
 		for _, child := range fam.ChildrenIndividuals(doc) {
 			if seen[child.XRef] {
 				continue
 			}
 			seen[child.XRef] = true
-			siblings = append(siblings, Sibling{Individual: child, Family: fam, Half: half})
+			siblings = append(siblings, Sibling{
+				Individual: child, Family: fam, Half: parent != nil,
+				Parent: parent, Pedigree: pedigree,
+			})
 		}
 	}
 
-	ownFamilies := i.FamiliesAsChild(doc)
-	isOwn := make(map[*Family]bool, len(ownFamilies))
-	for _, fam := range ownFamilies {
-		isOwn[fam] = true
-		addChildren(fam, false)
+	var own []*Family
+	ownPedigrees := make(map[*Family]string)
+	for _, link := range i.ChildInFamilies {
+		fam := doc.GetFamily(link.FamilyXRef)
+		if !i.IsChildIn(fam) {
+			continue
+		}
+		prev, ok := ownPedigrees[fam]
+		if !ok {
+			own = append(own, fam)
+		}
+		if !ok || (!IsBirthPedigree(prev) && IsBirthPedigree(link.Pedigree)) {
+			ownPedigrees[fam] = link.Pedigree
+		}
 	}
-	for _, parent := range i.Parents(doc) {
+	for _, fam := range own {
+		addChildren(fam, nil, ownPedigrees[fam])
+	}
+
+	parents, pedigrees := i.parentPedigrees(doc)
+	for _, parent := range parents {
 		for _, fam := range parent.FamiliesAsSpouse(doc) {
-			if !isOwn[fam] {
-				addChildren(fam, true)
+			if _, isOwn := ownPedigrees[fam]; !isOwn {
+				addChildren(fam, parent, pedigrees[parent])
 			}
 		}
 	}
 	return siblings
+}
+
+// parentPedigrees returns each parent once, in Parents order, with the
+// pedigree of the individual's link to them, a birth link preferred when
+// there are several.
+func (i *Individual) parentPedigrees(doc *Document) (parents []*Individual, pedigrees map[*Individual]string) {
+	pedigrees = make(map[*Individual]string)
+	for _, link := range i.ParentLinks(doc) {
+		prev, ok := pedigrees[link.Individual]
+		if !ok {
+			parents = append(parents, link.Individual)
+		}
+		if !ok || (!IsBirthPedigree(prev) && IsBirthPedigree(link.Pedigree)) {
+			pedigrees[link.Individual] = link.Pedigree
+		}
+	}
+	return parents, pedigrees
 }

@@ -1,8 +1,10 @@
 package validator
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
@@ -901,6 +903,68 @@ func TestDateLogicValidator_MultipleChildren(t *testing.T) {
 	// Should flag child1 (too young) and child3 (too old)
 	if len(issues) != 2 {
 		t.Errorf("expected 2 issues, got %d: %v", len(issues), issues)
+	}
+}
+
+// UNREASONABLE_PARENT_AGE judges only birth parents: a child whose FAMC links to
+// the parent's family all carry a non-birth PEDI is skipped (#994).
+func TestDateLogicValidator_ParentAgeSkipsNonBirthPedigree(t *testing.T) {
+	tests := []struct {
+		name      string
+		pedi      string // the FAMC's PEDI line(s); empty for none
+		wantIssue bool
+	}{
+		{"OTHER", "2 PEDI OTHER\n3 PHRASE Stepchild\n", false},
+		{"ADOPTED", "2 PEDI ADOPTED\n", false},
+		{"FOSTER", "2 PEDI FOSTER\n", false},
+		{"BIRTH", "2 PEDI BIRTH\n", true},
+		{"lowercase birth", "2 PEDI birth\n", true},
+		{"no PEDI", "", true},
+		{"duplicate links, ADOPTED then BIRTH", "2 PEDI ADOPTED\n1 FAMC @F2@\n2 PEDI BIRTH\n", true},
+		{"duplicate links, BIRTH then ADOPTED", "2 PEDI BIRTH\n1 FAMC @F2@\n2 PEDI ADOPTED\n", true},
+		{"duplicate links, both non-birth", "2 PEDI ADOPTED\n1 FAMC @F2@\n2 PEDI FOSTER\n", false},
+	}
+	ages := []struct {
+		name        string
+		parentBirth string
+	}{
+		{"too young", "1890"}, // age 5 at the child's birth
+		{"too old", "1800"},   // age 95 at the child's birth
+	}
+
+	for _, age := range ages {
+		for _, tt := range tests {
+			t.Run(age.name+"/"+tt.name, func(t *testing.T) {
+				input := "0 HEAD\n1 GEDC\n2 VERS 7.0\n" +
+					"0 @P1@ INDI\n1 BIRT\n2 DATE " + age.parentBirth + "\n1 FAMS @F2@\n" +
+					"0 @C1@ INDI\n1 BIRT\n2 DATE 1895\n1 FAMC @F2@\n" + tt.pedi +
+					"0 @F2@ FAM\n1 HUSB @P1@\n1 CHIL @C1@\n0 TRLR\n"
+				doc, err := decoder.Decode(strings.NewReader(input))
+				if err != nil {
+					t.Fatalf("Decode: %v", err)
+				}
+
+				var got []Issue
+				for _, issue := range NewDateLogicValidator(nil).Validate(doc) {
+					if issue.Code == CodeUnreasonableParentAge {
+						got = append(got, issue)
+					}
+				}
+
+				if !tt.wantIssue {
+					if len(got) != 0 {
+						t.Errorf("got %d UNREASONABLE_PARENT_AGE issues, want none: %v", len(got), got)
+					}
+					return
+				}
+				if len(got) != 1 {
+					t.Fatalf("got %d UNREASONABLE_PARENT_AGE issues, want 1: %v", len(got), got)
+				}
+				if got[0].RecordXRef != "@P1@" || got[0].RelatedXRef != "@C1@" {
+					t.Errorf("issue = %s -> %s, want @P1@ -> @C1@", got[0].RecordXRef, got[0].RelatedXRef)
+				}
+			})
+		}
 	}
 }
 

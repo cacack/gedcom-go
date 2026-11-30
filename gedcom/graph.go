@@ -39,7 +39,8 @@ func (d *Document) Descendants(xref string) []string {
 // Both the husband and wife of each parent family are included, so
 // step-parents and adoptive parents recorded via parent family links
 // appear in the result alongside biological parents. Callers who want
-// only one side should filter the result.
+// only one side should filter the result; BirthAncestorsWithGenerations
+// follows birth links only.
 //
 // The result does not include the seed xref itself.
 //
@@ -102,6 +103,26 @@ func (d *Document) AncestorsWithGenerations(xref string, maxGenerations int) []R
 	return d.walkGenerations(xref, maxGenerations, func(ind *Individual, visit func(string)) {
 		for _, parent := range ind.Parents(d) {
 			visit(parent.XRef)
+		}
+	})
+}
+
+// BirthAncestorsWithGenerations is AncestorsWithGenerations restricted to
+// birth links: it follows a parent family only when the child's link to it
+// passes IsBirthPedigree (PEDI BIRTH in any case, or no PEDI). A parent
+// reached only through an ADOPTED, FOSTER, SEALING, OTHER or other link is
+// left out, and so are that parent's own ancestors. A parent reached through
+// both a birth and a non-birth link, such as a mother in both the birth and
+// the step family, is kept.
+//
+// The depth limit, return contract and ordering match
+// AncestorsWithGenerations.
+func (d *Document) BirthAncestorsWithGenerations(xref string, maxGenerations int) []Relative {
+	return d.walkGenerations(xref, maxGenerations, func(ind *Individual, visit func(string)) {
+		for _, link := range ind.ParentLinks(d) {
+			if IsBirthPedigree(link.Pedigree) {
+				visit(link.Individual.XRef)
+			}
 		}
 	})
 }
