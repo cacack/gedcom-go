@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.21.0](https://github.com/cacack/gedcom-go/compare/v3.20.0...v3.21.0) (2026-11-30)
+
+
+### Features
+
+* **gedcom:** add BirthAncestorsWithGenerations for birth-line walks ([212229d](https://github.com/cacack/gedcom-go/commit/212229d7e87b27d80c50005b4a20dca06d51689e)), closes [#992](https://github.com/cacack/gedcom-go/issues/992)
+* **gedcom:** add IsBirthPedigree for telling birth links from others ([8b9f4a4](https://github.com/cacack/gedcom-go/commit/8b9f4a48200ff3d248a4fc9c904600de666cd19d))
+* **gedcom:** add PresumedLivingDecision naming the deciding event ([d8080fd](https://github.com/cacack/gedcom-go/commit/d8080fd682cbf12fd1f3ee6e3d9a79240eb689d4)), closes [#991](https://github.com/cacack/gedcom-go/issues/991)
+* **gedcom:** add shared Parent and Pedigree to Sibling ([82e9c39](https://github.com/cacack/gedcom-go/commit/82e9c39b99ce2ab8bb07558289242a57d694cb38)), closes [#993](https://github.com/cacack/gedcom-go/issues/993)
+* **merge:** merge two media records into one ([96e8c89](https://github.com/cacack/gedcom-go/commit/96e8c895e8c94c4ea73bb29bd130f8b67b0ad308)), closes [#990](https://github.com/cacack/gedcom-go/issues/990)
+
+
+### Bug Fixes
+
+* **gedcom:** prefer a birth link for a full sibling's Pedigree ([4c830c6](https://github.com/cacack/gedcom-go/commit/4c830c6af1be9be23650199ebe85d0779f3ae024)), closes [#993](https://github.com/cacack/gedcom-go/issues/993)
+* **merge:** keep once-only lines of a folded media link from repeating ([f3df33f](https://github.com/cacack/gedcom-go/commit/f3df33f4d288699447544276c3d664a0e6d8c711)), closes [#990](https://github.com/cacack/gedcom-go/issues/990)
+* **validator:** keep a child with any birth FAMC in the parent-age check ([ab79ed5](https://github.com/cacack/gedcom-go/commit/ab79ed5ef0121cc911f5afaeb57f5787c9b230d4)), closes [#994](https://github.com/cacack/gedcom-go/issues/994)
+* **validator:** skip non-birth children in UNREASONABLE_PARENT_AGE ([d91f5b5](https://github.com/cacack/gedcom-go/commit/d91f5b529921e16f623c83aed15a7c8a67cef073)), closes [#994](https://github.com/cacack/gedcom-go/issues/994)
+
 ## [3.20.0](https://github.com/cacack/gedcom-go/compare/v3.19.0...v3.20.0) (2026-11-30)
 
 
