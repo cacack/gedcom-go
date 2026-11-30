@@ -8,16 +8,22 @@ import (
 
 // Conflict is one substructure of drop that Sources, Repositories or Media
 // did not carry to keep, because its line may occur only once in the record
-// and keep holds a different one. Keep is keep's substructure, which the
-// merged document has; Drop is drop's, repointed, which it does not, so a
-// caller that wants its value (as a note, say) takes it from here. Media
-// also reports a FILE of drop it added beside keep's FILE; the merged
-// document has that one. When drop itself
+// and keep holds a different one, or, with Carried set, a FILE of drop that
+// Media added beside keep's FILE. Keep is keep's substructure, which the
+// merged document has; Drop is drop's, repointed, which it does not unless
+// Carried is set, so a caller that wants its value (as a note, say) takes it
+// from here. Media reports a line under a link to drop that it did not carry
+// to the link to keep it folded that link into the same way, at the link's
+// level. When drop itself
 // repeats such a line and keep has none, drop's first is carried and Keep is
 // that line, for each later one. FoldEvent reports the lines of an event it
 // folds the same way (FoldReport.Conflicts), one level down.
 type Conflict struct {
 	Keep, Drop Substructure
+	// Carried reports that Drop is in the merged document too: a FILE of
+	// drop that Media added beside keep's, since a media record may name
+	// more than one file. It is false for every other conflict.
+	Carried bool
 }
 
 // Sources is Individuals for two source records, with one difference: most

@@ -175,12 +175,66 @@ func TestMedia_Files(t *testing.T) {
 			var conflicts [][2][]string
 			for _, c := range report.Conflicts {
 				conflicts = append(conflicts, [2][]string{tagLines(c.Keep.Tags), tagLines(c.Drop.Tags)})
+				if want := c.Drop.Tags[0].Tag == "FILE"; c.Carried != want {
+					t.Errorf("Conflict %q Carried = %t, want %t", tagLines(c.Drop.Tags), c.Carried, want)
+				}
 			}
 			if !reflect.DeepEqual(conflicts, tt.conflicts) {
 				t.Errorf("Conflicts = %q, want %q", conflicts, tt.conflicts)
 			}
 		})
 	}
+}
+
+// TestMedia_LinkOnce checks that folding a link to drop into a link to
+// keep never repeats a line the link may hold only once: one keep's link
+// holds differently stays keep's and is a conflict, one it lacks is added.
+func TestMedia_LinkOnce(t *testing.T) {
+	doc := decodeZip(t, "0 HEAD\n1 GEDC\n2 VERS 7.0\n"+`0 @I1@ INDI
+1 OBJE @O1@
+2 TITL A
+2 CROP
+3 TOP 1
+1 OBJE @O2@
+2 TITL B
+2 CROP
+3 TOP 2
+1 BIRT
+2 OBJE @O1@
+2 OBJE @O2@
+3 TITL C
+3 _PRIM Y
+0 @O1@ OBJE
+1 FILE a.jpg
+2 FORM image/jpeg
+0 @O2@ OBJE
+1 FILE a.jpg
+2 FORM image/jpeg
+0 TRLR
+`)
+	out, report := mustMerge(t, merge.Media, doc, "@O1@", "@O2@")
+	want := []string{
+		"1 OBJE @O1@", "2 TITL A", "2 CROP", "3 TOP 1",
+		"1 BIRT", "2 OBJE @O1@", "3 TITL C", "3 _PRIM Y",
+	}
+	if got := recordLines(t, out, "@I1@"); !reflect.DeepEqual(got, want) {
+		t.Errorf("@I1@ lines =\n%q\nwant\n%q", got, want)
+	}
+	var conflicts [][2][]string
+	for _, c := range report.Conflicts {
+		conflicts = append(conflicts, [2][]string{tagLines(c.Keep.Tags), tagLines(c.Drop.Tags)})
+		if c.Carried {
+			t.Errorf("Conflict %q Carried = true, want false", tagLines(c.Drop.Tags))
+		}
+	}
+	wantConflicts := [][2][]string{
+		{{"2 TITL A"}, {"2 TITL B"}},
+		{{"2 CROP", "3 TOP 1"}, {"2 CROP", "3 TOP 2"}},
+	}
+	if !reflect.DeepEqual(conflicts, wantConflicts) {
+		t.Errorf("Conflicts = %q, want %q", conflicts, wantConflicts)
+	}
+	checkNoNewErrors(t, doc, out)
 }
 
 func TestMedia_Errors(t *testing.T) {

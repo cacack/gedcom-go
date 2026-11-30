@@ -641,13 +641,17 @@ merged, report, err := merge.Media(doc, "@O1@", "@O2@", merge.RecordMergeOptions
 
 - **`FILE` may repeat.** A `FILE` of `drop` with the value of one of `keep`'s
   is folded into it when the `FORM` and `TITL` under them agree. Any other is
-  added beside `keep`'s and also listed in `report.Conflicts`, since the
-  record now names two files; which one belongs is your call.
+  added beside `keep`'s and also listed in `report.Conflicts` with
+  `Carried` set, since the record now names two files; which one belongs is
+  your call.
 - **A link beside a link to `keep` is folded into it.** Every link to `drop`,
   under a record, an event or a citation, is repointed to `keep`, except one
   that sits beside a link to `keep` under the same parent. That one is
   removed and listed in `report.Collapsed`, and the lines under it that the
-  link to `keep` lacks (`CROP`, `TITL`, vendor tags) are added under it.
+  link to `keep` does not hold identically (`CROP`, `TITL`, vendor tags) are
+  added under it, except a line the link may hold only once (`CROP` and
+  `TITL` in 7.0) that the link to `keep` holds differently: that one stays
+  `keep`'s and the pair is listed in `report.Conflicts`.
 
 The caveats and errors are those of `Sources`.
 

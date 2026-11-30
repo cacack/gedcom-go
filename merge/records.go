@@ -112,8 +112,11 @@ type RecordMergeReport struct {
 	// Conflicts lists Drop's substructures that were not carried to Keep
 	// because the line may occur only once in the record and Keep holds a
 	// different one (its own, or the first of Drop's it was given), in
-	// Drop's order. Only Sources, Repositories and Media report any; Media
-	// also lists a FILE of Drop it added beside Keep's.
+	// Drop's order. Only Sources, Repositories and Media report any. Media
+	// first lists, in document order, the lines under a link to Drop that
+	// were not carried to the link to Keep it was folded into (see Media),
+	// and also lists a FILE of Drop it added beside Keep's, with
+	// Conflict.Carried set.
 	Conflicts []Conflict
 }
 
@@ -219,7 +222,10 @@ func mergeRecords(doc *gedcom.Document, typ gedcom.RecordType, keep, drop string
 	synced := []*gedcom.Record{keepRec}
 	collapse := collapseRepeats
 	if typ == gedcom.RecordTypeMedia {
-		collapse = collapseLinks
+		once := linkOnce(out.Header)
+		collapse = func(r *gedcom.Record, keep, drop string) []gedcom.Reference {
+			return collapseLinks(r, keep, drop, once, report)
+		}
 	}
 	for _, r := range out.Records {
 		if r == nil || r == dropRec || !collapsesRepeats(typ) {
@@ -293,7 +299,7 @@ func mergeSubstructures(keep, drop []*gedcom.Tag, fold *folder, once *onceRule, 
 		report.Moved = append(report.Moved, sub)
 		if once.isMediaFile(n) {
 			if i := slices.IndexFunc(keepRoots, func(k *node) bool { return k.tag.Tag == n.tag.Tag }); i >= 0 {
-				report.Conflicts = append(report.Conflicts, Conflict{Keep: Substructure{Tags: flatten(keepRoots[i:i+1], nil)}, Drop: sub})
+				report.Conflicts = append(report.Conflicts, Conflict{Keep: Substructure{Tags: flatten(keepRoots[i:i+1], nil)}, Drop: sub, Carried: true})
 			}
 		}
 	}
