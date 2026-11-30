@@ -906,8 +906,8 @@ func TestDateLogicValidator_MultipleChildren(t *testing.T) {
 	}
 }
 
-// UNREASONABLE_PARENT_AGE judges only birth parents: a child whose FAMC to the
-// parent's family carries a non-birth PEDI is skipped (#994).
+// UNREASONABLE_PARENT_AGE judges only birth parents: a child whose FAMC links to
+// the parent's family all carry a non-birth PEDI is skipped (#994).
 func TestDateLogicValidator_ParentAgeSkipsNonBirthPedigree(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -920,6 +920,9 @@ func TestDateLogicValidator_ParentAgeSkipsNonBirthPedigree(t *testing.T) {
 		{"BIRTH", "2 PEDI BIRTH\n", true},
 		{"lowercase birth", "2 PEDI birth\n", true},
 		{"no PEDI", "", true},
+		{"duplicate links, ADOPTED then BIRTH", "2 PEDI ADOPTED\n1 FAMC @F2@\n2 PEDI BIRTH\n", true},
+		{"duplicate links, BIRTH then ADOPTED", "2 PEDI BIRTH\n1 FAMC @F2@\n2 PEDI ADOPTED\n", true},
+		{"duplicate links, both non-birth", "2 PEDI ADOPTED\n1 FAMC @F2@\n2 PEDI FOSTER\n", false},
 	}
 	ages := []struct {
 		name        string

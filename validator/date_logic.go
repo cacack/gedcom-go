@@ -435,15 +435,21 @@ func birthChildren(doc *gedcom.Document, ind *gedcom.Individual) []*gedcom.Indiv
 	return children
 }
 
-// isBirthChildIn reports whether every FAMC link from child to fam has a birth
-// pedigree (see gedcom.IsBirthPedigree).
+// isBirthChildIn reports whether any FAMC link from child to fam has a birth
+// pedigree (see gedcom.IsBirthPedigree), as gedcom.BirthAncestorsWithGenerations
+// does; a child with no FAMC link to fam counts as a birth child.
 func isBirthChildIn(child *gedcom.Individual, fam *gedcom.Family) bool {
+	linked := false
 	for _, link := range child.ChildInFamilies {
-		if link.FamilyXRef == fam.XRef && !gedcom.IsBirthPedigree(link.Pedigree) {
-			return false
+		if link.FamilyXRef != fam.XRef {
+			continue
 		}
+		if gedcom.IsBirthPedigree(link.Pedigree) {
+			return true
+		}
+		linked = true
 	}
-	return true
+	return !linked
 }
 
 // maxAge reads the age checked against a maximum from a gedcom.AgeAt range:
