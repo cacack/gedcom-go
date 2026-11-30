@@ -167,12 +167,24 @@ func (d *Document) referencesTo(xref string) []Reference {
 }
 
 // appendTagReferences appends to refs each tag in tags whose value is xref,
-// with the tag path to it from the level-0 tag root. A tag's parent is the
-// nearest earlier tag at a shallower level, as for Record.FindAll (SI-023),
-// so a tag whose level skips past its parent's child level is placed under
-// that parent. A tag below level 1 is not reported.
+// with the tag path to it from the level-0 tag root, as walkTagPaths gives
+// it by the nesting rule of SI-023. A tag below level 1 is not reported.
 func appendTagReferences(refs []Reference, owner, root string, tags []*Tag, xref string) []Reference {
-	parents := tagParents(tags)
+	walkTagPaths(root, tags, tagParents(tags), func(i int, path []string) {
+		if t := tags[i]; t.Level >= 1 && t.Value == xref {
+			refs = append(refs, Reference{XRef: owner, Path: append([]string(nil), path...)})
+		}
+	})
+	return refs
+}
+
+// walkTagPaths calls visit with the index of each non-nil tag in tags, in
+// order, and the tag path to it: root, then its ancestors' tags and its own.
+// parents is tagParents(tags). A tag's parent is the nearest earlier tag at a
+// shallower level, as for Record.FindAll (SI-023), so a tag whose level skips
+// past its parent's child level is placed under that parent. path is reused
+// between calls; visit copies it to keep it.
+func walkTagPaths(root string, tags []*Tag, parents []int, visit func(i int, path []string)) {
 	depth := make([]int, len(tags)) // each tag's index in path
 	path := []string{root}          // root, then the previous tag's ancestors and itself
 	for i, t := range tags {
@@ -184,9 +196,6 @@ func appendTagReferences(refs []Reference, owner, root string, tags []*Tag, xref
 			depth[i] = depth[p] + 1
 		}
 		path = append(path[:depth[i]], t.Tag)
-		if t.Level >= 1 && t.Value == xref {
-			refs = append(refs, Reference{XRef: owner, Path: append([]string(nil), path...)})
-		}
+		visit(i, path)
 	}
-	return refs
 }

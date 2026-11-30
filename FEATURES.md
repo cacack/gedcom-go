@@ -579,6 +579,12 @@ refs, err := doc.RemoveRecord("@I2@")   // pointers to @I2@ left behind
   returns each pointer still naming it, as a `gedcom.Reference` (holding
   record's XRef and tag path, such as `FAM.CHIL` or `HEAD.SUBM`); the pointers
   are reported, not changed
+- `Document.Citations(sourceXRef)` lists every citation of a source, in
+  document order, as a `gedcom.CitationRef`: its holder and tag path (as
+  `RemoveRecord` reports them, such as `INDI.DEAT.SOUR` or `HEAD.NOTE.SOUR`),
+  its `SOUR` line, the folded `PAGE`, and the pointers of the `OBJE` lines
+  under it. It reads raw `Tags`, nesting a level-jumped line under the
+  citation by SI-023, so a record built in code with no `Tags` is not searched
 - `Record.MoveSubstructure(t, before)` moves a structure, with every line
   beneath it, before a sibling (or after its last sibling when `before` is
   nil); `Record.SetChild(parent, tag, value, version)` sets a structure's first
@@ -1852,14 +1858,29 @@ with its written form, `gedcom.Date.WrittenForm(gedcom.Version70)`: `abt 1923` i
 validator checks them under `StreamingOptions.Version`. `QualityReport` applies no
 strictness or `SkipRules`, so it reports both codes. With `CheckGrammar` on, an exact date
 in `HEAD.DATE` or `CHAN.DATE` not in capitals is also an `INVALID_PAYLOAD` error. The
-converter does not rewrite dates to their written form, so a 5.5.1 file converted to 7.0
-can carry `DATE_CASE` warnings in `ConversionReport.ValidationIssues`.
+converter writes dates in this form when converting to 7.0, so a converted 5.5.1 file
+carries no `DATE_CASE` or `DATE_LEADING_ZERO` for them.
+
+A 7.0 date that parses and is not `INVALID_DATE` is also reported as `DATE_V5_FORM` when it
+holds a 5.5/5.5.1 form 7.0 removed: a dual year (`21 FEB 1750/51`), a `B.C.`, `BC` or
+`B.C.E.` epoch, an `@#D…@` calendar escape, a date phrase (`(unknown)`) or an `INT` date.
+One issue per value names every form it holds, in the message and `Details["forms"]`, and,
+where every form has a 7.0 equivalent, gives the 7.0 `DATE` value in `Details["v7"]`
+(`44 BCE` for `44 BC`, `JULIAN 1 JAN 1700` for `@#DJULIAN@ 1 JAN 1700`, `""` for a date
+phrase) and the `PHRASE` beside it in `Details["phrase"]` (`about then` for
+`INT 1850 (about then)`). A dual year has no 7.0 form, so `v7` is absent, as it is on a
+`DateExact` slot (`HEAD.DATE`, `HEAD.SOUR.DATA.DATE`, `CHAN.DATE`, `CREA.DATE`), where 7.0
+takes only an exact Gregorian date. Version scope and
+streaming are as for `DATE_CASE`. The converter rewrites escapes, epochs and the phrases it
+can move, but leaves a dual year, so a 5.5.1 file with one converted to 7.0 carries a
+`DATE_V5_FORM` warning in `ConversionReport.ValidationIssues`.
 
 | Error Code | Severity | Description |
 |------------|----------|-------------|
 | INVALID_DATE | Warning | Date (or range/period end date) names a day its month does not have, or a dual year that is not the following year, or a range or period ends before it starts, or the value is not a GEDCOM date |
 | DATE_CASE | Warning | GEDCOM 7.0 only: a month, keyword, calendar name or epoch is not in capitals |
 | DATE_LEADING_ZERO | Info | GEDCOM 7.0 only: a day or year has a leading zero; hidden at the default `StrictnessNormal` (not by `QualityReport`) |
+| DATE_V5_FORM | Warning | GEDCOM 7.0 only: a dual year, `B.C.`/`BC`/`B.C.E.` epoch, `@#D…@` calendar escape, date phrase or `INT` date, forms 7.0 removed |
 
 **Orphaned Reference Detection:**
 
@@ -2208,7 +2229,7 @@ the 7.0 null pointer (never orphaned) or as a 5.5/5.5.1 identifier that must be
 declared. Left empty, `@VOID@` is taken as the null pointer.
 
 **Two-Phase Validation**:
-- **Immediate**: Date logic errors (death before birth), `INVALID_DATE` on every record type (as `ValidateAll` reports it), and `DATE_CASE` and `DATE_LEADING_ZERO` when `Version` is 7.0, structural issues detected per-record
+- **Immediate**: Date logic errors (death before birth), `INVALID_DATE` on every record type (as `ValidateAll` reports it), and `DATE_CASE`, `DATE_LEADING_ZERO` and `DATE_V5_FORM` when `Version` is 7.0, structural issues detected per-record
 - **Deferred**: Cross-reference validation (orphaned FAMC, FAMS, HUSB, WIFE, CHIL, SOUR, ASSO, REPO, NOTE) in `Finalize()`. Note pointers are checked on individual, family and source records and on every typed structure below them that carries notes -- names, events, attributes, source citations, LDS ordinances, change and creation dates, FAMC/FAMS links, ASSO, OBJE links, PLAC and REPO links; `Details["field"]` locates each (e.g. `Events[0].PlaceDetail.NoteXRefs[0]`)
 
 **Note**: Parent-child date logic checks (child born before parent) require a complete document and are not supported in streaming mode.
@@ -2376,6 +2397,7 @@ Bidirectional conversion between GEDCOM versions with transformation tracking.
 | Media types | Both | Maps between legacy (JPG) and IANA (image/jpeg) |
 | Date calendars | Both | Maps calendar escapes (`@#DJULIAN@`) to 7.0 keywords (`JULIAN`) and back, per date in ranges and periods; non-standard calendars are left unchanged and reported as Preserved. A non-Gregorian calendar on a header date converted to 7.0 (`HEAD.DATE`, `HEAD.SOUR.DATA.DATE`, which 7.0 types as calendar-free `DateExact`) is left unchanged and reported as Preserved, needing attention |
 | Date epochs and phrases | Both | Spells the B.C. epoch `BCE` for 7.0 (from `B.C.`, `BC`, `B.C.E.`) and `B.C.` for 5.x; moves `INT <date> (<phrase>)` to `DATE <date>` + `PHRASE` and `(<phrase>)` to an empty `DATE` + `PHRASE` for 7.0, and folds a `DATE` + `PHRASE` back into those forms for 5.x. A phrase with no target form is reported (DataLoss `Date phrases` and a Preserved note on the upgrade; the `PHRASE tags` DataLoss on the downgrade) |
+| Date written form | Upgrade to 7.0 | Writes each date `ParseDate` reads in capitals without leading zeros, as `gedcom.Date.WrittenForm(gedcom.Version70)` gives it (`abt 1923` → `ABT 1923`, `07 Jun 1882` → `7 JUN 1882`); phrase text is kept as written. A `Normalized` note each. 5.x targets keep case and digits as written |
 | Newlines to CONT | Downgrade from 7.0 | Expands embedded newlines to CONT tags |
 | Long lines to CONC | Downgrade from 7.0 | Splits a value line past 5.x's 255-character limit onto CONC tags, between two non-spaces, so the encoded output has no over-length line and decodes back to the same text |
 | `SNOTE` → Note records | Downgrade from 7.0 | `SNOTE` records become `NOTE` records, and `SNOTE` pointers become `NOTE` pointers; the record's `MIME` and `LANG` are removed and reported as data loss; an entity-only `SUBM`'s `RefNumbers` (`REFN`, which 5.5.1 `SUBM` lacks) are cleared and reported as `SUBM.REFN structures` |

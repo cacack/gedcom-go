@@ -3,7 +3,8 @@
 // GEDCOM dates at all, such as FOO BAR, as CodeInvalidDate. In a GEDCOM 7.0
 // document it also reports a date that parses but is not in its written
 // form: CodeDateCase for one not in capitals (abt 1923) and
-// CodeDateLeadingZero for a day or year with a leading zero (07 JUN 1882).
+// CodeDateLeadingZero for a day or year with a leading zero (07 JUN 1882),
+// and CodeDateV5Form for a date holding a form 7.0 removed (44 BC).
 //
 // The decoder parses an impossible date without complaint -- its grammar is
 // valid -- so gedcom.Date.Validate, which checks the day against the month and
@@ -38,7 +39,11 @@ import (
 // warning, and one whose day or year has a leading zero as a
 // CodeDateLeadingZero info, each with Details["written"] holding the written
 // form. Neither is reported in a 5.5, 5.5.1 or unknown-version document:
-// 5.5.1 is silent on case (SI-003) and fixes its YEAR at 3-4 digits.
+// 5.5.1 is silent on case (SI-003) and fixes its YEAR at 3-4 digits. Such a
+// 7.0 date is also reported as a CodeDateV5Form warning when it holds a
+// 5.5/5.5.1 form 7.0 removed (SI-002, SI-015), with Details["v7"] holding
+// its 7.0 form where one exists; again 5.5, 5.5.1 and unknown-version
+// documents are not checked.
 //
 // Raw tags are walked where a record has them, so every DATE is checked --
 // events, attributes, LDS ordinances, citations, CHAN -- and the issue
@@ -59,7 +64,7 @@ func validateDates(doc *gedcom.Document) []Issue {
 		if len(doc.Header.Tags) > 0 {
 			issues = appendRawDateIssues(issues, version, "", "HEAD", doc.Header.Tags)
 		} else {
-			issues = appendDateValueIssue(issues, version, "", "HEAD", "DATE", nil, doc.Header.Date, 0)
+			issues = appendDateValueIssue(issues, version, "", "HEAD", "DATE", true, nil, doc.Header.Date, 0)
 		}
 	}
 	for _, record := range doc.Records {
@@ -101,7 +106,8 @@ func appendRawDateIssues(issues []Issue, version gedcom.Version, recordXRef, hol
 		if len(path) >= 2 {
 			tagHolder = path[len(path)-2]
 		}
-		issues = appendDateValueIssue(issues, version, recordXRef, tagHolder, strings.Join(path, "."), nil, tag.Value, tag.LineNumber)
+		exact := isExactDateSlot(holder == "HEAD", path)
+		issues = appendDateValueIssue(issues, version, recordXRef, tagHolder, strings.Join(path, "."), exact, nil, tag.Value, tag.LineNumber)
 	}
 	return issues
 }
@@ -119,17 +125,17 @@ func appendTypedDateIssues(issues []Issue, version gedcom.Version, record *gedco
 	}
 	for _, e := range events {
 		if e != nil {
-			issues = appendDateValueIssue(issues, version, record.XRef, string(e.Type), string(e.Type)+".DATE", e.ParsedDate, e.Date, 0)
+			issues = appendDateValueIssue(issues, version, record.XRef, string(e.Type), string(e.Type)+".DATE", false, e.ParsedDate, e.Date, 0)
 		}
 	}
 	for _, a := range attributes {
 		if a != nil {
-			issues = appendDateValueIssue(issues, version, record.XRef, string(a.Type), string(a.Type)+".DATE", a.ParsedDate, a.Date, 0)
+			issues = appendDateValueIssue(issues, version, record.XRef, string(a.Type), string(a.Type)+".DATE", false, a.ParsedDate, a.Date, 0)
 		}
 	}
 	for _, o := range ordinances {
 		if o != nil {
-			issues = appendDateValueIssue(issues, version, record.XRef, string(o.Type), string(o.Type)+".DATE", o.ParsedDate, o.Date, 0)
+			issues = appendDateValueIssue(issues, version, record.XRef, string(o.Type), string(o.Type)+".DATE", false, o.ParsedDate, o.Date, 0)
 		}
 	}
 	return issues
@@ -139,8 +145,9 @@ func appendTypedDateIssues(issues []Issue, version gedcom.Version, record *gedco
 // dateError. A nil date is parsed from value: an empty or all-space value is
 // skipped, and one gedcom.ParseDate rejects is reported as not a date. A
 // date with neither finding has value checked against its written form
-// (appendWrittenFormIssues).
-func appendDateValueIssue(issues []Issue, version gedcom.Version, recordXRef, holder, path string, date *gedcom.Date, value string, line int) []Issue {
+// (appendWrittenFormIssues) and for 5.5-only forms (appendV5FormIssue);
+// exact reports whether path is a DateExact slot (isExactDateSlot).
+func appendDateValueIssue(issues []Issue, version gedcom.Version, recordXRef, holder, path string, exact bool, date *gedcom.Date, value string, line int) []Issue {
 	var message string
 	if date == nil {
 		if strings.TrimSpace(value) == "" {
@@ -155,7 +162,8 @@ func appendDateValueIssue(issues []Issue, version gedcom.Version, recordXRef, ho
 	if date != nil {
 		err := dateError(date)
 		if err == nil {
-			return appendWrittenFormIssues(issues, version, recordXRef, holder, path, value, line)
+			issues = appendWrittenFormIssues(issues, version, recordXRef, holder, path, value, line)
+			return appendV5FormIssue(issues, version, recordXRef, holder, path, exact, value, line)
 		}
 		if date.Original != "" {
 			value = date.Original
@@ -200,6 +208,165 @@ func appendWrittenFormIssues(issues []Issue, version gedcom.Version, recordXRef,
 			fmt.Sprintf("%s date %q has a leading zero GEDCOM 7.0 omits: %q", holder, value, written))
 	}
 	return issues
+}
+
+// isExactDateSlot reports whether the DATE at path, its tags below the
+// record (or the header, when header is true), is one GEDCOM 7.0 types as
+// DateExact: HEAD.DATE, HEAD.SOUR.DATA.DATE, or the DATE of a CHAN or CREA.
+// DateExact is a Gregorian day, month and year, with no calendar, epoch,
+// modifier or PHRASE.
+func isExactDateSlot(header bool, path []string) bool {
+	joined := strings.Join(path, ".")
+	if header && (joined == "DATE" || joined == "SOUR.DATA.DATE") {
+		return true
+	}
+	n := len(path)
+	return n >= 2 && (path[n-2] == "CHAN" || path[n-2] == "CREA")
+}
+
+// v7CalendarKeywords rewrites each standard 5.5/5.5.1 calendar escape, in
+// capitals, as its GEDCOM 7.0 keyword and a space, as ParseDate reads an
+// escape written against its date. They are the only escapes
+// gedcom.ParseDate reads.
+var v7CalendarKeywords = strings.NewReplacer(
+	"@#DGREGORIAN@", "GREGORIAN ",
+	"@#DJULIAN@", "JULIAN ",
+	"@#DHEBREW@", "HEBREW ",
+	"@#DFRENCH R@", "FRENCH_R ",
+)
+
+// isV7CalendarKeyword reports whether word is a standard 7.0 calendar keyword.
+func isV7CalendarKeyword(word string) bool {
+	switch word {
+	case "GREGORIAN", "JULIAN", "HEBREW", "FRENCH_R":
+		return true
+	}
+	return false
+}
+
+// isDateModifier reports whether word, in capitals, is a date modifier or
+// range keyword, which a 7.0 calendar keyword follows.
+func isDateModifier(word string) bool {
+	switch word {
+	case "ABT", "CAL", "EST", "BEF", "AFT", "BET", "AND", "FROM", "TO", "INT":
+		return true
+	}
+	return false
+}
+
+// appendV5FormIssue reports value, a DATE value that parsed and exists, as
+// one CodeDateV5Form warning when it holds a 5.5/5.5.1 form GEDCOM 7.0
+// removed (v5DateForms), naming each form. As in appendWrittenFormIssues,
+// value is judged, not a ParsedDate, and only a 7.0 document is checked. In
+// an exact slot (isExactDateSlot) no 7.0 form is given: 7.0 takes only an
+// exact Gregorian date there.
+func appendV5FormIssue(issues []Issue, version gedcom.Version, recordXRef, holder, path string, exact bool, value string, line int) []Issue {
+	if version != gedcom.Version70 {
+		return issues
+	}
+	date, err := gedcom.ParseDate(value)
+	if err != nil {
+		return issues
+	}
+	forms, v7, phrase, hasV7 := v5DateForms(date)
+	if len(forms) == 0 {
+		return issues
+	}
+	hasV7 = hasV7 && !exact
+	message := fmt.Sprintf("%s date %q uses a form GEDCOM 7.0 removed (%s); ", holder, value, strings.Join(forms, ", "))
+	switch {
+	case exact:
+		message += "7.0 takes only an exact Gregorian date here"
+	case !hasV7:
+		message += "7.0 has no form for it"
+	case v7 == "":
+		message += fmt.Sprintf("7.0 writes an empty DATE with PHRASE %q", phrase)
+	case phrase != "":
+		message += fmt.Sprintf("7.0 writes %q with PHRASE %q", v7, phrase)
+	default:
+		message += fmt.Sprintf("7.0 writes %q", v7)
+	}
+	issue := NewIssue(SeverityWarning, CodeDateV5Form, message, recordXRef).
+		WithLineNumber(line).
+		WithDetail("tag", holder).
+		WithDetail("path", path).
+		WithDetail("value", value).
+		WithDetail("forms", strings.Join(forms, ", "))
+	if hasV7 {
+		issue = issue.WithDetail("v7", v7)
+		if phrase != "" {
+			issue = issue.WithDetail("phrase", phrase)
+		}
+	}
+	return append(issues, issue)
+}
+
+// v5DateForms returns the 5.5/5.5.1 forms GEDCOM 7.0 removed that date, a
+// parsed DATE value, holds, and its 7.0 form: the DATE value v7 with the
+// PHRASE beside it ("" for none), where hasV7 reports one exists. The
+// phrase forms come from date's fields (IsPhrase, IsInterpreted); a Date
+// does not record whether its calendar was an escape or a keyword, nor how
+// its epoch was spelled, so those, and the dual year, are read from its
+// written form outside any phrase. v7 is built from that written form, so
+// it is in capitals and without leading zeros as well.
+func v5DateForms(date *gedcom.Date) (forms []string, v7, phrase string, hasV7 bool) {
+	datePart := date.WrittenForm(gedcom.Version70)
+	switch {
+	case date.IsPhrase:
+		forms, phrase, datePart = append(forms, "date phrase"), date.Phrase, ""
+	case date.IsInterpreted:
+		forms, phrase = append(forms, "INT date"), date.InterpretedFrom
+		datePart, _, _ = strings.Cut(datePart, "(")
+	}
+	// Only a dual year writes a slash in a date that parses.
+	hasV7 = !strings.Contains(datePart, "/")
+	if !hasV7 {
+		forms = append(forms, "dual year")
+	}
+	if strings.Contains(datePart, "@#D") {
+		forms = append(forms, "calendar escape")
+		datePart = v7CalendarKeywords.Replace(datePart)
+	}
+	words := v7Words(strings.Fields(datePart))
+	if date.IsInterpreted && len(words) > 0 && words[0] == "INT" {
+		words = words[1:]
+	}
+	epoch := false
+	for i, word := range words {
+		// Under an extension calendar ParseDate takes only BCE or a tag, so
+		// every other spelling is the standard epoch.
+		if word == "BC" || word == "B.C." || word == "B.C.E." {
+			words[i], epoch = "BCE", true
+		}
+	}
+	if epoch {
+		forms = append(forms, "B.C. epoch")
+	}
+	return forms, strings.Join(words, " "), phrase, hasV7
+}
+
+// v7Words returns words, a date value with its calendar escapes rewritten as
+// keywords, with a calendar keyword written ahead of the modifier moved
+// after it, and after an AND or TO with no calendar of its own: ParseDate
+// reads such a calendar ("@#DJULIAN@ BET 1700 AND 1750") as that of both
+// dates, and 7.0 gives each date its own.
+func v7Words(words []string) []string {
+	if len(words) < 2 || !isV7CalendarKeyword(words[0]) || !isDateModifier(words[1]) {
+		return words
+	}
+	calendar, words := words[0], words[1:]
+	out := make([]string, 0, len(words)+2)
+	for i, word := range words {
+		out = append(out, word)
+		next := ""
+		if i+1 < len(words) {
+			next = words[i+1]
+		}
+		if (i == 0 || word == "AND" || word == "TO") && isDateModifier(word) && !isV7CalendarKeyword(next) {
+			out = append(out, calendar)
+		}
+	}
+	return out
 }
 
 // asciiLetters returns the ASCII letters of s, in order.

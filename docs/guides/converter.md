@@ -92,6 +92,7 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 | Date calendars | `DATE_CALENDAR_CONVERTED` | Calendar escapes (`@#DJULIAN@`) converted to keywords (`JULIAN`) |
 | Date epochs | `DATE_EPOCH_CONVERTED` | `B.C.`, `BC` and `B.C.E.` spelled `BCE`; see [Date epochs and phrases](#date-epochs-and-phrases) |
 | Date phrases | `DATE_PHRASE_CONVERTED` | `INT <date> (<phrase>)` becomes `DATE <date>` + `PHRASE`, `(<phrase>)` an empty `DATE` + `PHRASE` |
+| Date written form | `DATE_WRITTEN_FORM_CONVERTED` | Dates written in capitals without leading zeros (`abt 1923` → `ABT 1923`, `07 Jun 1882` → `7 JUN 1882`); see [Date epochs and phrases](#date-epochs-and-phrases) |
 | Enumerations | `ENUMERATION_CONVERTED` | Enumerated payloads translated to the 7.0 vocabulary (`PEDI birth` → `PEDI BIRTH`, `ASSO.RELA` → `ROLE`, `AGE CHILD` → `AGE < 8y` + `PHRASE`); see [Enumeration Mappings](#enumeration-mappings) |
 | Vendor `_UID` | `UID_FROM_VENDOR_TAG` | A `_UID` tag becomes the 7.0 `UID` it standardised wherever 7.0 defines `UID`: at level 1 of an `INDI`, `FAM`, `SOUR`, `REPO`, `OBJE`, `SNOTE` or `SUBM` record, and at level 2 under an individual or family event or attribute. A `_UID` elsewhere (under `NAME`, say) stays an extension. The value is carried unchanged, as 7.0 asks for an existing identifier; each rename is a `Normalized` note, naming the enclosing event for a nested one |
 | `RESN` | `RESTRICTION_VALUES_MAPPED` | Restriction notice keywords at any level become upper case (`privacy` -> `PRIVACY`); a `Normalized` note each. A value that is not `confidential`, `locked` or `privacy` is left as written |
@@ -262,6 +263,16 @@ eighteen fifty`. Typed dates follow: `Event.Date`, `Attribute.Date` and
 re-parsed as decoding the output would give it, with `Phrase` holding a 7.0
 `PHRASE`. An `SDATE` phrase moves the same way, between `SortDate` and
 `SortDatePhrase`.
+
+Converting to 7.0 also writes each date `gedcom.ParseDate` reads in its 7.0
+written form, `gedcom.Date.WrittenForm(gedcom.Version70)`: in capitals, with
+no leading zeros on a day or year (`bet 1 jan 1900 and 05 feb 1901` becomes
+`BET 1 JAN 1900 AND 5 FEB 1901`). Phrase text is kept as written, so
+`INT 7 jun 1882 (about then)` becomes `DATE 7 JUN 1882` + `PHRASE about
+then`. Each such date is a Normalized note and counts in
+`DATE_WRITTEN_FORM_CONVERTED`; a value `ParseDate` rejects (`June 1880`) is
+left as written. Converting to 5.5 or 5.5.1 keeps case and digits as
+written, as those grammars allow.
 
 A phrase with no target form is reported rather than guessed at:
 

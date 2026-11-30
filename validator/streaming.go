@@ -122,8 +122,8 @@ func NewStreamingValidator(opts StreamingOptions) *StreamingValidator {
 //   - Registers the record's XRef as declared, reporting CodeDuplicateXRef
 //     if an earlier record already declared it
 //   - Reports every DATE in the record as [Validator.ValidateAll] does
-//     (CodeInvalidDate, and under Version 7.0 CodeDateCase and
-//     CodeDateLeadingZero), on every record type
+//     (CodeInvalidDate, and under Version 7.0 CodeDateCase,
+//     CodeDateLeadingZero and CodeDateV5Form), on every record type
 //   - Validates record structure and entity-specific rules
 //   - Collects XRef references for deferred validation
 //   - Returns immediate issues (malformed dates, invalid structure, etc.)
