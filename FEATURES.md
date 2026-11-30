@@ -1868,7 +1868,9 @@ One issue per value names every form it holds, in the message and `Details["form
 where every form has a 7.0 equivalent, gives the 7.0 `DATE` value in `Details["v7"]`
 (`44 BCE` for `44 BC`, `JULIAN 1 JAN 1700` for `@#DJULIAN@ 1 JAN 1700`, `""` for a date
 phrase) and the `PHRASE` beside it in `Details["phrase"]` (`about then` for
-`INT 1850 (about then)`). A dual year has no 7.0 form, so `v7` is absent. Version scope and
+`INT 1850 (about then)`). A dual year has no 7.0 form, so `v7` is absent, as it is on a
+`DateExact` slot (`HEAD.DATE`, `HEAD.SOUR.DATA.DATE`, `CHAN.DATE`, `CREA.DATE`), where 7.0
+takes only an exact Gregorian date. Version scope and
 streaming are as for `DATE_CASE`. The converter rewrites escapes, epochs and the phrases it
 can move, but leaves a dual year, so a 5.5.1 file with one converted to 7.0 carries a
 `DATE_V5_FORM` warning in `ConversionReport.ValidationIssues`.
