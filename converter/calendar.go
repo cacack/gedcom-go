@@ -108,10 +108,11 @@ func transformDateSyntax(doc *gedcom.Document, targetVersion gedcom.Version, rep
 	t.addSummary()
 }
 
-// Report reasons for a date left unchanged and not valid 7.0.
+// Report reasons for a date part kept as written and not valid 7.0. The rest
+// of the value may still be rewritten (calendar, epoch, written form).
 const (
-	dualYearReason        = "GEDCOM 7.0 has no dual-year syntax (1731/32); date left unchanged and not valid 7.0"
-	unmappedPhraseReason  = "GEDCOM 7.0 has no INT or parenthesized date phrase, and this one cannot become a PHRASE; date left unchanged and not valid 7.0"
+	dualYearReason        = "GEDCOM 7.0 has no dual-year syntax (1731/32); dual year kept as written and not valid 7.0"
+	unmappedPhraseReason  = "GEDCOM 7.0 has no INT or parenthesized date phrase, and this one cannot become a PHRASE; phrase kept in the value as written and not valid 7.0"
 	unmappedPhraseFeature = "Date phrases"
 )
 
@@ -287,8 +288,10 @@ func hasChildren(tags []*gedcom.Tag, i int) bool {
 	return i+1 < len(tags) && tags[i+1] != nil && tags[i+1].Level > tags[i].Level
 }
 
-// translateEntity rewrites the typed dates of an individual, family, media,
-// note, shared note or source record. Other record types carry no calendar dates.
+// translateEntity rewrites the typed dates of a record: the event, attribute,
+// ordinance, association and citation dates of an individual, family, media,
+// note, shared note or source record, and the CHAN and CREA dates of every
+// record type that has them.
 func (t *dateTranslator) translateEntity(record *gedcom.Record, report bool) {
 	base := datePath{recordType: string(record.Type), xref: record.XRef}
 	if ind, ok := record.GetIndividual(); ok && ind != nil {
@@ -311,6 +314,52 @@ func (t *dateTranslator) translateEntity(record *gedcom.Record, report bool) {
 		t.translateCitations(note.SourceCitations, report, base)
 	} else if src, ok := record.GetSource(); ok && src != nil {
 		t.translateSourceData(src.Data, report, base)
+	}
+	change, creation := changeDates(record)
+	t.translateChangeDates(change, creation, report, base)
+}
+
+// changeDates returns a record's typed CHAN and CREA structures; either may
+// be nil, and both are for a record type that has neither.
+func changeDates(record *gedcom.Record) (change, creation *gedcom.ChangeDate) {
+	if ind, ok := record.GetIndividual(); ok {
+		return ind.ChangeDate, ind.CreationDate
+	}
+	if fam, ok := record.GetFamily(); ok {
+		return fam.ChangeDate, fam.CreationDate
+	}
+	if src, ok := record.GetSource(); ok {
+		return src.ChangeDate, src.CreationDate
+	}
+	if media, ok := record.GetMediaObject(); ok {
+		return media.ChangeDate, media.CreationDate
+	}
+	if snote, ok := record.GetSharedNote(); ok {
+		return snote.ChangeDate, snote.CreationDate
+	}
+	if note, ok := record.GetNote(); ok {
+		return note.ChangeDate, nil
+	}
+	if repo, ok := record.GetRepository(); ok {
+		return repo.ChangeDate, repo.CreationDate
+	}
+	if subm, ok := record.GetSubmitter(); ok {
+		return subm.ChangeDate, subm.CreationDate
+	}
+	if subn, ok := record.GetSubmission(); ok {
+		return subn.ChangeDate, nil
+	}
+	return nil, nil
+}
+
+// translateChangeDates rewrites a record's CHAN and CREA dates, exact dates
+// that take no PHRASE; either may be nil.
+func (t *dateTranslator) translateChangeDates(change, creation *gedcom.ChangeDate, report bool, base datePath) {
+	if change != nil {
+		t.translate(&change.Date, dateSlot{}, report, base.at("CHAN", "DATE"))
+	}
+	if creation != nil {
+		t.translate(&creation.Date, dateSlot{}, report, base.at("CREA", "DATE"))
 	}
 }
 
