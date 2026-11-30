@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.22.0](https://github.com/cacack/gedcom-go/compare/v3.21.0...v3.22.0) (2026-11-30)
+
+
+### Features
+
+* **gedcom:** add BirthDescendantsWithGenerations for birth-line walks ([87dd2cd](https://github.com/cacack/gedcom-go/commit/87dd2cdf3e2f8d092d3678529f4c8991793fae51)), closes [#998](https://github.com/cacack/gedcom-go/issues/998)
+* **merge:** name the link a link-level media conflict came from ([dc61585](https://github.com/cacack/gedcom-go/commit/dc61585bdd22a5abd431010df0bc565354bad845)), closes [#999](https://github.com/cacack/gedcom-go/issues/999)
+
+
+### Bug Fixes
+
+* **merge:** give each link-level conflict its own Link path ([4851313](https://github.com/cacack/gedcom-go/commit/48513133f5e66ce2454724e5574d06ccf2f48e3a)), closes [#999](https://github.com/cacack/gedcom-go/issues/999)
+
 ## [3.21.0](https://github.com/cacack/gedcom-go/compare/v3.20.0...v3.21.0) (2026-11-30)
 
 
