@@ -332,15 +332,12 @@ For details on critical paths and testing patterns, see [docs/testing.md](docs/t
 
 ### What CI Runs Where
 
-The test matrix is 3 operating systems × 3 Go versions (the `go.mod` floor, `oldstable`, `stable`), all under `-race`.
+| Trigger | Tests |
+|---------|-------|
+| Pull request, push to `main` or a release branch, merge queue | Once: Ubuntu, `stable`, without `-race` (the Coverage Check job) |
+| Nightly | 3 operating systems × 3 Go versions (the `go.mod` floor, `oldstable`, `stable`), all under `-race` |
 
-| Trigger | Test jobs |
-|---------|-----------|
-| Pull request | 3: Ubuntu on all three Go versions |
-| Push to `main` or a release branch (and merge queue) | All 9 |
-| Nightly | All 9 |
-
-A pull request therefore does not run on macOS or Windows; the push to `main` that follows the merge does, and so does the nightly run. The library has no OS-specific code, so a break there is almost always in a test or tooling (line endings, timeouts) rather than in the library.
+A race, an OS-specific failure or a break on the `go.mod` floor therefore shows up in the next nightly run, not on the pull request; run `make test` (which uses `-race`) locally when a change touches concurrency. `go vet`, which CI runs on every pull request, still flags standard-library APIs newer than the floor. The library has no OS-specific code; from August to November 2026, every macOS or Windows test failure was line endings or a slow runner, never the library.
 
 Tests that skip under `-short` (`make test-short`, not used in CI) are the ones that walk the whole fixture corpus or a multi-megabyte file:
 
