@@ -2928,7 +2928,7 @@ Navigate family relationships with convenience methods that eliminate manual cro
 | `FamiliesAsChild(doc)` | `[]*Family` | Families where individual is a child |
 | `FamiliesAsSpouse(doc)` | `[]*Family` | Families where individual is a spouse |
 | `ParentLinks(doc)` | `[]ParentLink` | Parents with the linking family and the child's `Pedigree` (birth, adopted, ...) |
-| `Siblings(doc)` | `[]Sibling` | Full siblings (same FAMC family), then half siblings (a parent's other families), each with `Family` and `Half` |
+| `Siblings(doc)` | `[]Sibling` | Full siblings (same FAMC family), then half siblings (a parent's other families), each with `Family`, `Half`, the shared `Parent` of a half sibling, and `Pedigree`, the individual's own link to that parent (or family), empty for birth, so a step-parent's child is told from a blood half sibling |
 | `IsSpouseIn(fam)` | `bool` | Individual has a `FAMS` to the family and the family names them as `HUSB` or `WIFE` |
 | `IsChildIn(fam)` | `bool` | Individual has a `FAMC` to the family and the family names them as `CHIL` |
 
