@@ -3,6 +3,7 @@ package gedcom_test
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -303,4 +304,253 @@ func tagLines(tags []*gedcom.Tag) []string {
 		out = append(out, strings.TrimSpace(fmt.Sprint(t.Level, " ", t.Tag, " ", t.Value)))
 	}
 	return out
+}
+
+// sexSourSource holds a citation under SEX, where GEDCOM 7.0 does not
+// permit one, with every kind of line beneath it.
+const sexSourSource = "0 HEAD\n" +
+	"1 GEDC\n" +
+	"2 VERS 5.5.1\n" +
+	"1 CHAR UTF-8\n" +
+	"0 @S1@ SOUR\n" +
+	"1 TITL Census\n" +
+	"0 @I1@ INDI\n" +
+	"1 NAME Ann /Example/\n" +
+	"1 BIRT\n" +
+	"2 DATE 1900\n" +
+	"1 SEX M\n" +
+	"2 SOUR @S1@\n" +
+	"3 PAGE p. 4\n" +
+	"3 DATA\n" +
+	"4 TEXT Entry\n" +
+	"5 CONC  continues\n" +
+	"3 NOTE checked\n" +
+	"3 _VENDOR x\n" +
+	"0 TRLR\n"
+
+// sexSourBlock is the citation in sexSourSource, as read.
+const sexSourBlock = "2 SOUR @S1@\n" +
+	"3 PAGE p. 4\n" +
+	"3 DATA\n" +
+	"4 TEXT Entry\n" +
+	"5 CONC  continues\n" +
+	"3 NOTE checked\n" +
+	"3 _VENDOR x\n"
+
+func decodeSexSour(t *testing.T, src string) (*gedcom.Document, *gedcom.Record) {
+	t.Helper()
+	doc, err := decoder.DecodeWithOptions(strings.NewReader(src),
+		&decoder.DecodeOptions{PreserveLayout: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc, doc.XRefMap["@I1@"]
+}
+
+// TestMoveToParentHoist hoists INDI.SEX.SOUR to INDI.SOUR: the citation and
+// every line beneath it go up a level, and a layout-preserving encode
+// rewrites only those lines.
+func TestMoveToParentHoist(t *testing.T) {
+	doc, rec := decodeSexSour(t, sexSourSource)
+	before := lineNumbers(rec.Tags)
+	sour := rec.Find("SEX", "SOUR")
+
+	moved, dropped := rec.MoveToParent(sour, nil, doc.Header.Version)
+	if !moved || dropped {
+		t.Fatalf("MoveToParent = %v, %v, want moved", moved, dropped)
+	}
+	checkLineNumbers(t, rec, before)
+	if rec.Find("SOUR") != sour {
+		t.Errorf("INDI.SOUR = %v, want the moved citation", rec.Find("SOUR"))
+	}
+
+	want := strings.Replace(sexSourSource, sexSourBlock,
+		"1 SOUR @S1@\n"+
+			"2 PAGE p. 4\n"+
+			"2 DATA\n"+
+			"3 TEXT Entry\n"+
+			"4 CONC  continues\n"+
+			"2 NOTE checked\n"+
+			"2 _VENDOR x\n", 1)
+	if got := encodeLayout(t, doc); got != want {
+		t.Errorf("encoded:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// TestMoveToParentDeeper moves the citation under BIRT.DATE, a level
+// deeper, and then a level-1 line to the end of the record, its own parent.
+func TestMoveToParentDeeper(t *testing.T) {
+	_, rec := decodeSexSour(t, sexSourSource)
+	sour := rec.Find("SEX", "SOUR")
+	date := rec.Find("BIRT", "DATE")
+
+	if moved, _ := rec.MoveToParent(sour, date, gedcom.Version551); !moved {
+		t.Fatal("MoveToParent(SOUR, DATE) = false")
+	}
+	want := []string{
+		"1 NAME Ann /Example/", "1 BIRT", "2 DATE 1900",
+		"3 SOUR @S1@", "4 PAGE p. 4", "4 DATA", "5 TEXT Entry", "6 CONC  continues",
+		"4 NOTE checked", "4 _VENDOR x", "1 SEX M",
+	}
+	if got := tagLines(rec.Tags); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("Tags = %q\nwant %q", got, want)
+	}
+	if got := rec.FullValue(rec.Find("BIRT", "DATE", "SOUR", "DATA", "TEXT")); got != "Entry continues" {
+		t.Errorf("TEXT = %q", got)
+	}
+
+	name := rec.Find("NAME")
+	if moved, _ := rec.MoveToParent(name, nil, gedcom.Version551); !moved {
+		t.Fatal("MoveToParent(NAME, nil) = false")
+	}
+	if last := rec.Tags[len(rec.Tags)-1]; last != name || name.Level != 1 {
+		t.Errorf("last tag = %+v, want NAME at level 1", last)
+	}
+}
+
+// TestMoveToParentDrop drops a citation identical to one already under the
+// new parent, and moves one that differs in a line beneath it.
+func TestMoveToParentDrop(t *testing.T) {
+	src := strings.Replace(sexSourSource, "1 BIRT\n",
+		"1 SOUR @S1@\n2 PAGE p. 4\n2 DATA\n3 TEXT Entry\n4 CONC  continues\n2 NOTE checked\n2 _VENDOR x\n1 BIRT\n", 1)
+	doc, rec := decodeSexSour(t, src)
+	kept := rec.Find("SOUR")
+	sour := rec.Find("SEX", "SOUR")
+	before := lineNumbers(rec.Tags)
+
+	moved, dropped := rec.MoveToParent(sour, nil, gedcom.Version551)
+	if moved || !dropped {
+		t.Fatalf("MoveToParent = %v, %v, want dropped", moved, dropped)
+	}
+	checkLineNumbers(t, rec, before)
+	if rec.Find("SEX", "SOUR") != nil || len(rec.FindAll("SOUR")) != 1 || rec.Find("SOUR") != kept {
+		t.Errorf("Tags = %q, want only the existing citation", tagLines(rec.Tags))
+	}
+	if sour.Level != 2 {
+		t.Errorf("dropped citation's level = %d, want it untouched at 2", sour.Level)
+	}
+	want := strings.Replace(src, sexSourBlock, "", 1)
+	if got := encodeLayout(t, doc); got != want {
+		t.Errorf("encoded:\n%s\nwant:\n%s", got, want)
+	}
+
+	// A different PAGE is not the same citation.
+	_, rec = decodeSexSour(t, strings.Replace(src, "3 PAGE p. 4", "3 PAGE p. 5", 1))
+	if moved, dropped := rec.MoveToParent(rec.Find("SEX", "SOUR"), nil, gedcom.Version551); !moved || dropped {
+		t.Errorf("MoveToParent(different PAGE) = %v, %v, want moved", moved, dropped)
+	}
+	if got := len(rec.FindAll("SOUR")); got != 2 {
+		t.Errorf("INDI.SOUR count = %d, want 2", got)
+	}
+}
+
+// TestMoveToParentResplit moves a NOTE split at full width from level 1 to
+// level 10, where each of its lines would be a byte over 255: it is re-split
+// for 5.x and left as it is for 7.0, which has no line limit.
+func TestMoveToParentResplit(t *testing.T) {
+	first, second := strings.Repeat("a", 248), strings.Repeat("b", 248)
+	build := func() (*gedcom.Record, *gedcom.Tag, *gedcom.Tag) {
+		rec := &gedcom.Record{}
+		for l := 1; l <= 9; l++ {
+			rec.Tags = append(rec.Tags, &gedcom.Tag{Level: l, Tag: "_P"})
+		}
+		note := &gedcom.Tag{Level: 1, Tag: "NOTE", Value: first}
+		rec.Tags = append(rec.Tags, note, &gedcom.Tag{Level: 2, Tag: "CONC", Value: second})
+		return rec, rec.Tags[8], note
+	}
+
+	rec, parent, note := build()
+	if moved, _ := rec.MoveToParent(note, parent, gedcom.Version551); !moved {
+		t.Fatal("MoveToParent = false")
+	}
+	if got := rec.FullValue(note); got != first+second {
+		t.Errorf("FullValue changed: %d bytes", len(got))
+	}
+	for _, l := range rec.Subtree(note) {
+		if line := fmt.Sprint(l.Level, " ", l.Tag, " ", l.Value); len(line) > 255 {
+			t.Errorf("%d %s is %d bytes, want at most 255", l.Level, l.Tag, len(line))
+		}
+		if l != note && (l.Level != 11 || l.Tag != "CONC") {
+			t.Errorf("continuation %d %s, want 11 CONC", l.Level, l.Tag)
+		}
+	}
+
+	rec, parent, note = build()
+	rec.MoveToParent(note, parent, gedcom.Version70)
+	if n := len(rec.Subtree(note)); n != 2 || note.Value != first {
+		t.Errorf("7.0 NOTE re-split into %d lines", n)
+	}
+
+	// A line already over the limit is not re-split by a move, deeper or
+	// shallower, when no other line of its value is pushed past it.
+	long := strings.Repeat("c", 300)
+	rec, parent, note = build()
+	note.Value = long
+	rec.Tags[len(rec.Tags)-1].Value = "b"
+	rec.MoveToParent(note, parent, gedcom.Version551)
+	if note.Value != long || len(rec.Subtree(note)) != 2 {
+		t.Error("an already overlong line was re-split moving deeper")
+	}
+	rec.MoveToParent(note, nil, gedcom.Version551)
+	if note.Value != long || note.Level != 1 || len(rec.Subtree(note)) != 2 {
+		t.Error("an already overlong line was re-split moving shallower")
+	}
+}
+
+// TestMoveToParentHandBuilt moves in a hand-built record holding a nil
+// entry and a line with an XRef: the nil is carried with its block, and is
+// compared as a line when deciding to drop.
+func TestMoveToParentHandBuilt(t *testing.T) {
+	block := func(level int) []*gedcom.Tag {
+		return []*gedcom.Tag{{Level: level, Tag: "_X"}, nil, {Level: level + 1, XRef: "@N1@", Tag: "_Y", Value: "v"}}
+	}
+	sex := &gedcom.Tag{Level: 1, Tag: "SEX", Value: "F"}
+	rec := &gedcom.Record{Tags: slices.Concat(block(1), []*gedcom.Tag{sex}, block(2))}
+
+	if moved, dropped := rec.MoveToParent(rec.Tags[4], nil, gedcom.Version551); moved || !dropped {
+		t.Fatalf("MoveToParent(identical with nil) = %v, %v, want dropped", moved, dropped)
+	}
+	if len(rec.Tags) != 4 {
+		t.Errorf("len(Tags) = %d, want 4", len(rec.Tags))
+	}
+	if moved, _ := rec.MoveToParent(rec.Tags[0], sex, gedcom.Version551); !moved {
+		t.Fatal("MoveToParent(_X, SEX) = false")
+	}
+	if rec.Tags[0] != sex || rec.Tags[2] != nil || rec.Tags[3].Level != 3 {
+		t.Errorf("Tags = %v, want SEX then _X, nil, _Y one level deeper", rec.Tags)
+	}
+}
+
+// TestMoveToParentRejects checks the cases that change nothing.
+func TestMoveToParentRejects(t *testing.T) {
+	_, rec := decodeSexSour(t, sexSourSource)
+	sour := rec.Find("SEX", "SOUR")
+	page := rec.Find("SEX", "SOUR", "PAGE")
+	conc := rec.Find("SEX", "SOUR", "DATA", "TEXT", "CONC")
+	stray := &gedcom.Tag{Level: 1, Tag: "NOTE"}
+	orig := strings.Join(tagLines(rec.Tags), "|")
+	var none *gedcom.Record
+
+	for _, tt := range []struct {
+		name         string
+		rec          *gedcom.Record
+		t, newParent *gedcom.Tag
+	}{
+		{"nil record", none, sour, nil},
+		{"nil tag", rec, nil, nil},
+		{"tag not in record", rec, stray, nil},
+		{"continuation line", rec, conc, nil},
+		{"parent not in record", rec, sour, stray},
+		{"parent is the tag", rec, sour, sour},
+		{"parent beneath the tag", rec, sour, page},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if moved, dropped := tt.rec.MoveToParent(tt.t, tt.newParent, gedcom.Version551); moved || dropped {
+				t.Errorf("MoveToParent = %v, %v, want neither", moved, dropped)
+			}
+			if got := strings.Join(tagLines(rec.Tags), "|"); got != orig {
+				t.Errorf("record changed:\n%s", got)
+			}
+		})
+	}
 }

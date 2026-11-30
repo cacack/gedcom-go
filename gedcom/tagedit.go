@@ -1,6 +1,11 @@
 package gedcom
 
-import "slices"
+import (
+	"slices"
+	"strconv"
+
+	"github.com/cacack/gedcom-go/v3/internal/concsplit"
+)
 
 // MoveSubstructure moves t, with every line beneath it, to directly before
 // its sibling before, or after its last sibling when before is nil. A
@@ -56,6 +61,135 @@ func (r *Record) MoveSubstructure(t, before *Tag) bool {
 	}
 	r.Tags = slices.Concat(rest[:at], block, rest[at:])
 	return true
+}
+
+// MoveToParent moves t, with every line beneath it, to directly under
+// newParent, after newParent's last line; a nil newParent names the record
+// itself, so t becomes a level-1 line at the end of r.Tags. Every line moved
+// has its Level shifted by the same amount, so r.MoveToParent(sour, nil, v)
+// hoists an INDI.SEX.SOUR citation, with its PAGE and DATA, to INDI.SOUR.
+//
+// When the moved structure, at its new levels, is identical to one already
+// directly under newParent -- the same tag, XRef and value, and the same
+// lines beneath it, line for line, as merge.FoldSubstructure compares them
+// -- it is removed instead of repeated, and MoveToParent reports dropped.
+// Otherwise it reports moved. A refused call reports neither and changes
+// nothing: t is not in r.Tags (compared by pointer), t is a CONT or CONC
+// line (SetFullValue sets those), or newParent is not in r.Tags or is t or
+// a line beneath it.
+//
+// A moved line keeps its LineNumber, and every other line is not changed,
+// so under a layout-preserving encode only the moved lines are rewritten.
+// Moving deeper lengthens each line by at most a level digit; where that
+// takes a line of a moved value past 255 bytes, that value is re-split as
+// SetFullValue splits it for GEDCOM version v, which is doc.Header.Version,
+// so the move never leaves a line over 255 bytes that was not already one.
+// GEDCOM 7.0 has no line limit and no CONC, so nothing is re-split for it.
+//
+// It replaces r.Tags with a new slice, so a view from Subtree taken before
+// the call no longer reflects the record. r.Entity is not updated; rebuild
+// it with decoder.SyncEntities when it is read.
+func (r *Record) MoveToParent(t, newParent *Tag, v Version) (moved, dropped bool) {
+	if r == nil || t == nil || t.Tag == "CONT" || t.Tag == "CONC" {
+		return false, false
+	}
+	start := slices.Index(r.Tags, t)
+	if start < 0 {
+		return false, false
+	}
+	block := subtree(r.Tags[start:], t)
+	if _, _, ok := childSpan(r.Tags, newParent); !ok || newParent != nil && slices.Contains(block, newParent) {
+		return false, false
+	}
+	level := childLevel(newParent)
+	delta := level - t.Level
+	rest := slices.Concat(r.Tags[:start], r.Tags[start+len(block):])
+
+	from, to, _ := childSpan(rest, newParent)
+	if holdsShifted(rest[from:to], level, block, delta) {
+		r.Tags = rest
+		return false, true
+	}
+
+	resplit := shiftLevels(block, delta, v)
+	r.Tags = slices.Concat(rest[:to], block, rest[to:])
+	for _, c := range resplit {
+		r.SetFullValue(c, fullValue(r.Tags, c), v)
+	}
+	return true, false
+}
+
+// holdsShifted reports whether children, the lines under a parent whose
+// direct subordinates are at level, hold a structure that is block with
+// every level shifted by delta.
+func holdsShifted(children []*Tag, level int, block []*Tag, delta int) bool {
+	for i, c := range children {
+		if c != nil && c.Level == level && sameShifted(block, subtree(children[i:], c), delta) {
+			return true
+		}
+	}
+	return false
+}
+
+// shiftLevels adds delta to the Level of every line in block and returns
+// the lines whose values must be re-split for GEDCOM version v because the
+// shift pushed one of their lines past concsplit.MaxLineLength bytes.
+func shiftLevels(block []*Tag, delta int, v Version) []*Tag {
+	for _, c := range block {
+		if c != nil {
+			c.Level += delta
+		}
+	}
+	if delta <= 0 || v == Version70 {
+		return nil
+	}
+	var resplit []*Tag
+	for _, c := range block {
+		if c != nil && c.Tag != "CONT" && c.Tag != "CONC" && pushedPastLimit(block, c, delta) {
+			resplit = append(resplit, c)
+		}
+	}
+	return resplit
+}
+
+// sameShifted reports whether moved, with every level shifted by delta, is
+// line for line the same as other: the same Level, XRef, Tag and Value.
+func sameShifted(moved, other []*Tag, delta int) bool {
+	return slices.EqualFunc(moved, other, func(a, b *Tag) bool {
+		if a == nil || b == nil {
+			return a == b
+		}
+		return a.Level+delta == b.Level && a.XRef == b.XRef && a.Tag == b.Tag && a.Value == b.Value
+	})
+}
+
+// pushedPastLimit reports whether c, a line of block whose level and those
+// of its subordinates were just raised by delta, or one of the CONT and
+// CONC lines continuing its value, now exceeds concsplit.MaxLineLength
+// bytes when it did not before.
+func pushedPastLimit(block []*Tag, c *Tag, delta int) bool {
+	for _, l := range subtree(block, c) {
+		if l == c || isContinuationOf(l, c) {
+			if lineLength(l.Level, l) > concsplit.MaxLineLength &&
+				lineLength(l.Level-delta, l) <= concsplit.MaxLineLength {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// lineLength returns the length in bytes of t written at level, not
+// counting its terminator.
+func lineLength(level int, t *Tag) int {
+	n := len(strconv.Itoa(level)) + 1 + len(t.Tag)
+	if t.XRef != "" {
+		n += len(t.XRef) + 1
+	}
+	if t.Value != "" {
+		n += 1 + len(t.Value)
+	}
+	return n
 }
 
 // SetChild sets parent's first direct subordinate with tag to value, or

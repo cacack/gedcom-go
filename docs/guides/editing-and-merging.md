@@ -9,7 +9,7 @@ Seven tasks, each a section below:
 | Task | Use |
 |------|-----|
 | [Edit one record as text](#editing-one-record-as-text) | `encoder.EncodeRecord`, `decoder.DecodeRecords`, `Document.ReplaceRecord`; for the header, `decoder.DecodeHeader`, `Document.ReplaceHeader` |
-| [Edit lines within a record](#editing-lines-within-a-record) | `Record.MoveSubstructure`, `Record.SetChild`, `Record.RemoveChildren`, `merge.FoldSubstructure` |
+| [Edit lines within a record](#editing-lines-within-a-record) | `Record.MoveSubstructure`, `Record.MoveToParent`, `Record.SetChild`, `Record.RemoveChildren`, `merge.FoldSubstructure` |
 | [Add a record](#adding-a-record) | `Document.FreeXRef`, `Document.AddRecord`, `Record.AddMediaLink`, `Document.AttachMedia` |
 | [See what changed](#seeing-what-changed) | `gedcom.Diff` |
 | [Combine two files](#combining-two-files) | `merge.Combine` |
@@ -151,6 +151,7 @@ under a `NAME`, say). These helpers edit `Record.Tags` directly:
 rec := doc.GetRecord("@I1@")
 names := rec.FindAll("NAME")
 rec.MoveSubstructure(names[1], names[0])                    // second name first, with its lines
+rec.MoveToParent(rec.Find("SEX", "SOUR"), nil, doc.Header.Version) // INDI.SEX.SOUR to INDI.SOUR
 rec.SetChild(names[1], "TYPE", "birth", doc.Header.Version) // set or add a child line
 rec.RemoveChildren(names[1], "_CUSTOM")                     // remove a child and its subtree
 merge.FoldSubstructure(rec, names[1], names[0])             // fold the other name into it
@@ -159,6 +160,14 @@ merge.FoldSubstructure(rec, names[1], names[0])             // fold the other na
 - **`MoveSubstructure(t, before)`** moves `t` and every line beneath it to
   directly before `before`, which must be a sibling: the same level and the
   same parent. A nil `before` moves `t` after its last sibling.
+- **`MoveToParent(t, newParent, version)`** moves `t` and every line beneath
+  it to after `newParent`'s last line, shifting each level by the same
+  amount: hoisting a citation from `SEX` to the record raises `PAGE` from 3
+  to 2. When an identical structure (same lines, line for line) is already
+  under `newParent`, `t` is dropped instead, and the call reports `dropped`
+  rather than `moved`. A value is re-split for `version` only where the move
+  pushes one of its lines past 255 bytes. It refuses a `CONT`/`CONC` line
+  and a `newParent` inside `t`'s own subtree.
 - **`SetChild(parent, tag, value, version)`** sets the first child of
   `parent` with `tag`, or adds one after `parent`'s last line. The value is
   set as `SetFullValue` sets it: the old `CONT` and `CONC` lines are dropped
