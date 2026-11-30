@@ -27,7 +27,10 @@ type Conflict struct {
 	// Link is where the link to drop was, when Media reports a line under
 	// it: the holding record's xref and the tag path to the link, as in
 	// RecordMergeReport.Collapsed, so a caller can tell which link lost
-	// which line. It is the zero Reference for every other conflict.
+	// which line. Like Collapsed, it names no occurrence, so two links with
+	// the same path in one record (under two BIRT, say) report the same
+	// Link. Its Path is its own, shared with neither Collapsed nor another
+	// Conflict. It is the zero Reference for every other conflict.
 	Link gedcom.Reference
 }
 

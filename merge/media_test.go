@@ -283,6 +283,10 @@ func TestMedia_LinkConflictReference(t *testing.T) {
 	if !reflect.DeepEqual(report.Collapsed, []gedcom.Reference{want[0].Link, want[1].Link}) {
 		t.Errorf("Collapsed = %+v, want the conflicts' links", report.Collapsed)
 	}
+	report.Collapsed[0].Path[0] = "X"
+	if got := report.Conflicts[0].Link.Path[0]; got != "INDI" {
+		t.Errorf("Conflict Link.Path[0] = %q after editing Collapsed, want INDI: the paths are shared", got)
+	}
 }
 
 func TestMedia_Errors(t *testing.T) {

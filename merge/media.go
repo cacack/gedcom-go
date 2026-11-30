@@ -88,7 +88,7 @@ func collapseLinks(r *gedcom.Record, keep, drop string, once map[string]bool, re
 // foldLink is foldChildren for the link d folded into the link k, except
 // that, when they are OBJE links, a line under d whose tag is in once and
 // that k holds differently is not added but listed in report.Conflicts,
-// with ref, where d was, as Conflict.Link.
+// with a copy of ref, where d was, as Conflict.Link.
 func foldLink(k, d *node, ref gedcom.Reference, once map[string]bool, report *RecordMergeReport) {
 	for _, c := range d.children {
 		if isContinuation(d, c) {
@@ -100,7 +100,7 @@ func foldLink(k, d *node, ref gedcom.Reference, once map[string]bool, report *Re
 					report.Conflicts = append(report.Conflicts, Conflict{
 						Keep: Substructure{Tags: flatten(k.children[i:i+1], nil)},
 						Drop: Substructure{Tags: flatten([]*node{c}, nil)},
-						Link: ref,
+						Link: gedcom.Reference{XRef: ref.XRef, Path: slices.Clone(ref.Path)},
 					})
 				}
 				continue
