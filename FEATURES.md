@@ -579,6 +579,12 @@ refs, err := doc.RemoveRecord("@I2@")   // pointers to @I2@ left behind
   returns each pointer still naming it, as a `gedcom.Reference` (holding
   record's XRef and tag path, such as `FAM.CHIL` or `HEAD.SUBM`); the pointers
   are reported, not changed
+- `Document.Citations(sourceXRef)` lists every citation of a source, in
+  document order, as a `gedcom.CitationRef`: its holder and tag path (as
+  `RemoveRecord` reports them, such as `INDI.DEAT.SOUR` or `HEAD.NOTE.SOUR`),
+  its `SOUR` line, the folded `PAGE`, and the pointers of the `OBJE` lines
+  under it. It reads raw `Tags`, nesting a level-jumped line under the
+  citation by SI-023, so a record built in code with no `Tags` is not searched
 - `Record.MoveSubstructure(t, before)` moves a structure, with every line
   beneath it, before a sibling (or after its last sibling when `before` is
   nil); `Record.SetChild(parent, tag, value, version)` sets a structure's first
