@@ -629,7 +629,7 @@ type dateResult struct {
 
 // convertDate rewrites a DATE value for target: its calendars and epochs,
 // where slot allows its phrase, and for 7.0 its written form (see
-// transformDateSyntax).
+// transformDateSyntax; spec-interpretation policies SI-003 and SI-025).
 func convertDate(value string, slot dateSlot, target gedcom.Version) dateResult {
 	var r dateResult
 	calendared, unknown := translateDateCalendars(value, target)
