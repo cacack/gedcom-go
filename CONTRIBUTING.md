@@ -334,15 +334,15 @@ For details on critical paths and testing patterns, see [docs/testing.md](docs/t
 
 The test matrix is 3 operating systems × 3 Go versions (the `go.mod` floor, `oldstable`, `stable`), all under `-race`.
 
-| Trigger | Test jobs | `-short` |
-|---------|-----------|----------|
-| Pull request | 5: Ubuntu on all three Go versions; macOS and Windows on `stable` only | macOS and Windows |
-| Push to `main` or a release branch (and merge queue) | All 9 | No |
-| Nightly | All 9 | No |
+| Trigger | Test jobs |
+|---------|-----------|
+| Pull request | 3: Ubuntu on all three Go versions |
+| Push to `main` or a release branch (and merge queue) | All 9 |
+| Nightly | All 9 |
 
-A pull request therefore does not run the floor and `oldstable` on macOS or Windows; the push to `main` that follows the merge does. Coverage Check always runs the full suite, without `-short`.
+A pull request therefore does not run on macOS or Windows; the push to `main` that follows the merge does, and so does the nightly run. The library has no OS-specific code, so a break there is almost always in a test or tooling (line endings, timeouts) rather than in the library.
 
-Tests that skip under `-short` (`make test-short`) are the ones that walk the whole fixture corpus or a multi-megabyte file:
+Tests that skip under `-short` (`make test-short`, not used in CI) are the ones that walk the whole fixture corpus or a multi-megabyte file:
 
 - root package: `TestJSONRoundTripFixtures`
 - `converter`: `TestConvertedEntitiesAgreeWithTags`
