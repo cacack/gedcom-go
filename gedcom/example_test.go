@@ -734,6 +734,42 @@ func ExampleRecord_MoveSubstructure() {
 	// 1 SEX F
 }
 
+// ExampleRecord_MoveToParent hoists a citation from under SEX, where GEDCOM
+// 7.0 does not permit one, to the record: its PAGE goes up a level with it.
+// A second, identical citation is dropped rather than repeated.
+func ExampleRecord_MoveToParent() {
+	data := `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+0 @I1@ INDI
+1 SEX M
+2 SOUR @S1@
+3 PAGE p. 4
+1 BIRT
+2 SOUR @S1@
+3 PAGE p. 4
+0 TRLR`
+	doc, err := decoder.Decode(strings.NewReader(data))
+	if err != nil {
+		log.Fatal(err)
+	}
+	rec := doc.XRefMap["@I1@"]
+
+	fmt.Println(rec.MoveToParent(rec.Find("SEX", "SOUR"), nil, doc.Header.Version))
+	fmt.Println(rec.MoveToParent(rec.Find("BIRT", "SOUR"), nil, doc.Header.Version))
+	for _, tag := range rec.Tags {
+		fmt.Println(strings.TrimSpace(fmt.Sprint(tag.Level, " ", tag.Tag, " ", tag.Value)))
+	}
+
+	// Output:
+	// true false
+	// false true
+	// 1 SEX M
+	// 1 BIRT
+	// 1 SOUR @S1@
+	// 2 PAGE p. 4
+}
+
 // ExampleHeader_Find reads a header structure by path.
 func ExampleHeader_Find() {
 	doc, err := decoder.Decode(strings.NewReader(pathExampleData))

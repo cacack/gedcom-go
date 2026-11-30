@@ -587,12 +587,15 @@ refs, err := doc.RemoveRecord("@I2@")   // pointers to @I2@ left behind
   citation by SI-023, so a record built in code with no `Tags` is not searched
 - `Record.MoveSubstructure(t, before)` moves a structure, with every line
   beneath it, before a sibling (or after its last sibling when `before` is
-  nil); `Record.SetChild(parent, tag, value, version)` sets a structure's first
+  nil); `Record.MoveToParent(t, newParent, version)` moves one under a
+  different parent, shifting its levels, re-splitting a value only where the
+  move pushes a line past 255 bytes, and dropping it when an identical one is
+  already there; `Record.SetChild(parent, tag, value, version)` sets a structure's first
   child with that tag, replacing its value and its old `CONT`/`CONC` lines as
   `SetFullValue` does, or adds one; `Record.RemoveChildren(parent, tag)`
   removes each such child with its subtree. A nil parent is the record itself.
   `merge.FoldSubstructure(rec, keep, drop)` folds a structure into a sibling,
-  moving the lines keep lacks and keeping an identical citation once. All four
+  moving the lines keep lacks and keeping an identical citation once. All five
   edit `Record.Tags` in place and keep every untouched line's `LineNumber`, so
   a layout-preserving encode changes only the lines edited — see
   [Editing Lines Within a Record](docs/guides/editing-and-merging.md#editing-lines-within-a-record)
