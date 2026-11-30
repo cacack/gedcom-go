@@ -36,7 +36,11 @@ var calendarKeywordToEscape = map[string]string{
 //     PHRASE substructure and (<phrase>) an empty DATE with one; INT <date>
 //     with no phrase becomes <date>. For 5.5/5.5.1, a DATE and its PHRASE
 //     fold back into INT <date> (<phrase>), or (<phrase>) when the value is
-//     empty.
+//     empty;
+//   - written form (issue #987): for 7.0, a value ParseDate reads is spelled
+//     as gedcom.Date.WrittenForm(gedcom.Version70) gives it, in capitals with
+//     no leading zeros (abt 1923 becomes ABT 1923, 07 Jun 1882 7 JUN 1882).
+//     For 5.5/5.5.1, case and digits are left as written.
 //
 // Text inside a phrase is never rewritten.
 //
@@ -57,8 +61,8 @@ var calendarKeywordToEscape = map[string]string{
 //     DatePhrase.
 //
 // Each rewrite is reported as a Normalized note and counted in the
-// DATE_CALENDAR_CONVERTED, DATE_EPOCH_CONVERTED or DATE_PHRASE_CONVERTED
-// transformation. A calendar with no standard equivalent (an escape such as
+// DATE_CALENDAR_CONVERTED, DATE_EPOCH_CONVERTED, DATE_PHRASE_CONVERTED or
+// DATE_WRITTEN_FORM_CONVERTED transformation. A calendar with no standard equivalent (an escape such as
 // @#DROMAN@ or @#DUNKNOWN@, or a 7.0 extension calendar such as _MAYAN) is
 // left unchanged and reported as a Preserved note. So is a non-Gregorian
 // calendar on a header date converted to 7.0 (HEAD.DATE, HEAD.SOUR.DATA.DATE):
@@ -117,9 +121,10 @@ type dateTranslator struct {
 	target gedcom.Version
 	report *gedcom.ConversionReport
 
-	// calendars, epochs and phrases count the reported dates whose calendar,
-	// epoch or phrase was rewritten; one date can count in each.
-	calendars, epochs, phrases int
+	// calendars, epochs, phrases and written count the reported dates whose
+	// calendar, epoch, phrase or spelling was rewritten; one date can count
+	// in each.
+	calendars, epochs, phrases, written int
 
 	// dualYears and unmappedPhrases count the reported dates converted to 7.0
 	// with a dual year or a phrase left in the value, and the record lists
@@ -156,6 +161,7 @@ func (t *dateTranslator) addSummary() {
 		{Type: "DATE_CALENDAR_CONVERTED", Description: "Converted date calendar syntax for target GEDCOM version", Count: t.calendars},
 		{Type: "DATE_EPOCH_CONVERTED", Description: "Converted B.C. epoch spelling for target GEDCOM version", Count: t.epochs},
 		{Type: "DATE_PHRASE_CONVERTED", Description: "Moved date phrases between DATE values and PHRASE substructures for target GEDCOM version", Count: t.phrases},
+		{Type: "DATE_WRITTEN_FORM_CONVERTED", Description: "Wrote dates in capitals without leading zeros for GEDCOM 7.0", Count: t.written},
 	} {
 		if tr.Count > 0 {
 			t.report.AddTransformation(tr)
@@ -457,7 +463,7 @@ func (t *dateTranslator) translate(value *string, slot dateSlot, report bool, pa
 // reportRewrite adds the Normalized note and counts for the rewrites r made
 // to original, whose 5.x-target PHRASE was slot.phrase.
 func (t *dateTranslator) reportRewrite(r dateResult, original string, slot dateSlot, path datePath) {
-	if r.calendar || r.epoch || r.moved {
+	if r.calendar || r.epoch || r.moved || r.written {
 		before, after := original, r.value
 		if r.folded {
 			before = withPhrase(original, slot.phrase)
@@ -475,6 +481,9 @@ func (t *dateTranslator) reportRewrite(r dateResult, original string, slot dateS
 	}
 	if r.moved {
 		t.phrases++
+	}
+	if r.written {
+		t.written++
 	}
 }
 
@@ -532,6 +541,9 @@ func (t *dateTranslator) reasons(r dateResult) string {
 			reasons = append(reasons, "GEDCOM 5.x has no DATE PHRASE; the phrase moves into the value as INT <date> (<phrase>) or (<phrase>)")
 		}
 	}
+	if r.written {
+		reasons = append(reasons, "GEDCOM 7.0 writes a date in its written form: capitals, no leading zeros")
+	}
 	return strings.Join(reasons, "; ")
 }
 
@@ -562,26 +574,33 @@ type dateResult struct {
 
 	calendar, epoch bool // the calendar or epoch syntax was rewritten
 	moved           bool // a phrase moved either way, or INT was dropped
+	written         bool // 7.0 target: case or leading zeros were rewritten
 	unknownCalendar bool // a calendar with no standard equivalent remains
 }
 
-// convertDate rewrites a DATE value for target: its calendars and epochs and,
-// where slot allows, its phrase (see transformDateSyntax).
+// convertDate rewrites a DATE value for target: its calendars and epochs,
+// where slot allows its phrase, and for 7.0 its written form (see
+// transformDateSyntax).
 func convertDate(value string, slot dateSlot, target gedcom.Version) dateResult {
 	var r dateResult
 	calendared, unknown := translateDateCalendars(value, target)
 	r.calendar, r.unknownCalendar = calendared != value, unknown
 	r.value = translateEpochs(calendared, target)
 	r.epoch = r.value != calendared
-	if !slot.movable {
-		return r
+	if slot.movable {
+		if target == gedcom.Version70 {
+			if date, phrase, ok := splitV5Phrase(r.value); ok {
+				r.value, r.phrase, r.moved = date, phrase, true
+			}
+		} else if folded, ok := foldV7Phrase(r.value, slot.phrase); ok && len(folded) <= slot.maxLen {
+			r.value, r.folded, r.moved = folded, true, true
+		}
 	}
 	if target == gedcom.Version70 {
-		if date, phrase, ok := splitV5Phrase(r.value); ok {
-			r.value, r.phrase, r.moved = date, phrase, true
-		}
-	} else if folded, ok := foldV7Phrase(r.value, slot.phrase); ok && len(folded) <= slot.maxLen {
-		r.value, r.folded, r.moved = folded, true, true
+		// After the split, so a moved phrase's text is never re-spelled;
+		// WrittenForm copies a phrase left in the value verbatim.
+		written := (&gedcom.Date{Original: r.value}).WrittenForm(gedcom.Version70)
+		r.value, r.written = written, written != r.value
 	}
 	return r
 }
