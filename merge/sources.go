@@ -24,6 +24,14 @@ type Conflict struct {
 	// drop that Media added beside keep's, since a media record may name
 	// more than one file. It is false for every other conflict.
 	Carried bool
+	// Link is where the link to drop was, when Media reports a line under
+	// it: the holding record's xref and the tag path to the link, as in
+	// RecordMergeReport.Collapsed, so a caller can tell which link lost
+	// which line. Like Collapsed, it names no occurrence, so two links with
+	// the same path in one record (under two BIRT, say) report the same
+	// Link. Its Path is its own, shared with neither Collapsed nor another
+	// Conflict. It is the zero Reference for every other conflict.
+	Link gedcom.Reference
 }
 
 // Sources is Individuals for two source records, with one difference: most

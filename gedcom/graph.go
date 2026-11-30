@@ -1,5 +1,7 @@
 package gedcom
 
+import "slices"
+
 // Descendants returns the XRefs of all transitive descendants of the
 // individual identified by xref. Walks family links via SpouseInFamilies
 // → Children → Spouse families, breadth-first, with cycle detection.
@@ -8,6 +10,10 @@ package gedcom
 // rule, see Individual.IsSpouseIn): each step follows Individual.Children,
 // so a FAMS the family does not reciprocate with HUSB or WIFE, or a CHIL
 // without a matching FAMC, is not followed.
+//
+// Every child link is followed, whatever its pedigree, so adopted, foster
+// and step children appear; BirthDescendantsWithGenerations follows birth
+// links only.
 //
 // The result does not include the seed xref itself. Spouses of
 // descendants are not included; callers who want them should union the
@@ -124,6 +130,36 @@ func (d *Document) BirthAncestorsWithGenerations(xref string, maxGenerations int
 				visit(link.Individual.XRef)
 			}
 		}
+	})
+}
+
+// BirthDescendantsWithGenerations is DescendantsWithGenerations restricted
+// to birth links: it follows a child only when the child's link to the
+// family passes IsBirthPedigree (PEDI BIRTH in any case, or no PEDI). A child
+// linked only through an ADOPTED, FOSTER, SEALING, OTHER or other link is
+// left out, and so are descendants reached only through that child. A child
+// with both a birth and a non-birth link to the same family is kept, as in
+// BirthAncestorsWithGenerations.
+//
+// The depth limit, return contract and ordering match
+// DescendantsWithGenerations.
+func (d *Document) BirthDescendantsWithGenerations(xref string, maxGenerations int) []Relative {
+	return d.walkGenerations(xref, maxGenerations, func(ind *Individual, visit func(string)) {
+		for _, fam := range ind.FamiliesAsSpouse(d) {
+			for _, child := range fam.ChildrenIndividuals(d) {
+				if hasBirthLink(child, fam) {
+					visit(child.XRef)
+				}
+			}
+		}
+	})
+}
+
+// hasBirthLink reports whether child has a FAMC link to fam that passes
+// IsBirthPedigree; any one such link counts.
+func hasBirthLink(child *Individual, fam *Family) bool {
+	return slices.ContainsFunc(child.ChildInFamilies, func(l FamilyLink) bool {
+		return l.FamilyXRef == fam.XRef && IsBirthPedigree(l.Pedigree)
 	})
 }
 
