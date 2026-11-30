@@ -494,3 +494,115 @@ func TestWithGenerations_NoRelativesReturnsEmpty(t *testing.T) {
 		t.Errorf("DescendantsWithGenerations(@I5@) = %#v, want empty non-nil", got)
 	}
 }
+
+// buildStepParentFixture constructs a child with a birth family and a
+// step family that share the mother:
+//
+//	@I1@ John: FAMC @F2@ PEDI OTHER (Peter + Mary), FAMC @F1@ PEDI BIRTH (Richard + Mary)
+//	@I2@ Richard: FAMC @F4@ PEDI ADOPTED (@I6@), FAMC @F5@ no PEDI (@I7@)
+//	@I3@ Mary: FAMC @F6@ PEDI FOSTER (@I8@), FAMC @F7@ PEDI birth (@I9@)
+//	@I4@ Peter: FAMC @F3@ no PEDI (@I5@)
+//
+// The step family comes first, so Mary is reached through it first.
+func buildStepParentFixture() *Document {
+	doc := &Document{
+		Header:  &Header{Version: Version70, Encoding: EncodingUTF8},
+		XRefMap: make(map[string]*Record),
+	}
+	add := func(rec *Record) {
+		doc.Records = append(doc.Records, rec)
+		doc.XRefMap[rec.XRef] = rec
+	}
+	indi := func(xref string, fams []string, famc ...FamilyLink) {
+		ind := &Individual{XRef: xref, ChildInFamilies: famc}
+		for _, f := range fams {
+			ind.SpouseInFamilies = append(ind.SpouseInFamilies, FamilyLink{FamilyXRef: f})
+		}
+		add(&Record{XRef: xref, Type: RecordTypeIndividual, Entity: ind})
+	}
+	fam := func(xref, husband, wife string, children ...string) {
+		add(&Record{XRef: xref, Type: RecordTypeFamily,
+			Entity: &Family{XRef: xref, Husband: husband, Wife: wife, Children: children}})
+	}
+
+	indi("@I1@", nil,
+		FamilyLink{FamilyXRef: "@F2@", Pedigree: "OTHER", PedigreePhrase: "Stepchild"},
+		FamilyLink{FamilyXRef: "@F1@", Pedigree: "BIRTH"})
+	indi("@I2@", []string{"@F1@"},
+		FamilyLink{FamilyXRef: "@F4@", Pedigree: "ADOPTED"},
+		FamilyLink{FamilyXRef: "@F5@"})
+	indi("@I3@", []string{"@F2@", "@F1@"},
+		FamilyLink{FamilyXRef: "@F6@", Pedigree: "FOSTER"},
+		FamilyLink{FamilyXRef: "@F7@", Pedigree: "birth"})
+	indi("@I4@", []string{"@F2@"}, FamilyLink{FamilyXRef: "@F3@"})
+	indi("@I5@", []string{"@F3@"})
+	indi("@I6@", []string{"@F4@"})
+	indi("@I7@", []string{"@F5@"})
+	indi("@I8@", []string{"@F6@"})
+	indi("@I9@", []string{"@F7@"})
+	fam("@F1@", "@I2@", "@I3@", "@I1@")
+	fam("@F2@", "@I4@", "@I3@", "@I1@")
+	fam("@F3@", "@I5@", "", "@I4@")
+	fam("@F4@", "@I6@", "", "@I2@")
+	fam("@F5@", "@I7@", "", "@I2@")
+	fam("@F6@", "", "@I8@", "@I3@")
+	fam("@F7@", "@I9@", "", "@I3@")
+	return doc
+}
+
+func TestBirthAncestorsWithGenerations(t *testing.T) {
+	doc := buildStepParentFixture()
+	tests := []struct {
+		name string
+		max  int
+		want []Relative
+	}{
+		// Peter (@I4@, PEDI OTHER) and his parent are left out; Mary is
+		// kept through the BIRTH link; ADOPTED and FOSTER are dropped like
+		// OTHER; no PEDI and lowercase "birth" count as birth.
+		{"unlimited", 0, []Relative{{"@I2@", 1}, {"@I3@", 1}, {"@I7@", 2}, {"@I9@", 2}}},
+		{"parents only", 1, []Relative{{"@I2@", 1}, {"@I3@", 1}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := doc.BirthAncestorsWithGenerations("@I1@", tt.max)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("BirthAncestorsWithGenerations(@I1@, %d) = %v, want %v", tt.max, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAncestorsWithGenerations_FollowsNonBirthLinks(t *testing.T) {
+	doc := buildStepParentFixture()
+	got := doc.AncestorsWithGenerations("@I1@", 0)
+	want := []Relative{
+		{"@I4@", 1}, {"@I3@", 1}, {"@I2@", 1},
+		{"@I5@", 2}, {"@I8@", 2}, {"@I9@", 2}, {"@I6@", 2}, {"@I7@", 2},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("AncestorsWithGenerations(@I1@) = %v, want %v", got, want)
+	}
+}
+
+func TestBirthAncestorsWithGenerations_InvalidInput(t *testing.T) {
+	var nilDoc *Document
+	doc := buildStepParentFixture()
+	for _, tc := range []struct {
+		name string
+		doc  *Document
+		xref string
+	}{
+		{"nil document", nilDoc, "@I1@"},
+		{"empty xref", doc, ""},
+		{"unknown xref", doc, "@NOPE@"},
+		{"non-individual xref", doc, "@F1@"},
+	} {
+		if got := tc.doc.BirthAncestorsWithGenerations(tc.xref, 0); got != nil {
+			t.Errorf("%s: BirthAncestorsWithGenerations = %v, want nil", tc.name, got)
+		}
+	}
+	if got := doc.BirthAncestorsWithGenerations("@I5@", 0); got == nil || len(got) != 0 {
+		t.Errorf("BirthAncestorsWithGenerations(@I5@) = %#v, want empty non-nil", got)
+	}
+}

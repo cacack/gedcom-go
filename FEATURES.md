@@ -663,6 +663,15 @@ for _, rel := range doc.AncestorsWithGenerations("@I1@", 3) {
 rels := doc.DescendantsWithGenerations("@I1@", 0) // every generation
 ```
 
+`BirthAncestorsWithGenerations` takes the same arguments but follows only
+birth links (`PEDI BIRTH` in any case, or no `PEDI`; see `IsBirthPedigree`),
+so step, adoptive and foster parents and their ancestors are left out. A
+parent reached by both a birth and a non-birth link is kept:
+
+```go
+birthLine := doc.BirthAncestorsWithGenerations("@I1@", 0)
+```
+
 - BFS ordering: closer generations precede farther ones
 - Follows a family link only when both sides record it (see
   [Relationship Traversal](#relationship-traversal)), so a stray `FAMS` does not
