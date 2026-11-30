@@ -49,7 +49,11 @@ type StreamingOptions struct {
 	// header, so the version has to be given here; leave it empty when
 	// unknown, and @VOID@ is taken as the null pointer, the rule
 	// [gedcom.Document.IsNullPointer] applies to a document that declares
-	// no version (#703).
+	// no version (#703). It also decides whether ValidateRecord compares
+	// each DATE with its written form: only when it is gedcom.Version70 are
+	// CodeDateCase and CodeDateLeadingZero reported, so an empty or other
+	// version skips them, as ValidateAll does for a document whose version
+	// it cannot tell.
 	Version gedcom.Version
 }
 
@@ -118,7 +122,8 @@ func NewStreamingValidator(opts StreamingOptions) *StreamingValidator {
 //   - Registers the record's XRef as declared, reporting CodeDuplicateXRef
 //     if an earlier record already declared it
 //   - Reports every DATE in the record as [Validator.ValidateAll] does
-//     (CodeInvalidDate), on every record type
+//     (CodeInvalidDate, and under Version 7.0 CodeDateCase and
+//     CodeDateLeadingZero), on every record type
 //   - Validates record structure and entity-specific rules
 //   - Collects XRef references for deferred validation
 //   - Returns immediate issues (malformed dates, invalid structure, etc.)
@@ -154,7 +159,7 @@ func (sv *StreamingValidator) ValidateRecord(record *gedcom.Record) []Issue {
 		}
 	}
 
-	issues = appendRecordDateIssues(issues, record)
+	issues = appendRecordDateIssues(issues, sv.opts.Version, record)
 
 	// Validate based on record type
 	switch record.Type {
