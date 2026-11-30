@@ -111,7 +111,9 @@ const (
 	// and "INT date". Details["value"] is the value as written. When every
 	// form has a 7.0 equivalent, Details["v7"] is the 7.0 DATE value (""
 	// for a date phrase) and Details["phrase"], when set, the PHRASE beside
-	// it; a dual year has none, so Details["v7"] is then absent. 5.5, 5.5.1
+	// it; a dual year has none, so Details["v7"] is then absent, as it is
+	// for a DateExact slot (HEAD.DATE, HEAD.SOUR.DATA.DATE, CHAN.DATE,
+	// CREA.DATE), where 7.0 takes only an exact Gregorian date. 5.5, 5.5.1
 	// and unknown-version files are not checked.
 	CodeDateV5Form = "DATE_V5_FORM"
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
+	"github.com/cacack/gedcom-go/v3/internal/payloadgrammar"
 )
 
 // v5FormKeys returns the DATE_V5_FORM issues as comparable strings.
@@ -26,7 +27,7 @@ func v5FormKeys(issues []Issue) []string {
 	return out
 }
 
-// v5FormBody holds one DATE per 5.5-only form, on lines 5 to 26 of a
+// v5FormBody holds one DATE per 5.5-only form, on lines 5 to 34 of a
 // document with a three-line header.
 var v5FormBody = []string{
 	"1 BIRT", "2 DATE 21 FEB 1750/51", // line 6
@@ -40,6 +41,10 @@ var v5FormBody = []string{
 	"1 GRAD", "2 DATE INT 1850", // line 22
 	"1 OCCU Smith", "2 DATE BET @#DJULIAN@ 44 BC AND 1750/51", // line 24
 	"1 RETI", "2 DATE 44 BCE", // line 26: 7.0 form, not reported
+	"1 NATU", "2 DATE @#DJULIAN@ BET 1 JAN 1700 AND 1701", // line 28
+	"1 EMIG", "2 DATE @#DJULIAN@ FROM 1700 TO @#DGREGORIAN@ 1750", // line 30
+	"1 IMMI", "2 DATE @#DJULIAN@1 JAN 1700", // line 32
+	"1 PROB", "2 DATE @#DJULIAN@ INT 1700 (x)", // line 34
 }
 
 // v5FormWant is what a 7.0 document holding v5FormBody reports.
@@ -54,6 +59,57 @@ var v5FormWant = []string{
 	`WARNING @I1@ line 20 CENS.DATE "INT @#DFRENCH R@ 1 VEND 1 (an I)" [INT date, calendar escape] -> "FRENCH_R 1 VEND 1" phrase "an I"`,
 	`WARNING @I1@ line 22 GRAD.DATE "INT 1850" [INT date] -> "1850" phrase ""`,
 	`WARNING @I1@ line 24 OCCU.DATE "BET @#DJULIAN@ 44 BC AND 1750/51" [dual year, calendar escape, B.C. epoch] -> "<none>" phrase ""`,
+	`WARNING @I1@ line 28 NATU.DATE "@#DJULIAN@ BET 1 JAN 1700 AND 1701" [calendar escape] -> "BET JULIAN 1 JAN 1700 AND JULIAN 1701" phrase ""`,
+	`WARNING @I1@ line 30 EMIG.DATE "@#DJULIAN@ FROM 1700 TO @#DGREGORIAN@ 1750" [calendar escape] -> "FROM JULIAN 1700 TO GREGORIAN 1750" phrase ""`,
+	`WARNING @I1@ line 32 IMMI.DATE "@#DJULIAN@1 JAN 1700" [calendar escape] -> "JULIAN 1 JAN 1700" phrase ""`,
+	`WARNING @I1@ line 34 PROB.DATE "@#DJULIAN@ INT 1700 (x)" [INT date, calendar escape] -> "JULIAN 1700" phrase "x"`,
+}
+
+// TestDateV5FormV7MatchesGrammar pins that every 7.0 form DATE_V5_FORM
+// gives for v5FormBody is a DateValue the GEDCOM 7.0 ABNF accepts.
+func TestDateV5FormV7MatchesGrammar(t *testing.T) {
+	o := payloadgrammar.Load(t)
+	doc := writtenFormDoc(t, writtenHead70, v5FormBody...)
+	for _, issue := range FilterByCode(New().ValidateAll(doc), CodeDateV5Form) {
+		if v7, ok := issue.Details["v7"]; ok && !o.Accepts(payloadgrammar.DateValue, v7) {
+			t.Errorf("%q: v7 %q is not a 7.0 DateValue", issue.Details["value"], v7)
+		}
+	}
+}
+
+// TestDateV5FormExactSlot pins that a DateExact slot (HEAD.DATE,
+// HEAD.SOUR.DATA.DATE, CHAN.DATE, CREA.DATE) gets no 7.0 form: 7.0 takes
+// only an exact Gregorian date there, with no calendar, epoch or PHRASE.
+func TestDateV5FormExactSlot(t *testing.T) {
+	head := append(append([]string{}, writtenHead70...),
+		"1 DATE @#DJULIAN@ 1 JAN 1700",               // line 4
+		"1 SOUR X", "2 DATA D", "3 DATE 1 JAN 44 BC", // line 7
+	)
+	doc := writtenFormDoc(t, head,
+		"1 CHAN", "2 DATE INT 1 JAN 1850 (y)", // line 10
+		"1 CREA", "2 DATE @#DGREGORIAN@ 1 JAN 1850", // line 12
+		"1 BIRT", "2 DATE 1 JAN 44 BC", // line 14: not exact
+	)
+	want := []string{
+		`WARNING  line 4 DATE "@#DJULIAN@ 1 JAN 1700" [calendar escape] -> "<none>" phrase ""`,
+		`WARNING  line 7 SOUR.DATA.DATE "1 JAN 44 BC" [B.C. epoch] -> "<none>" phrase ""`,
+		`WARNING @I1@ line 10 CHAN.DATE "INT 1 JAN 1850 (y)" [INT date] -> "<none>" phrase ""`,
+		`WARNING @I1@ line 12 CREA.DATE "@#DGREGORIAN@ 1 JAN 1850" [calendar escape] -> "<none>" phrase ""`,
+		`WARNING @I1@ line 14 BIRT.DATE "1 JAN 44 BC" [B.C. epoch] -> "1 JAN 44 BCE" phrase ""`,
+	}
+	issues := FilterByCode(validateDates(doc), CodeDateV5Form)
+	if got := v5FormKeys(issues); !slices.Equal(got, want) {
+		t.Errorf("issues =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	const exactMsg = `CHAN date "INT 1 JAN 1850 (y)" uses a form GEDCOM 7.0 removed (INT date); 7.0 takes only an exact Gregorian date here`
+	if !slices.ContainsFunc(issues, func(i Issue) bool { return i.Message == exactMsg }) {
+		t.Errorf("no issue with message %q", exactMsg)
+	}
+	// A header built in code, with no Tags, is judged as HEAD.DATE.
+	typed := &gedcom.Document{Header: &gedcom.Header{Version: gedcom.Version70, Date: "1 JAN 44 BC"}}
+	if got := v5FormKeys(validateDates(typed)); !slices.Equal(got, []string{`WARNING  line 0 DATE "1 JAN 44 BC" [B.C. epoch] -> "<none>" phrase ""`}) {
+		t.Errorf("typed header issues = %v", got)
+	}
 }
 
 // TestDateV5FormReported pins issue #986: in a 7.0 document a DATE holding a
