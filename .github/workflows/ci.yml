@@ -18,105 +18,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    # Written out because the matrix has a third key, 'event', which would
-    # otherwise be appended to every job name.
-    name: Test (${{ matrix.os }}, ${{ matrix.go }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        # No Go version number is written in this workflow, so none can go
-        # stale (#746). 'min' is the floor: setup-go reads it from go.mod (the
-        # toolchain line, i.e. the floor's patched release). 'oldstable' and
-        # 'stable' are setup-go's aliases for the two Go releases the Go team
-        # supports. Every other job, here and in nightly.yml, uses 'stable'.
-        go: ['min', 'oldstable', 'stable']
-        # The split (#903). A pull request runs 3 of the 9 jobs: every Go
-        # version on Ubuntu. The library has no OS-specific code, and the
-        # macOS runners often queue or stall, so macOS and Windows run only on
-        # a push to main or a release branch, a merge group, and nightly.yml's
-        # Full Test Matrix job, which run all 9. 'event' has one value, so it
-        # adds no jobs; it is here only for the excludes to match on.
-        event: ['${{ github.event_name }}']
-        exclude:
-          - {event: pull_request, os: macos-latest}
-          - {event: pull_request, os: windows-latest}
-
-    steps:
-    - name: Harden Runner
-      if: matrix.os == 'ubuntu-latest'
-      uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-      with:
-        egress-policy: audit
-
-    - name: Checkout code
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-    - name: Set up Go
-      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-      with:
-        go-version: ${{ matrix.go != 'min' && matrix.go || '' }}
-        go-version-file: 'go.mod'
-        cache: true
-
-    - name: Verify dependencies
-      run: go mod verify
-
-    # The gedcom.io test files may be used but not redistributed, so they are
-    # fetched rather than vendored (#718; see testdata/README.md). The cache is
-    # keyed on the lock, so a run normally makes no request. The fetch must
-    # never block a PR: on a network failure it warns and exits 0, and
-    # continue-on-error covers anything else, so the tests that need the files
-    # skip. The nightly workflow fetches with -require instead.
-    - name: Restore fetched test corpora
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: .corpora
-        key: corpora-${{ runner.os }}-${{ hashFiles('internal/corpora/gedcomio.lock') }}
-
-    - name: Fetch test corpora
-      continue-on-error: true
-      timeout-minutes: 3
-      run: go run ./internal/cmd/fetchcorpora
-
-    # ./... rather than a hand-maintained package list: the list silently fell
-    # behind and left the root package, converter and gedcom/testing ungated
-    # (#430). examples/ and specs/ are excluded from the coverage thresholds by
-    # .testcoverage.yml, not here.
-    # -timeout is explicit rather than left to Go's 10m default: a quadratic
-    # regression in the validator silently grew until it crossed that default on
-    # macOS runners, and the failure read as an unexplained panic rather than a
-    # budget being exceeded (#529). State the budget so a future breach names
-    # itself.
-    #
-    # It must stay strictly below this job's timeout-minutes (15). go test's own
-    # timeout panics with the offending test name and a goroutine dump; a job
-    # cancellation says only that the job was cancelled. If the two budgets were
-    # equal the runner would always win -- the job clock also covers checkout,
-    # setup-go and `go mod verify` -- and the diagnosable failure would never be
-    # reached. Note -timeout applies per package binary, so the job cap remains
-    # the backstop for an aggregate overrun across ./...
-    - name: Run tests
-      run: go test -v -race -timeout 10m -coverprofile=coverage.out -covermode=atomic ./...
-      shell: bash
-
-    - name: Upload coverage to Codecov
-      if: matrix.os == 'ubuntu-latest' && matrix.go == 'stable'
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
-      with:
-        token: ${{ secrets.CODECOV_TOKEN }}
-        files: ./coverage.out
-        flags: unittests
-        name: codecov-umbrella
-        fail_ci_if_error: false
-
   coverage:
     name: Coverage Check
     runs-on: ubuntu-latest
     # 15 rather than 10 so the `go test -timeout 10m` below fires first and names
-    # the offending test; see the note on the Test job's Run tests step (#529).
+    # the offending test; see the note on the Generate coverage step (#529).
     timeout-minutes: 15
     steps:
     - name: Harden Runner
@@ -133,10 +39,34 @@ jobs:
         go-version: stable
         cache: true
 
-    # Same explicit budget as the Test job, for the same reason (#529): this job
-    # runs the identical suite, so it needs the identical diagnosable failure.
+    # The only test run on a pull request or a push: Ubuntu, 'stable', without
+    # -race. The 3 OS x 3 Go matrix under -race runs in nightly.yml's Full Test
+    # Matrix (#903). From August to November 2026 that matrix never caught a
+    # library bug the Ubuntu suite missed, only line endings and slow runners.
+    #
+    # ./... rather than a hand-maintained package list: the list silently fell
+    # behind and left the root package, converter and gedcom/testing ungated
+    # (#430). examples/ and specs/ are excluded from the thresholds by
+    # .testcoverage.yml, not here.
+    #
+    # -timeout is explicit rather than left to Go's 10m default: a quadratic
+    # regression in the validator silently grew until it crossed that default,
+    # and the failure read as an unexplained panic rather than a budget being
+    # exceeded (#529). It must stay strictly below this job's timeout-minutes:
+    # go test's own timeout names the offending test, a job cancellation does
+    # not. -timeout applies per package binary, so the job cap remains the
+    # backstop for an aggregate overrun across ./...
     - name: Generate coverage
       run: go test -timeout 10m -coverprofile=coverage.out -covermode=atomic ./...
+
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v5
+      with:
+        token: ${{ secrets.CODECOV_TOKEN }}
+        files: ./coverage.out
+        flags: unittests
+        name: codecov-umbrella
+        fail_ci_if_error: false
 
     # Thresholds and exclusions both come from .testcoverage.yml. They used to
     # be inline here, which meant the action never read that file and its
@@ -524,7 +454,7 @@ jobs:
     name: CI Success
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [test, coverage, lint, format, dependency-review, security, build-examples, api-compatibility, pr-title, commit-type]
+    needs: [coverage, lint, format, dependency-review, security, build-examples, api-compatibility, pr-title, commit-type]
     if: always()
     steps:
       - name: Harden Runner

@@ -44,7 +44,7 @@ func TestGoModFloorIsNotAPatchRelease(t *testing.T) {
 			"use go 1.%d.0 and put the patch on the toolchain line", minor, patch, minor)
 	}
 	if !regexp.MustCompile(`(?m)^toolchain go1\.\d+\.\d+$`).MatchString(readFile(t, "go.mod")) {
-		t.Error("go.mod has no toolchain line; CI's 'min' job and the security scanners read the patched release from it")
+		t.Error("go.mod has no toolchain line; the nightly 'min' job and the security scanners read the patched release from it")
 	}
 }
 
@@ -68,9 +68,9 @@ func TestDocsStateTheGoModFloor(t *testing.T) {
 // The workflows take the floor from go.mod and the two supported releases from
 // setup-go's aliases, so a written-out Go version is a copy that will go stale.
 func TestWorkflowsNameNoGoVersion(t *testing.T) {
-	ci := readFile(t, ".github/workflows/ci.yml")
-	if !strings.Contains(ci, "go: ['min', 'oldstable', 'stable']") {
-		t.Error("ci.yml's test matrix is no longer the floor plus the two most recent Go releases " +
+	nightly := readFile(t, ".github/workflows/nightly.yml")
+	if !strings.Contains(nightly, "go: ['min', 'oldstable', 'stable']") {
+		t.Error("nightly.yml's test matrix is no longer the floor plus the two most recent Go releases " +
 			"(go: ['min', 'oldstable', 'stable'])")
 	}
 
