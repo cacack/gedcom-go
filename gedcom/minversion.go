@@ -19,6 +19,8 @@ package gedcom
 //     and WifeAgePhrase on a family's events and attributes, SortDatePhrase, AdoptedByPhrase, HusbandPhrase,
 //     WifePhrase, MediaPhrase)
 //   - TIME beneath an LDS status date (LDSOrdinance.StatusTime)
+//   - any substructure beneath an LDS ordinance PLAC (LDSOrdinance.PlaceDetail
+//     FORM, MAP, EXID or NOTE), which 5.5.1 gives no subordinates
 //   - DATE PHRASE on event, attribute and LDS ordinance dates
 //     (ParsedDate.PhraseSubstructure; a 5.5.1 "(text)" date phrase is not one)
 //   - MIME and LANG beneath a source record's TEXT (Source.TextMIME,
@@ -195,16 +197,25 @@ func pedigreePhraseRequiresGEDCOM7(links []FamilyLink) bool {
 }
 
 // ldsOrdinancesRequireGEDCOM7 reports whether any LDS ordinance date carries
-// a PHRASE substructure, its status date a TIME, or its place an EXID, which
-// 5.5.1 has no equivalent for.
+// a PHRASE substructure, its status date a TIME, or its place any
+// substructure, which 5.5.1 has no equivalent for.
 func ldsOrdinancesRequireGEDCOM7(ords []*LDSOrdinance) bool {
 	for _, o := range ords {
 		if o != nil && (o.ParsedDate.PhraseSubstructure(o.Date) != "" || o.StatusTime != "" ||
-			placeRequiresGEDCOM7(o.PlaceDetail)) {
+			ldsPlaceRequiresGEDCOM7(o.PlaceDetail)) {
 			return true
 		}
 	}
 	return false
+}
+
+// ldsPlaceRequiresGEDCOM7 reports whether an ordinance place carries any
+// substructure. Name only repeats LDSOrdinance.Place; 5.5 and 5.5.1 define an
+// ordinance PLAC (PLACE_LIVING_ORDINANCE) as a bare value, so FORM, MAP and
+// NOTE are 7.0-only there, unlike under an event PLAC (issue #1007).
+func ldsPlaceRequiresGEDCOM7(p *PlaceDetail) bool {
+	return p != nil && (p.Form != "" || p.Coordinates != nil || len(p.ExternalIDs) > 0 ||
+		len(p.NoteXRefs) > 0 || len(p.InlineNotes) > 0)
 }
 
 func familyRequiresGEDCOM7(f *Family) bool {

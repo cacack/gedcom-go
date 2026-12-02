@@ -151,6 +151,20 @@ func TestDocument_RequiresGEDCOM7_True(t *testing.T) {
 			doc:  indiDoc(&Individual{LDSOrdinances: []*LDSOrdinance{{Type: LDSBaptism, Status: "COMPLETED", StatusDate: "1 JAN 2000", StatusTime: "12:00"}}}),
 		},
 		{
+			// 5.5.1 gives an ordinance PLAC no subordinates (issue #1007).
+			name: "MAP under an LDS ordinance PLAC",
+			doc: indiDoc(&Individual{LDSOrdinances: []*LDSOrdinance{{Type: LDSBaptism, Place: "Salt Lake City",
+				PlaceDetail: &PlaceDetail{Name: "Salt Lake City", Coordinates: &Coordinates{Latitude: "N40.7608", Longitude: "W111.8910"}}}}}),
+		},
+		{
+			name: "FORM under an LDS ordinance PLAC",
+			doc:  indiDoc(&Individual{LDSOrdinances: []*LDSOrdinance{{Type: LDSBaptism, Place: "Provo", PlaceDetail: &PlaceDetail{Name: "Provo", Form: "City"}}}}),
+		},
+		{
+			name: "NOTE under an LDS ordinance PLAC",
+			doc:  indiDoc(&Individual{LDSOrdinances: []*LDSOrdinance{{Type: LDSBaptism, Place: "Provo", PlaceDetail: &PlaceDetail{Name: "Provo", InlineNotes: []string{"n"}}}}}),
+		},
+		{
 			name: "DATE PHRASE on family LDS ordinance",
 			doc: &Document{Records: []*Record{{Type: RecordTypeFamily, Entity: &Family{
 				LDSOrdinances: []*LDSOrdinance{{Type: LDSSealingSpouse, ParsedDate: &Date{Phrase: "after the war", IsPhrase: true}}},
@@ -205,6 +219,11 @@ func TestDocument_RequiresGEDCOM7_False(t *testing.T) {
 			// ASSO with a source citation but no PHRASE: 5.5.1 allows SOUR under ASSO.
 			name: "ASSO with source citation but no phrase",
 			doc:  indiDoc(&Individual{Associations: []*Association{{IndividualXRef: "@I2@", Role: "WITN", SourceCitations: []*SourceCitation{{SourceXRef: "@S1@"}}}}}),
+		},
+		{
+			// A decoded ordinance PlaceDetail repeating Place adds nothing.
+			name: "LDS ordinance PLAC with no substructures",
+			doc:  indiDoc(&Individual{LDSOrdinances: []*LDSOrdinance{{Type: LDSBaptism, Place: "Provo", PlaceDetail: &PlaceDetail{Name: "Provo"}}}}),
 		},
 		{
 			// CHAN (change date) is 5.5.1; only CREA is 7.0.

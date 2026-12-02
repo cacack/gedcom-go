@@ -163,7 +163,8 @@ uses any 7.0-only feature the library models: `SCHMA`, `SNOTE` records, `EXID`,
 (`TRAN`), association `PHRASE` and the other typed `PHRASE` fields, media
 `CROP`, media-file `TRAN`, `SNOTE` references, on source citations
 `TEXT.MIME`/`LANG`, `EVEN`/`ROLE` `PHRASE`, `DATA.DATE` `TIME`/`PHRASE` and
-media `CROP`, `PLAC` `EXID`, repeated name pieces, and the `MIME`/`LANG`/`TRAN`
+media `CROP`, `PLAC` `EXID`, any substructure under an LDS ordinance `PLAC`,
+repeated name pieces, and the `MIME`/`LANG`/`TRAN`
 of an individual's inline `NOTE`. INT (interpreted) dates and non-Gregorian calendars are **not** 7.0
 triggers — both are valid in 5.5.1.
 
