@@ -47,7 +47,12 @@ var ErrLineBreak = errors.New("line break in tag or cross-reference identifier")
 //     differently: one with a further "@" inside ("@A@ SUBM @B@" reads as
 //     "@A@" of type SUBM), with no ASCII space among its whitespace, or
 //     opening "@ " ("@ I1@" reads as "@" of type "I1@"). A 5.5 spaced
-//     identifier such as "@I 1@" reads back whole and is accepted.
+//     identifier such as "@I 1@" reads back whole and is accepted;
+//   - a [gedcom.SchemaDefinition] mapping written as SCHMA.TAG whose tag
+//     name is empty or holds whitespace, or whose URI is empty or has
+//     leading or trailing whitespace -- the decoder splits the TAG payload
+//     at its first space and trims both halves, so the mapping would read
+//     back changed or be dropped.
 //
 // A record identifier with no closing "@" is accepted only in the shape the
 // decoder itself recovers from such input ("@I1", no whitespace and no
@@ -405,7 +410,8 @@ func writeHeaderFields(w io.Writer, header *gedcom.Header, schema *gedcom.Schema
 // that function: on a decoded header Schema is a read view of Tags.
 //
 // A TAG payload is a tag name and a URI, not text, so like the SUBM pointer a
-// line break in either has no CONT form and is rejected.
+// line break in either has no CONT form and is rejected, as is a mapping the
+// decoder would read back changed (ErrMalformedLine).
 func schemaTags(schema *gedcom.SchemaDefinition, opts *EncodeOptions) ([]*gedcom.Tag, error) {
 	if schema == nil || len(schema.TagMappings) == 0 || !opts.is70() {
 		return nil, nil
@@ -418,9 +424,13 @@ func schemaTags(schema *gedcom.SchemaDefinition, opts *EncodeOptions) ([]*gedcom
 
 	tags := []*gedcom.Tag{{Level: 1, Tag: "SCHMA"}}
 	for _, name := range names {
-		value := name + " " + schema.TagMappings[name]
+		uri := schema.TagMappings[name]
+		value := name + " " + uri
 		if hasLineBreak(value) {
 			return nil, fmt.Errorf("level 2 SCHMA.TAG %q: %w", value, ErrLineBreak)
+		}
+		if name == "" || strings.ContainsFunc(name, unicode.IsSpace) || uri == "" || strings.TrimSpace(uri) != uri {
+			return nil, fmt.Errorf("level 2 SCHMA.TAG %q: mapping does not read back as written: %w", value, ErrMalformedLine)
 		}
 		tags = append(tags, &gedcom.Tag{Level: 2, Tag: "TAG", Value: value})
 	}

@@ -1280,4 +1280,23 @@ func TestHeaderFieldsSchema(t *testing.T) {
 			t.Errorf("err = %v, want ErrLineBreak", err)
 		}
 	})
+
+	t.Run("mapping that does not read back is rejected", func(t *testing.T) {
+		for name, mappings := range map[string]map[string]string{
+			"empty tag":       {"": "https://a"},
+			"space in tag":    {"_A B": "https://a"},
+			"empty uri":       {"_X": ""},
+			"padded uri":      {"_X": " https://a"},
+			"trailing in uri": {"_X": "https://a\t"},
+		} {
+			doc := &gedcom.Document{
+				Header: &gedcom.Header{Version: gedcom.Version70},
+				Schema: &gedcom.SchemaDefinition{TagMappings: mappings},
+			}
+			var buf bytes.Buffer
+			if err := Encode(&buf, doc); !errors.Is(err, ErrMalformedLine) {
+				t.Errorf("%s: err = %v, want ErrMalformedLine", name, err)
+			}
+		}
+	})
 }
