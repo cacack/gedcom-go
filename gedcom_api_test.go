@@ -991,3 +991,12 @@ func TestEncodeLineBreakSentinel(t *testing.T) {
 		t.Errorf("Encode() error = %v, want ErrLineBreak", err)
 	}
 }
+
+// TestLDSPlaceDetailRoundTrip70: a 7.0 MAP under an ordinance PLAC survives
+// the round trip (issue #1007).
+func TestLDSPlaceDetailRoundTrip70(t *testing.T) {
+	const in = "0 HEAD\n1 GEDC\n2 VERS 7.0\n" +
+		"0 @I1@ INDI\n1 BAPL\n2 PLAC Salt Lake City, Salt Lake, Utah, USA\n" +
+		"3 MAP\n4 LATI N40.7608\n4 LONG W111.8910\n0 TRLR\n"
+	gedcomtesting.AssertRoundTrip(t, []byte(in))
+}

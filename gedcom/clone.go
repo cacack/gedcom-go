@@ -1029,6 +1029,7 @@ func cloneLDSOrdinance(ord *LDSOrdinance) *LDSOrdinance {
 		ParsedDate:  cloneDate(ord.ParsedDate),
 		Temple:      ord.Temple,
 		Place:       ord.Place,
+		PlaceDetail: clonePlaceDetail(ord.PlaceDetail),
 		Status:      ord.Status,
 		StatusDate:  ord.StatusDate,
 		StatusTime:  ord.StatusTime,

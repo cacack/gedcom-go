@@ -36,8 +36,18 @@ type LDSOrdinance struct {
 	// Temple is the temple code where the ordinance was performed (TEMP subordinate)
 	Temple string `json:",omitempty"`
 
-	// Place is the place where the ordinance was performed (PLAC subordinate)
+	// Place is the place where the ordinance was performed (PLAC subordinate).
+	// It is authoritative for the PLAC line: the encoder writes PLAC only
+	// when Place is non-empty, with Place as its value.
 	Place string `json:",omitempty"`
+
+	// PlaceDetail holds the substructures of the ordinance's PLAC (FORM, MAP
+	// with LATI/LONG, EXID, NOTE), which GEDCOM 7.0 allows there. The decoder
+	// fills it beside Place from the same line, so PlaceDetail.Name repeats
+	// Place. The encoder writes its substructures beneath a PLAC written from
+	// Place and ignores PlaceDetail.Name; with Place empty no PLAC is written
+	// and PlaceDetail is not either.
+	PlaceDetail *PlaceDetail `json:",omitempty"`
 
 	// Status is the ordinance status (STAT subordinate, e.g., "COMPLETED").
 	// 5.5.1 and 7.0 require a StatusDate beneath it; see StatusDate.

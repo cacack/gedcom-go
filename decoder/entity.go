@@ -1412,6 +1412,7 @@ func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinan
 				ord.Temple = collector.text(tag.Value)
 			case "PLAC":
 				ord.Place = collector.text(tag.Value)
+				ord.PlaceDetail = parsePlaceDetail(tags, i, tag.Level, collector)
 			case "STAT":
 				ord.Status = collector.text(tag.Value)
 				if dateIdx := findSubordinateIndex(tags, i, "DATE"); dateIdx >= 0 {

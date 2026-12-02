@@ -1397,10 +1397,10 @@ to `ValidateAll`, so silently dropping the field there does not corrupt an
 exported file -- it makes the quality analyzer report missing places for records
 that have them.
 
-`LDSOrdinance.Place` is a different field with no `PlaceDetail` twin. It is
-unchanged in v3, so leave those call sites alone. The difference is a recorded
-decision, not an oversight — see
-[Accepted Asymmetries](../governance/policies/api-stability.md#accepted-asymmetries).
+`LDSOrdinance.Place` is a different field. It is unchanged in v3, so leave those
+call sites alone: it stays authoritative for the ordinance's `PLAC` line. Since
+v3.24.0 `LDSOrdinance.PlaceDetail` sits beside it, holding only the `PLAC`'s
+substructures ([#1007](https://github.com/cacack/gedcom-go/issues/1007)).
 
 ### `Family.NumberOfChildren` is now a method
 

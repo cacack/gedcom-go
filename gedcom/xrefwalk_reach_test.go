@@ -96,8 +96,10 @@ func fullyPopulatedRecords() []*Record {
 	}
 	ord := func(prefix string) *LDSOrdinance {
 		return &LDSOrdinance{
-			FamilyXRef: "@" + prefix + "_ORD_FAMC@",
-			NoteXRefs:  []string{"@" + prefix + "_ORD_NX@"},
+			FamilyXRef:  "@" + prefix + "_ORD_FAMC@",
+			NoteXRefs:   []string{"@" + prefix + "_ORD_NX@"},
+			Place:       "Anytown",
+			PlaceDetail: place(prefix + "_ORD"),
 		}
 	}
 

@@ -74,3 +74,26 @@ func TestAssociationRecordTypeDecoded(t *testing.T) {
 		})
 	}
 }
+
+// TestLDSPlaceDetailDecoded: a MAP under an ordinance PLAC fills PlaceDetail
+// (issue #1007), and an unknown tag there is now reported.
+func TestLDSPlaceDetailDecoded(t *testing.T) {
+	const in = "0 HEAD\n1 GEDC\n2 VERS 7.0\n" +
+		"0 @I1@ INDI\n1 BAPL\n2 PLAC Salt Lake City, Salt Lake, Utah, USA\n" +
+		"3 MAP\n4 LATI N40.7608\n4 LONG W111.8910\n3 ZZZZ x\n0 TRLR\n"
+	res, unknown := decodeWithUnknownLines(t, in)
+	ord := res.Document.GetIndividual("@I1@").LDSOrdinances[0]
+	if ord.Place != "Salt Lake City, Salt Lake, Utah, USA" {
+		t.Errorf("Place = %q", ord.Place)
+	}
+	pd := ord.PlaceDetail
+	if pd == nil || pd.Name != ord.Place || pd.Coordinates == nil {
+		t.Fatalf("PlaceDetail = %+v, want Name and Coordinates set", pd)
+	}
+	if pd.Coordinates.Latitude != "N40.7608" || pd.Coordinates.Longitude != "W111.8910" {
+		t.Errorf("Latitude, Longitude = %q, %q", pd.Coordinates.Latitude, pd.Coordinates.Longitude)
+	}
+	if !reflect.DeepEqual(unknown, []int{10}) {
+		t.Errorf("UNKNOWN_TAG on lines %v, want [10] (PLAC.ZZZZ only)", unknown)
+	}
+}

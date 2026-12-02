@@ -1073,7 +1073,7 @@ for _, m := range d.Modified {
 - Attributes (see Attributes section)
 - Family links (FAMC, FAMS) with per-link notes; pedigree types on FAMC
 - Associations (ASSO) with roles (`RELA`/`ROLE`) and the 5.5 record `TYPE` (`Association.RecordType`)
-- LDS ordinances (BAPL, CONL, ENDL, SLGC), with the status date (`STAT.DATE`, `StatusDate`/`StatusTime`)
+- LDS ordinances (BAPL, CONL, ENDL, SLGC), with the status date (`STAT.DATE`, `StatusDate`/`StatusTime`) and the place's substructures (`PLAC` `MAP`/`LATI`/`LONG`, `FORM`, `EXID`, `NOTE` in `PlaceDetail`)
 - Source citations
 - Notes and multimedia references
 - Change dates (CHAN)
@@ -1348,10 +1348,13 @@ leaves it nil emits no `PLAC` line at all, in memory-visible silence. Setting an
 empty name on an event that has no carrier is therefore a no-op; to clear a place
 that is already recorded, assign `PlaceDetail = nil`.
 
-`LDSOrdinance.Place` is a separate scalar with no `PlaceDetail` twin and is
-unaffected by any of the above. That asymmetry is deliberate; see
-[Accepted Asymmetries](docs/governance/policies/api-stability.md#accepted-asymmetries)
-for what it costs and why closing it later would be additive.
+An LDS ordinance carries its place differently. `LDSOrdinance.Place` is
+authoritative for the `PLAC` line: the encoder writes it only when `Place` is
+non-empty, with `Place` as its value, so clearing `Place` clears the line.
+`LDSOrdinance.PlaceDetail` holds the 7.0 substructures beneath it (`FORM`,
+`MAP` with `LATI`/`LONG`, `EXID`, `NOTE`); the decoder fills both from the same
+line, and the encoder writes the substructures beneath the `PLAC` and ignores
+`PlaceDetail.Name`.
 
 ### Place Parts and FORM Labels
 
@@ -1421,7 +1424,7 @@ The raw text is preserved on the record regardless (ADR 0003), so the warning is
 
 Before v3.0.0 `LATI` and `LONG` received no decode-time validation at all, so a document with out-of-range or axis-swapped coordinates produces warnings it did not produce before. Callers asserting on exact diagnostic counts should expect this.
 
-`LDSOrdinance.Place` is a scalar with no `PlaceDetail` twin, so an ordinance `PLAC` carries no typed `MAP` and is not checked.
+A `MAP` under an LDS ordinance `PLAC` is typed in `LDSOrdinance.PlaceDetail` and checked the same way.
 
 ## Address Structure
 

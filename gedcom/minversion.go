@@ -195,11 +195,12 @@ func pedigreePhraseRequiresGEDCOM7(links []FamilyLink) bool {
 }
 
 // ldsOrdinancesRequireGEDCOM7 reports whether any LDS ordinance date carries
-// a PHRASE substructure, or its status date a TIME, which 5.5.1 has no
-// equivalent for.
+// a PHRASE substructure, its status date a TIME, or its place an EXID, which
+// 5.5.1 has no equivalent for.
 func ldsOrdinancesRequireGEDCOM7(ords []*LDSOrdinance) bool {
 	for _, o := range ords {
-		if o != nil && (o.ParsedDate.PhraseSubstructure(o.Date) != "" || o.StatusTime != "") {
+		if o != nil && (o.ParsedDate.PhraseSubstructure(o.Date) != "" || o.StatusTime != "" ||
+			placeRequiresGEDCOM7(o.PlaceDetail)) {
 			return true
 		}
 	}

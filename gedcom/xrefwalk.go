@@ -746,7 +746,8 @@ func walkAssociations(assocs []*Association, cb refCallback) {
 	}
 }
 
-// walkLDSOrdinances visits an ordinance's FAMC pointer and its notes.
+// walkLDSOrdinances visits an ordinance's FAMC pointer, its notes and its
+// PLAC's notes.
 func walkLDSOrdinances(ords []*LDSOrdinance, cb refCallback) {
 	for _, ord := range ords {
 		if ord == nil {
@@ -754,6 +755,7 @@ func walkLDSOrdinances(ords []*LDSOrdinance, cb refCallback) {
 		}
 		cb(&ord.FamilyXRef)
 		walkNotes(ord.NoteXRefs, cb)
+		walkPlaceDetail(ord.PlaceDetail, cb)
 	}
 }
 

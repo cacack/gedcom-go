@@ -369,6 +369,7 @@ func (p *voidPruner) ordinances(ords []*gedcom.LDSOrdinance) {
 		if o != nil {
 			p.clear(&o.FamilyXRef)
 			o.NoteXRefs = p.strings(o.NoteXRefs)
+			p.place(o.PlaceDetail)
 		}
 	}
 }

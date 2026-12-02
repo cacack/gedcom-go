@@ -1460,9 +1460,7 @@ func ldsOrdinanceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "TEMP", Value: opts.text(ord.Temple)})
 	}
 
-	if ord.Place != "" {
-		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "PLAC", Value: opts.text(ord.Place)})
-	}
+	tags = append(tags, ldsPlaceToTags(ord, level+1, opts)...)
 
 	tags = append(tags, ldsStatusToTags(ord, level+1, opts)...)
 
@@ -1475,6 +1473,23 @@ func ldsOrdinanceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions
 	tags = append(tags, notesToTags(ord.NoteXRefs, ord.InlineNotes, level+1, opts)...)
 
 	return tags
+}
+
+// ldsPlaceToTags writes an ordinance's PLAC at level (issue #1007). Place is
+// authoritative for the line: it is written only when Place is non-empty, with
+// Place as its value, so clearing or editing Place on a decoded ordinance
+// still clears or edits the line. PlaceDetail supplies only the substructures
+// (FORM, MAP, EXID, NOTE) and its Name is ignored.
+func ldsPlaceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions) []*gedcom.Tag {
+	if ord.Place == "" {
+		return nil
+	}
+	detail := gedcom.PlaceDetail{}
+	if ord.PlaceDetail != nil {
+		detail = *ord.PlaceDetail
+	}
+	detail.Name = ord.Place
+	return placeToTags(&detail, level, opts)
 }
 
 // ldsStatusToTags writes an ordinance's STAT at level (issue #740), with its
