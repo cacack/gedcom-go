@@ -230,9 +230,7 @@ func individualToTags(indi *gedcom.Individual, opts *EncodeOptions) []*gedcom.Ta
 	}
 
 	// Sex (level 1)
-	if indi.Sex != "" {
-		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "SEX", Value: opts.text(indi.Sex)})
-	}
+	tags = append(tags, sexToTags(indi, opts)...)
 
 	// Events (level 1) - BIRT, DEAT, etc.
 	for _, event := range indi.Events {
@@ -1534,6 +1532,24 @@ func familyLinkToTags(link *gedcom.FamilyLink, tagName string, level int, opts *
 	// Notes - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesToTags(link.NoteXRefs, link.InlineNotes, level+1, opts)...)
 
+	return tags
+}
+
+// sexToTags writes an individual's SEX at level 1 (issue #1008). Sex is
+// authoritative for the line: it is written only when Sex is non-empty, with
+// Sex as its value. SexDetail supplies the substructures beneath it.
+func sexToTags(indi *gedcom.Individual, opts *EncodeOptions) []*gedcom.Tag {
+	if indi.Sex == "" {
+		return nil
+	}
+	tags := []*gedcom.Tag{{Level: 1, Tag: "SEX", Value: opts.text(indi.Sex)}}
+	if d := indi.SexDetail; d != nil {
+		tags = appendPhrase(tags, d.Phrase, 2, opts)
+		for _, cite := range d.SourceCitations {
+			tags = append(tags, sourceCitationToTags(cite, 2, opts)...)
+		}
+		tags = append(tags, notesToTags(d.NoteXRefs, d.InlineNotes, 2, opts)...)
+	}
 	return tags
 }
 

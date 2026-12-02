@@ -97,3 +97,45 @@ func TestLDSPlaceDetailDecoded(t *testing.T) {
 		t.Errorf("UNKNOWN_TAG on lines %v, want [10] (PLAC.ZZZZ only)", unknown)
 	}
 }
+
+// TestSexDetailDecoded: the citation, its PAGE and NOTE, and a NOTE and
+// PHRASE under SEX fill SexDetail (issue #1008), and an unknown tag there is
+// reported.
+func TestSexDetailDecoded(t *testing.T) {
+	for _, vers := range []string{"5.5.1", "7.0"} {
+		t.Run(vers, func(t *testing.T) {
+			in := "0 HEAD\n1 GEDC\n2 VERS " + vers + "\n" +
+				"0 @I1@ INDI\n1 SEX M\n2 SOUR @S1@\n3 PAGE p. 12\n3 NOTE Recorded by the census taker\n" +
+				"2 NOTE @N1@\n2 PHRASE Male\n2 ZZZZ x\n" +
+				"0 @S1@ SOUR\n0 @N1@ NOTE n\n0 TRLR\n"
+			res, unknown := decodeWithUnknownLines(t, in)
+			indi := res.Document.GetIndividual("@I1@")
+			if indi.Sex != "M" {
+				t.Errorf("Sex = %q", indi.Sex)
+			}
+			d := indi.SexDetail
+			if d == nil || len(d.SourceCitations) != 1 {
+				t.Fatalf("SexDetail = %+v, want one citation", d)
+			}
+			c := d.SourceCitations[0]
+			if c.SourceXRef != "@S1@" || c.Page != "p. 12" ||
+				!reflect.DeepEqual(c.InlineNotes, []string{"Recorded by the census taker"}) {
+				t.Errorf("citation = %+v", c)
+			}
+			if !reflect.DeepEqual(d.NoteXRefs, []string{"@N1@"}) || d.Phrase != "Male" {
+				t.Errorf("NoteXRefs, Phrase = %v, %q", d.NoteXRefs, d.Phrase)
+			}
+			if !reflect.DeepEqual(unknown, []int{11}) {
+				t.Errorf("UNKNOWN_TAG on lines %v, want [11] (SEX.ZZZZ only)", unknown)
+			}
+		})
+	}
+}
+
+// TestSexDetailNilWithoutSubstructures: a bare SEX leaves SexDetail nil.
+func TestSexDetailNilWithoutSubstructures(t *testing.T) {
+	res, _ := decodeWithUnknownLines(t, "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 SEX F\n1 BIRT\n0 TRLR\n")
+	if d := res.Document.GetIndividual("@I1@").SexDetail; d != nil {
+		t.Errorf("SexDetail = %+v, want nil", d)
+	}
+}

@@ -513,6 +513,10 @@ func walkIndividual(i *Individual, cb refCallback) {
 		walkPersonalName(n, cb)
 	}
 	walkNotes(i.NoteXRefs, cb)
+	if i.SexDetail != nil {
+		walkNotes(i.SexDetail.NoteXRefs, cb)
+		walkCitations(i.SexDetail.SourceCitations, cb)
+	}
 	walkAssociations(i.Associations, cb)
 	walkCitations(i.SourceCitations, cb)
 	walkMediaLinks(i.Media, cb)

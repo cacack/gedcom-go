@@ -295,14 +295,7 @@ func hasChildren(tags []*gedcom.Tag, i int) bool {
 func (t *dateTranslator) translateEntity(record *gedcom.Record, report bool) {
 	base := datePath{recordType: string(record.Type), xref: record.XRef}
 	if ind, ok := record.GetIndividual(); ok && ind != nil {
-		for _, n := range ind.Names {
-			if n != nil {
-				t.translateCitations(n.SourceCitations, report, base.at("NAME"))
-			}
-		}
-		t.translateCitations(ind.SourceCitations, report, base)
-		t.translateAssociations(ind.Associations, report, base)
-		t.translateFacts(ind.Events, ind.Attributes, ind.LDSOrdinances, report, base)
+		t.translateIndividual(ind, report, base)
 	} else if fam, ok := record.GetFamily(); ok && fam != nil {
 		t.translateCitations(fam.SourceCitations, report, base)
 		t.translateFacts(fam.Events, fam.Attributes, fam.LDSOrdinances, report, base)
@@ -488,6 +481,23 @@ func (t *dateTranslator) translateCitations(citations []*gedcom.SourceCitation, 
 }
 
 // translateAssociations rewrites the citation dates beneath each association.
+// translateIndividual rewrites the typed dates of an individual: those of its
+// citations (on the record, its names and its SEX), associations, events,
+// attributes and ordinances.
+func (t *dateTranslator) translateIndividual(ind *gedcom.Individual, report bool, base datePath) {
+	for _, n := range ind.Names {
+		if n != nil {
+			t.translateCitations(n.SourceCitations, report, base.at("NAME"))
+		}
+	}
+	if ind.SexDetail != nil {
+		t.translateCitations(ind.SexDetail.SourceCitations, report, base.at("SEX"))
+	}
+	t.translateCitations(ind.SourceCitations, report, base)
+	t.translateAssociations(ind.Associations, report, base)
+	t.translateFacts(ind.Events, ind.Attributes, ind.LDSOrdinances, report, base)
+}
+
 func (t *dateTranslator) translateAssociations(associations []*gedcom.Association, report bool, at datePath) {
 	for _, a := range associations {
 		if a != nil {

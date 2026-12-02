@@ -145,6 +145,8 @@ func TestDowngradeDropsVoidPointersFromEntity(t *testing.T) {
 		SpouseInFamilies: []gedcom.FamilyLink{{FamilyXRef: void}},
 		Names:            []*gedcom.PersonalName{{Full: "John /Doe/", NoteXRefs: []string{void}, SourceCitations: cite()}},
 		NoteXRefs:        []string{void},
+		Sex:              "M",
+		SexDetail:        &gedcom.SexDetail{NoteXRefs: []string{void}, SourceCitations: cite()},
 		Associations:     assoc(),
 		SourceCitations:  cite(),
 		Media:            media(),

@@ -151,7 +151,7 @@ func TestStreamingValidator_SubstructureNotePointers_NilElements(t *testing.T) {
 }
 
 // ownerNotesGEDCOM puts a dangling note pointer on each structure that owns
-// notes of its own (#673): personal name, event, attribute, source citation
+// notes of its own (#673): personal name, SEX (#1008), event, attribute, source citation
 // (on the record, a name, an event, an attribute and an association), LDS
 // ordinance and change date, on individual, family and source records. @N1@
 // exists; every @NY..@ pointer does not.
@@ -164,6 +164,10 @@ const ownerNotesGEDCOM = `0 HEAD
 2 NOTE @NY1@
 2 SOUR @S1@
 3 NOTE @NY2@
+1 SEX M
+2 NOTE @NY16@
+2 SOUR @S1@
+3 NOTE @NY17@
 1 SOUR @S1@
 2 NOTE @N1@
 2 NOTE @NY3@
@@ -251,6 +255,8 @@ func TestStreamingValidator_OwnerNotePointers(t *testing.T) {
 		"@NY13@": {"@F1@", "LDSOrdinances[0].NoteXRefs[0]"},
 		"@NY14@": {"@F1@", "ChangeDate.NoteXRefs[0]"},
 		"@NY15@": {"@S1@", "ChangeDate.NoteXRefs[0]"},
+		"@NY16@": {"@I1@", "SexDetail.NoteXRefs[0]"},
+		"@NY17@": {"@I1@", "SexDetail.SourceCitations[0].NoteXRefs[0]"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("orphaned NOTE issues =\n  %v\nwant\n  %v", got, want)

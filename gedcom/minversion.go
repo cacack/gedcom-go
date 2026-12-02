@@ -1,5 +1,7 @@
 package gedcom
 
+import "slices"
+
 // RequiresGEDCOM7 reports whether this document uses any feature that GEDCOM
 // 5.5.1 cannot represent. The result is conservative: returning true means a
 // 5.5.1 export would lose information; returning false means 5.5.1 can carry
@@ -130,20 +132,11 @@ func individualRequiresGEDCOM7(i *Individual) bool {
 	}
 	if namesRequireGEDCOM7(i.Names) || pedigreePhraseRequiresGEDCOM7(i.ChildInFamilies) ||
 		individualAssociationsRequireGEDCOM7(i.Associations) || ldsOrdinancesRequireGEDCOM7(i.LDSOrdinances) ||
-		inlineNoteDetailsRequireGEDCOM7(i.InlineNoteDetails) {
+		inlineNoteDetailsRequireGEDCOM7(i.InlineNoteDetails) || sexDetailRequiresGEDCOM7(i.SexDetail) {
 		return true
 	}
-	for _, ev := range i.Events {
-		if eventRequiresGEDCOM7(ev) {
-			return true
-		}
-	}
-	for _, at := range i.Attributes {
-		if attributeRequiresGEDCOM7(at) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(i.Events, eventRequiresGEDCOM7) ||
+		slices.ContainsFunc(i.Attributes, attributeRequiresGEDCOM7)
 }
 
 // namesRequireGEDCOM7 reports whether any name carries a TRAN, a TYPE
@@ -194,6 +187,13 @@ func pedigreePhraseRequiresGEDCOM7(links []FamilyLink) bool {
 		}
 	}
 	return false
+}
+
+// sexDetailRequiresGEDCOM7 reports whether the substructures under SEX carry
+// a PHRASE or a citation needing 7.0. No version defines citations or notes
+// there, so their presence alone does not raise the version.
+func sexDetailRequiresGEDCOM7(d *SexDetail) bool {
+	return d != nil && (d.Phrase != "" || citationsRequireGEDCOM7(d.SourceCitations))
 }
 
 // ldsOrdinancesRequireGEDCOM7 reports whether any LDS ordinance date carries

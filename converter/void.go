@@ -194,6 +194,10 @@ func (p *voidPruner) individual(i *gedcom.Individual) {
 		}
 	}
 	i.NoteXRefs = p.strings(i.NoteXRefs)
+	if i.SexDetail != nil {
+		i.SexDetail.NoteXRefs = p.strings(i.SexDetail.NoteXRefs)
+		i.SexDetail.SourceCitations = p.citations(i.SexDetail.SourceCitations)
+	}
 	i.Associations = p.associations(i.Associations)
 	i.SourceCitations = p.citations(i.SourceCitations)
 	i.Media = p.mediaLinks(i.Media)

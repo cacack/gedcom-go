@@ -244,6 +244,10 @@ func (sv *StreamingValidator) collectIndividualSubstructureNotes(ind *gedcom.Ind
 			sv.collectCitationNotes(ind.XRef, prefix, name.SourceCitations)
 		}
 	}
+	if ind.SexDetail != nil {
+		sv.collectNoteXRefs(ind.XRef, "SexDetail.", ind.SexDetail.NoteXRefs)
+		sv.collectCitationNotes(ind.XRef, "SexDetail.", ind.SexDetail.SourceCitations)
+	}
 	sv.collectCitationNotes(ind.XRef, "", ind.SourceCitations)
 	sv.collectAssociationNotes(ind.XRef, "", ind.Associations)
 	sv.collectMediaLinkNotes(ind.XRef, "", ind.Media)

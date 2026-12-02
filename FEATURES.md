@@ -1069,7 +1069,7 @@ for _, m := range d.Modified {
   a 7.0 list such as `CONFIDENTIAL, LOCKED`)
 - Names with components (given, surname, prefix, suffix, nickname)
 - Name types (birth, married, aka)
-- Sex (M/F/X/U)
+- Sex (M/F/X/U), with the source citations, notes and `PHRASE` producers write beneath `SEX` in `SexDetail` (no GEDCOM version defines them; the opt-in grammar check reports them as `UNEXPECTED_SUBSTRUCTURE`)
 - Events (see Events section)
 - Attributes (see Attributes section)
 - Family links (FAMC, FAMS) with per-link notes; pedigree types on FAMC

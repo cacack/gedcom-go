@@ -328,6 +328,7 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 
 		case "SEX":
 			indi.Sex = collector.text(tagToken(tag.Value))
+			indi.SexDetail = parseSexDetail(record.Tags, i, collector)
 
 		case "BIRT", "DEAT", "BAPM", "BURI", "CENS", "CHR", "ADOP", "RESI", "IMMI", "EMIG",
 			"BARM", "BASM", "BLES", "CHRA", "CONF", "FCOM",
@@ -694,6 +695,38 @@ func parseAssociation(tags []*gedcom.Tag, assoIdx int, collector *diagnosticColl
 	}
 
 	return assoc
+}
+
+// parseSexDetail parses the substructures under a SEX line (issue #1008), or
+// returns nil when it has none. No version defines any, but producers write
+// citations and notes there.
+func parseSexDetail(tags []*gedcom.Tag, sexIdx int, collector *diagnosticCollector) *gedcom.SexDetail {
+	baseLevel := tags[sexIdx].Level
+	var detail *gedcom.SexDetail
+	for i := sexIdx + 1; i < len(tags) && tags[i].Level > baseLevel; i++ {
+		tag := tags[i]
+		if tag.Level != baseLevel+1 {
+			continue
+		}
+		if detail == nil {
+			detail = &gedcom.SexDetail{}
+		}
+		switch tag.Tag {
+		case "PHRASE":
+			detail.Phrase = collector.text(tag.Value)
+		case "NOTE", "SNOTE":
+			detail.NoteXRefs, detail.InlineNotes = appendRecordNote(
+				tags, i, detail.NoteXRefs, detail.InlineNotes, collector)
+		case "SOUR":
+			cite := parseSourceCitation(tags, i, tag.Level, collector)
+			detail.SourceCitations = append(detail.SourceCitations, cite)
+		default:
+			if !strings.HasPrefix(tag.Tag, "_") {
+				collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
+			}
+		}
+	}
+	return detail
 }
 
 // parseRefNumber parses a REFN tag with its optional TYPE subordinate.

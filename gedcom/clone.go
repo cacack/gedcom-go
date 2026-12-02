@@ -142,6 +142,7 @@ func (i *Individual) Clone() *Individual {
 		XRef:              i.XRef,
 		Restriction:       i.Restriction,
 		Sex:               i.Sex,
+		SexDetail:         cloneSexDetail(i.SexDetail),
 		ChildInFamilies:   cloneFamilyLinks(i.ChildInFamilies),
 		SpouseInFamilies:  cloneFamilyLinks(i.SpouseInFamilies),
 		NoteXRefs:         cloneStringSlice(i.NoteXRefs),
@@ -678,6 +679,25 @@ func cloneNameVariations(vs []*NameVariation) []*NameVariation {
 		if v != nil {
 			c := *v // all fields are strings
 			copied[i] = &c
+		}
+	}
+	return copied
+}
+
+// cloneSexDetail returns a deep copy of the substructures under SEX.
+func cloneSexDetail(d *SexDetail) *SexDetail {
+	if d == nil {
+		return nil
+	}
+	copied := &SexDetail{
+		Phrase:      d.Phrase,
+		NoteXRefs:   cloneStringSlice(d.NoteXRefs),
+		InlineNotes: cloneStringSlice(d.InlineNotes),
+	}
+	if d.SourceCitations != nil {
+		copied.SourceCitations = make([]*SourceCitation, len(d.SourceCitations))
+		for i, sc := range d.SourceCitations {
+			copied.SourceCitations[i] = cloneSourceCitation(sc)
 		}
 	}
 	return copied
