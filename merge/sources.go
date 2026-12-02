@@ -108,7 +108,8 @@ func (o *onceRule) conflicts() bool {
 // media record's FILE, isMediaFile), the line
 // has d's tag and value (CONT and CONC lines included), and each line
 // directly under d that may occur only once under that tag is one the line
-// lacks or holds identically, so the fold repeats nothing.
+// lacks or covers (holds with at least the lines beneath it), so the fold
+// repeats nothing.
 func (o *onceRule) match(subs []*node, d *node) int {
 	if !o.tags[d.tag.Tag] && !o.isMediaFile(d) {
 		return -1
@@ -119,7 +120,7 @@ func (o *onceRule) match(subs []*node, d *node) int {
 			return false
 		}
 		for _, c := range d.children {
-			if isContinuation(d, c) || !under[c.tag.Tag] || slices.ContainsFunc(k.children, func(x *node) bool { return sameTree(x, c, nil) }) {
+			if isContinuation(d, c) || !under[c.tag.Tag] || slices.ContainsFunc(k.children, func(x *node) bool { return covers(x, c) }) {
 				continue
 			}
 			if slices.ContainsFunc(k.children, func(x *node) bool { return x.tag.Tag == c.tag.Tag }) {
@@ -128,6 +129,16 @@ func (o *onceRule) match(subs []*node, d *node) int {
 		}
 		return true
 	})
+}
+
+// foldCovered is foldChildren for d folded into k by onceRule.match, except
+// that a line under d that a line under k covers is not added.
+func foldCovered(k, d *node) {
+	for _, c := range d.children {
+		if !isContinuation(d, c) && !slices.ContainsFunc(k.children, func(x *node) bool { return covers(x, c) }) {
+			k.children = insertAfterLastSameTag(k.children, c)
+		}
+	}
 }
 
 // collapsesRepeats reports whether merging two records of type typ removes a

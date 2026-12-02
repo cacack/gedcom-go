@@ -155,12 +155,13 @@ type Fold struct {
 //     else the one the decoder detected; for a document with neither,
 //     those that may occur once in every version) is folded into keep's
 //     line when that has the same value, CONT and CONC lines included: the
-//     lines under drop's that keep's does not hold identically are added
-//     under it, as FoldSubstructure adds them, and the fold is listed in
-//     RecordMergeReport.Folded. So two SEX F lines, one with a citation
-//     under it, leave one SEX F with the citation. It is not folded, but
-//     added beside keep's, when a line under it that may occur only once
-//     differs from keep's (a CHAN whose DATE differs). No other policy
+//     lines under drop's that keep's does not hold, identically or with
+//     more lines beneath them, are added under it, as FoldSubstructure adds
+//     them, and the fold is listed in RecordMergeReport.Folded. So two SEX
+//     F lines, one with a citation under it, leave one SEX F with the
+//     citation. It is not folded, but added beside keep's, when a line
+//     under it that may occur only once differs from keep's (a CHAN whose
+//     DATE differs, or holds a line keep's DATE lacks). No other policy
 //     applies: a second SEX that differs from keep's is added, and the
 //     validator reports it.
 //   - Every pointer to drop anywhere in the document, in typed fields and
@@ -282,7 +283,7 @@ func mergeSubstructures(keep, drop []*gedcom.Tag, fold *folder, once *onceRule, 
 				continue
 			}
 		} else if i := once.match(keepRoots, n); i >= 0 {
-			foldChildren(keepRoots[i], n)
+			foldCovered(keepRoots[i], n)
 			report.Folded = append(report.Folded, Fold{Drop: sub})
 			into = append(into, keepRoots[i])
 			continue
@@ -402,6 +403,20 @@ func sameTree(a, b *node, norm func(string) string) bool {
 	}
 	for i := range a.children {
 		if !sameTree(a.children[i], b.children[i], norm) {
+			return false
+		}
+	}
+	return true
+}
+
+// covers reports whether k writes d's line and, beneath it, a line covering
+// each line beneath d, so folding d into k's parent adds nothing k lacks.
+func covers(k, d *node) bool {
+	if k.tag.Level != d.tag.Level || k.tag.Tag != d.tag.Tag || k.tag.XRef != d.tag.XRef || k.tag.Value != d.tag.Value {
+		return false
+	}
+	for _, c := range d.children {
+		if !slices.ContainsFunc(k.children, func(x *node) bool { return covers(x, c) }) {
 			return false
 		}
 	}

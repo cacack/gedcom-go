@@ -479,9 +479,10 @@ What happens:
   lines the grammar of the document's version allows once, a `drop` line with
   the value of `keep`'s is folded into it: `1 SEX F` with a `2 SOUR` under it
   adds the citation under `keep`'s `1 SEX F`, and a line `keep`'s already
-  holds is not doubled. `report.Folded` lists each fold. When a line under it
-  that may occur only once differs (two `CHAN` with different `DATE`s), it is
-  added as before.
+  holds is not doubled, even when `keep`'s has more lines beneath it.
+  `report.Folded` lists each fold. When a line under it that may occur only
+  once differs (two `CHAN` with different `DATE`s, or a `DATE` with a `TIME`
+  `keep`'s lacks), it is added as before.
 - **With `FoldEvents`, the same event is written once.** Set
   `RecordMergeOptions.FoldEvents` and an event or attribute of `drop` (a
   structure the decoder reads into `Events` or `Attributes`, so not `CHAN`,
@@ -649,7 +650,9 @@ merged, report, err := merge.Media(doc, "@O1@", "@O2@", merge.RecordMergeOptions
 ```
 
 - **`FILE` may repeat.** A `FILE` of `drop` with the value of one of `keep`'s
-  is folded into it when the `FORM` and `TITL` under them agree. Any other is
+  is folded into it when the `FORM` and `TITL` under them agree; `keep`'s
+  may hold more beneath them, such as a `MEDI` under its `FORM`, but not
+  less or otherwise. Any other is
   added beside `keep`'s and also listed in `report.Conflicts` with
   `Carried` set, since the record now names two files; which one belongs is
   your call.
