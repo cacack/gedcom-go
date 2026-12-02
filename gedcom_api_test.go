@@ -991,3 +991,39 @@ func TestEncodeLineBreakSentinel(t *testing.T) {
 		t.Errorf("Encode() error = %v, want ErrLineBreak", err)
 	}
 }
+
+// TestLDSPlaceDetailRoundTrip70: a 7.0 MAP under an ordinance PLAC survives
+// the round trip (issue #1007).
+func TestLDSPlaceDetailRoundTrip70(t *testing.T) {
+	const in = "0 HEAD\n1 GEDC\n2 VERS 7.0\n" +
+		"0 @I1@ INDI\n1 BAPL\n2 PLAC Salt Lake City, Salt Lake, Utah, USA\n" +
+		"3 MAP\n4 LATI N40.7608\n4 LONG W111.8910\n0 TRLR\n"
+	gedcomtesting.AssertRoundTrip(t, []byte(in))
+}
+
+// TestSexDetailRoundTrip: a citation with PAGE and NOTE under SEX survives
+// the round trip in 5.5.1 and 7.0 (issue #1008).
+func TestSexDetailRoundTrip(t *testing.T) {
+	for _, vers := range []string{"5.5.1", "7.0"} {
+		t.Run(vers, func(t *testing.T) {
+			in := "0 HEAD\n1 GEDC\n2 VERS " + vers + "\n" +
+				"0 @I1@ INDI\n1 SEX M\n2 SOUR @S1@\n3 PAGE p. 12\n3 NOTE Recorded by the census taker\n" +
+				"0 @S1@ SOUR\n0 TRLR\n"
+			gedcomtesting.AssertRoundTrip(t, []byte(in))
+		})
+	}
+}
+
+// TestEventAttributeChildExtensionRoundTrip: extension subtags under an
+// event, an attribute and a CHIL survive the round trip in 5.5.1 and 7.0
+// (issue #1009).
+func TestEventAttributeChildExtensionRoundTrip(t *testing.T) {
+	for _, vers := range []string{"5.5.1", "7.0"} {
+		t.Run(vers, func(t *testing.T) {
+			in := "0 HEAD\n1 GEDC\n2 VERS " + vers + "\n" +
+				"0 @I1@ INDI\n1 BIRT\n2 DATE 1850\n2 _XYZ value\n3 _SUB x\n1 OCCU Farmer\n2 _XYZ attr\n1 FAMC @F1@\n" +
+				"0 @F1@ FAM\n1 CHIL @I1@\n2 _FREL Natural\n2 _XYZ child\n0 TRLR\n"
+			gedcomtesting.AssertRoundTrip(t, []byte(in))
+		})
+	}
+}

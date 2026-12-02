@@ -142,6 +142,7 @@ func (i *Individual) Clone() *Individual {
 		XRef:              i.XRef,
 		Restriction:       i.Restriction,
 		Sex:               i.Sex,
+		SexDetail:         cloneSexDetail(i.SexDetail),
 		ChildInFamilies:   cloneFamilyLinks(i.ChildInFamilies),
 		SpouseInFamilies:  cloneFamilyLinks(i.SpouseInFamilies),
 		NoteXRefs:         cloneStringSlice(i.NoteXRefs),
@@ -216,19 +217,20 @@ func (f *Family) Clone() *Family {
 	}
 
 	copied := &Family{
-		XRef:          f.XRef,
-		Restriction:   f.Restriction,
-		Husband:       f.Husband,
-		HusbandPhrase: f.HusbandPhrase,
-		Wife:          f.Wife,
-		WifePhrase:    f.WifePhrase,
-		Children:      cloneStringSlice(f.Children),
-		ChildLinks:    cloneChildLinks(f.ChildLinks),
-		NoteXRefs:     cloneStringSlice(f.NoteXRefs),
-		InlineNotes:   cloneStringSlice(f.InlineNotes),
-		RefNumbers:    cloneRefNumbers(f.RefNumbers),
-		UIDs:          cloneStringSlice(f.UIDs),
-		ExternalIDs:   cloneExternalIDs(f.ExternalIDs),
+		XRef:            f.XRef,
+		Restriction:     f.Restriction,
+		Husband:         f.Husband,
+		HusbandPhrase:   f.HusbandPhrase,
+		Wife:            f.Wife,
+		WifePhrase:      f.WifePhrase,
+		Children:        cloneStringSlice(f.Children),
+		ChildLinks:      cloneChildLinks(f.ChildLinks),
+		ChildExtensions: cloneChildExtensions(f.ChildExtensions),
+		NoteXRefs:       cloneStringSlice(f.NoteXRefs),
+		InlineNotes:     cloneStringSlice(f.InlineNotes),
+		RefNumbers:      cloneRefNumbers(f.RefNumbers),
+		UIDs:            cloneStringSlice(f.UIDs),
+		ExternalIDs:     cloneExternalIDs(f.ExternalIDs),
 	}
 
 	if f.Events != nil {
@@ -683,6 +685,25 @@ func cloneNameVariations(vs []*NameVariation) []*NameVariation {
 	return copied
 }
 
+// cloneSexDetail returns a deep copy of the substructures under SEX.
+func cloneSexDetail(d *SexDetail) *SexDetail {
+	if d == nil {
+		return nil
+	}
+	copied := &SexDetail{
+		Phrase:      d.Phrase,
+		NoteXRefs:   cloneStringSlice(d.NoteXRefs),
+		InlineNotes: cloneStringSlice(d.InlineNotes),
+	}
+	if d.SourceCitations != nil {
+		copied.SourceCitations = make([]*SourceCitation, len(d.SourceCitations))
+		for i, sc := range d.SourceCitations {
+			copied.SourceCitations[i] = cloneSourceCitation(sc)
+		}
+	}
+	return copied
+}
+
 func cloneAssociation(a *Association) *Association {
 	if a == nil {
 		return nil
@@ -743,6 +764,7 @@ func cloneEvent(e *Event) *Event {
 		Fax:                  cloneStringSlice(e.Fax),
 		Website:              cloneStringSlice(e.Website),
 		LineNumber:           e.LineNumber,
+		Tags:                 CloneTags(e.Tags),
 	}
 
 	copied.ParsedDate = cloneDate(e.ParsedDate)
@@ -806,6 +828,7 @@ func cloneAttribute(a *Attribute) *Attribute {
 		ParsedDate:           cloneDate(a.ParsedDate),
 		PlaceDetail:          clonePlaceDetail(a.PlaceDetail),
 		Address:              cloneAddress(a.Address),
+		Tags:                 CloneTags(a.Tags),
 	}
 
 	if a.SourceCitations != nil {
@@ -1029,6 +1052,7 @@ func cloneLDSOrdinance(ord *LDSOrdinance) *LDSOrdinance {
 		ParsedDate:  cloneDate(ord.ParsedDate),
 		Temple:      ord.Temple,
 		Place:       ord.Place,
+		PlaceDetail: clonePlaceDetail(ord.PlaceDetail),
 		Status:      ord.Status,
 		StatusDate:  ord.StatusDate,
 		StatusTime:  ord.StatusTime,
@@ -1098,6 +1122,18 @@ func cloneChildLinks(s []ChildLink) []ChildLink {
 	}
 	copied := make([]ChildLink, len(s))
 	copy(copied, s)
+	return copied
+}
+
+// cloneChildExtensions returns a deep copy of s, its Tags included.
+func cloneChildExtensions(s []ChildExtension) []ChildExtension {
+	if s == nil {
+		return nil
+	}
+	copied := make([]ChildExtension, len(s))
+	for i, ext := range s {
+		copied[i] = ChildExtension{XRef: ext.XRef, Tags: CloneTags(ext.Tags)}
+	}
 	return copied
 }
 

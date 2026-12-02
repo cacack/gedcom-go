@@ -85,6 +85,28 @@ if cite.Data != nil {
 }
 ```
 
+Events and attributes keep theirs the same way, in `Event.Tags` and
+`Attribute.Tags`, at levels relative to the event or attribute line (`_UID`
+is not among them, since `UIDs` types it), written back after the typed lines.
+A family's `CHIL` line keeps its extension subtags other than `_FREL` and
+`_MREL` in `Family.ChildExtensions`, one `ChildExtension` per `CHIL` that has
+any, naming the child by `XRef` and holding the subtags at levels relative to
+`CHIL`. The encoder writes each under the first `CHIL` of that child not
+already given one, after its `_FREL` and `_MREL`:
+
+```go
+for _, e := range indi.Events {
+    for _, t := range e.Tags {
+        if t.Level == 1 && t.Tag == "_XYZ" {
+            fmt.Println(e.Type, "extension:", t.Value)
+        }
+    }
+}
+for _, ext := range fam.ChildExtensions {
+    fmt.Println(ext.XRef, "has", len(ext.Tags), "extension lines")
+}
+```
+
 ## Vendor detection
 
 The originating software is detected from the header's `HEAD.SOUR` subtree and

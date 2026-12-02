@@ -113,9 +113,10 @@ type PlaceDetail struct {
 
 // Event represents a life event with date, place, and source information.
 //
-// An event carries no raw-tag store of its own: Record.Tags is the single
-// store for an event's unknown or custom subtags, and is what governs what a
-// decoded record writes (see Record.Tags).
+// Record.Tags remains the lossless store for everything under an event, and
+// is what governs what a decoded record writes (see Record.Tags). The event's
+// own Tags hold copies of just its untyped extension subtags, so a record
+// written from its entity keeps them.
 type Event struct {
 	// Type is the event type (birth, death, marriage, etc.)
 	Type EventType `json:",omitempty"`
@@ -271,6 +272,23 @@ type Event struct {
 	// order, which their two slices do not. It is a property of the source
 	// text: edits do not update it and the encoder does not read it.
 	LineNumber int `json:",omitempty"`
+
+	// Tags are the event's extension subtags that have no typed field (a
+	// leading underscore, other than _UID), each with its subordinate lines,
+	// such as an application's "_XYZ value" under BIRT. Levels are relative
+	// to the event: its own line is level 0, so a direct subtag is level 1
+	// (unlike Record.Tags, whose levels are absolute). The decoder fills it
+	// with copies of the raw lines, values as written, and the encoder writes
+	// it after the typed lines, re-levelled under the event. Only level-1
+	// extension tags and their subordinates are written from it: a standard
+	// tag, and any line before the first level-1 tag, is ignored.
+	//
+	// Like every typed field, it is written only when the record is written
+	// from its entity: while Record.Tags is non-empty the encoder writes those
+	// lines instead (see the encoder package, "Raw Tags Are Authoritative"), so
+	// an edit here reaches the output after encoder.SyncTags or with
+	// Record.Tags cleared.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // PlaceName returns PlaceDetail.Name, or "" when no place is recorded.

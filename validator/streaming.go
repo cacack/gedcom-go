@@ -244,6 +244,10 @@ func (sv *StreamingValidator) collectIndividualSubstructureNotes(ind *gedcom.Ind
 			sv.collectCitationNotes(ind.XRef, prefix, name.SourceCitations)
 		}
 	}
+	if ind.SexDetail != nil {
+		sv.collectNoteXRefs(ind.XRef, "SexDetail.", ind.SexDetail.NoteXRefs)
+		sv.collectCitationNotes(ind.XRef, "SexDetail.", ind.SexDetail.SourceCitations)
+	}
 	sv.collectCitationNotes(ind.XRef, "", ind.SourceCitations)
 	sv.collectAssociationNotes(ind.XRef, "", ind.Associations)
 	sv.collectMediaLinkNotes(ind.XRef, "", ind.Media)
@@ -373,11 +377,14 @@ func (sv *StreamingValidator) collectCitationNotes(recordXRef, prefix string, ci
 	}
 }
 
-// collectLDSOrdinanceNotes collects the note pointers on each LDS ordinance.
+// collectLDSOrdinanceNotes collects the note pointers on each LDS ordinance
+// and on its PLAC.
 func (sv *StreamingValidator) collectLDSOrdinanceNotes(recordXRef string, ords []*gedcom.LDSOrdinance) {
 	for i, ord := range ords {
 		if ord != nil {
-			sv.collectNoteXRefs(recordXRef, fmt.Sprintf("LDSOrdinances[%d].", i), ord.NoteXRefs)
+			prefix := fmt.Sprintf("LDSOrdinances[%d].", i)
+			sv.collectNoteXRefs(recordXRef, prefix, ord.NoteXRefs)
+			sv.collectPlaceDetailNotes(recordXRef, prefix, ord.PlaceDetail)
 		}
 	}
 }

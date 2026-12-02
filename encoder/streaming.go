@@ -150,7 +150,7 @@ func (e *StreamEncoder) WriteHeader(h *gedcom.Header) error {
 	e.options.inlineMedia = e.inlineMedia
 	e.options.attachLayout(e.layout)
 
-	if err := writeHeader(e.writer, h, e.options); err != nil {
+	if err := writeHeader(e.writer, h, nil, e.options); err != nil {
 		e.err = err
 		return err
 	}

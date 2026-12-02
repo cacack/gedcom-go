@@ -39,6 +39,15 @@ type Family struct {
 	// edits reach the output only through encoder.SyncTags. See ChildLink.
 	ChildLinks []ChildLink `json:",omitempty"`
 
+	// ChildExtensions are the extension subtags under a CHIL line other than
+	// _FREL and _MREL (which ChildLinks types), in file order. A CHIL with
+	// none has no entry. The encoder writes each entry under the first CHIL
+	// in Children with the same XRef that has no entry yet, after its _FREL
+	// and _MREL; an entry whose XRef is not in Children is not written. On a
+	// decoded family, edits reach the output only through encoder.SyncTags.
+	// See ChildExtension.
+	ChildExtensions []ChildExtension `json:",omitempty"`
+
 	// Events contains family events (marriage, divorce, etc.) in file order.
 	//
 	// It also holds GEDCOM 7.0 negative assertions (n NO <EVENT>), decoded as
@@ -120,6 +129,28 @@ type ChildLink struct {
 	// MotherRelation is the _MREL value: the child's relationship to the
 	// family's wife.
 	MotherRelation string `json:",omitempty"`
+}
+
+// ChildExtension holds the extension subtags under one CHIL line of a family
+// that have no typed field, such as an application's "_XYZ value":
+//
+//	1 CHIL @I3@
+//	2 _XYZ value
+//	3 _SUB x
+//
+// It is kept apart from ChildLink so that ChildLink, which holds only
+// strings, stays comparable.
+type ChildExtension struct {
+	// XRef is the child the subtags belong to, matching an entry in
+	// Family.Children.
+	XRef string `json:",omitempty"`
+
+	// Tags are the extension subtags (a leading underscore, other than _FREL
+	// and _MREL), each with its subordinate lines, at levels relative to the
+	// CHIL line: it is level 0, so a direct subtag is level 1. The decoder
+	// fills it with copies of the raw lines. Only level-1 extension tags and
+	// their subordinates are written from it, as for Event.Tags.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // LinkForChild returns the first ChildLink whose XRef is xref, or nil if the

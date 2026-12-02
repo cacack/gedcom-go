@@ -513,6 +513,10 @@ func walkIndividual(i *Individual, cb refCallback) {
 		walkPersonalName(n, cb)
 	}
 	walkNotes(i.NoteXRefs, cb)
+	if i.SexDetail != nil {
+		walkNotes(i.SexDetail.NoteXRefs, cb)
+		walkCitations(i.SexDetail.SourceCitations, cb)
+	}
 	walkAssociations(i.Associations, cb)
 	walkCitations(i.SourceCitations, cb)
 	walkMediaLinks(i.Media, cb)
@@ -541,6 +545,12 @@ func walkFamily(f *Family, cb refCallback) {
 	}
 	for k := range f.ChildLinks {
 		cb(&f.ChildLinks[k].XRef)
+	}
+	for k := range f.ChildExtensions {
+		cb(&f.ChildExtensions[k].XRef)
+		for _, t := range f.ChildExtensions[k].Tags {
+			walkTag(t, cb)
+		}
 	}
 	walkNotes(f.NoteXRefs, cb)
 	walkCitations(f.SourceCitations, cb)
@@ -681,6 +691,11 @@ func walkEvent(e *Event, cb refCallback) {
 	walkMediaLinks(e.Media, cb)
 	walkAssociations(e.Associations, cb)
 	cb(&e.FamilyXRef)
+	// Copies of the raw lines, not aliases of Record.Tags, so walking them
+	// visits each pointer once.
+	for _, t := range e.Tags {
+		walkTag(t, cb)
+	}
 }
 
 func walkAttribute(a *Attribute, cb refCallback) {
@@ -692,6 +707,11 @@ func walkAttribute(a *Attribute, cb refCallback) {
 	walkCitations(a.SourceCitations, cb)
 	walkMediaLinks(a.Media, cb)
 	walkAssociations(a.Associations, cb)
+	// Copies of the raw lines, not aliases of Record.Tags, so walking them
+	// visits each pointer once.
+	for _, t := range a.Tags {
+		walkTag(t, cb)
+	}
 }
 
 func walkCitations(citations []*SourceCitation, cb refCallback) {
@@ -746,7 +766,8 @@ func walkAssociations(assocs []*Association, cb refCallback) {
 	}
 }
 
-// walkLDSOrdinances visits an ordinance's FAMC pointer and its notes.
+// walkLDSOrdinances visits an ordinance's FAMC pointer, its notes and its
+// PLAC's notes.
 func walkLDSOrdinances(ords []*LDSOrdinance, cb refCallback) {
 	for _, ord := range ords {
 		if ord == nil {
@@ -754,6 +775,7 @@ func walkLDSOrdinances(ords []*LDSOrdinance, cb refCallback) {
 		}
 		cb(&ord.FamilyXRef)
 		walkNotes(ord.NoteXRefs, cb)
+		walkPlaceDetail(ord.PlaceDetail, cb)
 	}
 }
 

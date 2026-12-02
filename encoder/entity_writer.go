@@ -230,9 +230,7 @@ func individualToTags(indi *gedcom.Individual, opts *EncodeOptions) []*gedcom.Ta
 	}
 
 	// Sex (level 1)
-	if indi.Sex != "" {
-		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "SEX", Value: opts.text(indi.Sex)})
-	}
+	tags = append(tags, sexToTags(indi, opts)...)
 
 	// Events (level 1) - BIRT, DEAT, etc.
 	for _, event := range indi.Events {
@@ -786,33 +784,49 @@ func mediaObjectToTags(media *gedcom.MediaObject, opts *EncodeOptions) []*gedcom
 // childrenToTags converts a family's Children to CHIL tags. Each ChildLink
 // is written beneath the first CHIL of its XRef not already given one, as
 // _FREL and _MREL; a link whose XRef is not among Children is not written.
+// Each ChildExtension is matched to a CHIL by the same rule and its Tags
+// written after them (#1009).
 func childrenToTags(fam *gedcom.Family, opts *EncodeOptions) []*gedcom.Tag {
 	var tags []*gedcom.Tag
-	// pending queues each child's links in order, so matching is linear in
-	// the family size rather than children x links.
-	var pending map[string][]gedcom.ChildLink
-	if len(fam.ChildLinks) > 0 {
-		pending = make(map[string][]gedcom.ChildLink, len(fam.ChildLinks))
-		for _, link := range fam.ChildLinks {
-			pending[link.XRef] = append(pending[link.XRef], link)
-		}
-	}
+	// The queues hold each child's entries in order, so matching is linear
+	// in the family size rather than children x entries.
+	links := queueByXRef(fam.ChildLinks, func(l gedcom.ChildLink) string { return l.XRef })
+	extensions := queueByXRef(fam.ChildExtensions, func(e gedcom.ChildExtension) string { return e.XRef })
 	for _, child := range fam.Children {
 		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "CHIL", Value: child})
-		queue := pending[child]
-		if len(queue) == 0 {
-			continue
+		if queue := links[child]; len(queue) > 0 {
+			link := queue[0]
+			links[child] = queue[1:]
+			if link.FatherRelation != "" {
+				tags = append(tags, &gedcom.Tag{Level: 2, Tag: "_FREL", Value: opts.text(link.FatherRelation)})
+			}
+			if link.MotherRelation != "" {
+				tags = append(tags, &gedcom.Tag{Level: 2, Tag: "_MREL", Value: opts.text(link.MotherRelation)})
+			}
 		}
-		link := queue[0]
-		pending[child] = queue[1:]
-		if link.FatherRelation != "" {
-			tags = append(tags, &gedcom.Tag{Level: 2, Tag: "_FREL", Value: opts.text(link.FatherRelation)})
-		}
-		if link.MotherRelation != "" {
-			tags = append(tags, &gedcom.Tag{Level: 2, Tag: "_MREL", Value: opts.text(link.MotherRelation)})
+		if queue := extensions[child]; len(queue) > 0 {
+			extensions[child] = queue[1:]
+			tags = append(tags, relativeExtensionTags(queue[0].Tags, typedChildExtensionTags, 1)...)
 		}
 	}
 	return tags
+}
+
+// typedChildExtensionTags are the extension subtags of a CHIL that ChildLink
+// holds in a field, so ownExtensionBlocks skips them in ChildExtension.Tags.
+var typedChildExtensionTags = map[string]bool{"_FREL": true, "_MREL": true}
+
+// queueByXRef groups s by each entry's XRef (key), keeping file order within
+// a group, or returns nil for an empty s.
+func queueByXRef[T any](s []T, key func(T) string) map[string][]T {
+	if len(s) == 0 {
+		return nil
+	}
+	queues := make(map[string][]T, len(s))
+	for _, v := range s {
+		queues[key(v)] = append(queues[key(v)], v)
+	}
+	return queues
 }
 
 // nameToTags converts a PersonalName to GEDCOM tags at the specified level.
@@ -1130,7 +1144,25 @@ func eventToTags(event *gedcom.Event, level int, opts *EncodeOptions) []*gedcom.
 		}
 	}
 
-	return tags
+	return append(tags, relativeExtensionTags(event.Tags, typedEventExtensionTags, level)...)
+}
+
+// typedEventExtensionTags are the extension subtags an event or attribute
+// holds in a field, so ownExtensionBlocks skips them in Event.Tags and
+// Attribute.Tags. Keep in step with uidsToTags (_UID).
+var typedEventExtensionTags = map[string]bool{"_UID": true}
+
+// relativeExtensionTags returns the level-1 extension blocks of tags, whose
+// levels are relative to their owner (ownExtensionBlocks), as copies
+// re-levelled under an owner line at level.
+func relativeExtensionTags(tags []*gedcom.Tag, typed map[string]bool, level int) []*gedcom.Tag {
+	var out []*gedcom.Tag
+	for _, t := range ownExtensionBlocks(tags, typed) {
+		relevelled := *t
+		relevelled.Level += level
+		out = append(out, &relevelled)
+	}
+	return out
 }
 
 // withSpouseAges inserts the spouse ages of FAMILY_EVENT_DETAIL (HUSB and
@@ -1184,7 +1216,7 @@ func attributeToTags(attr *gedcom.Attribute, level int, opts *EncodeOptions) []*
 	tags := textToTags(attr.Value, level, string(attr.Type), opts)
 
 	// Subordinate tags at level+1
-	return append(tags, eventDetailToTags(&eventDetail{
+	tags = append(tags, eventDetailToTags(&eventDetail{
 		date:                 attr.Date,
 		parsedDate:           attr.ParsedDate,
 		placeDetail:          attr.PlaceDetail,
@@ -1209,6 +1241,9 @@ func attributeToTags(attr *gedcom.Attribute, level int, opts *EncodeOptions) []*
 		sourceCitations:      attr.SourceCitations,
 		media:                attr.Media,
 	}, level+1, opts)...)
+
+	// Untyped extension subtags (#1009), relative to the attribute.
+	return append(tags, relativeExtensionTags(attr.Tags, typedEventExtensionTags, level)...)
 }
 
 // sourceCitationToTags converts a SourceCitation to GEDCOM tags at the specified level.
@@ -1266,11 +1301,7 @@ func sourceCitationToTags(cite *gedcom.SourceCitation, level int, opts *EncodeOp
 
 	// Untyped extension subtags (#864), relative to the citation, re-levelled
 	// under its SOUR line.
-	for _, t := range ownExtensionBlocks(cite.Tags, typedCitationExtensionTags) {
-		relevelled := *t
-		relevelled.Level += level
-		tags = append(tags, &relevelled)
-	}
+	tags = append(tags, relativeExtensionTags(cite.Tags, typedCitationExtensionTags, level)...)
 
 	return tags
 }
@@ -1313,11 +1344,7 @@ func sourceCitationDataToTags(data *gedcom.SourceCitationData, level int, opts *
 	}
 
 	// Extension subtags (#974), relative to DATA, re-levelled under it.
-	for _, t := range ownExtensionBlocks(data.Tags, nil) {
-		relevelled := *t
-		relevelled.Level += level
-		tags = append(tags, &relevelled)
-	}
+	tags = append(tags, relativeExtensionTags(data.Tags, nil, level)...)
 
 	return tags
 }
@@ -1460,9 +1487,7 @@ func ldsOrdinanceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "TEMP", Value: opts.text(ord.Temple)})
 	}
 
-	if ord.Place != "" {
-		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "PLAC", Value: opts.text(ord.Place)})
-	}
+	tags = append(tags, ldsPlaceToTags(ord, level+1, opts)...)
 
 	tags = append(tags, ldsStatusToTags(ord, level+1, opts)...)
 
@@ -1475,6 +1500,23 @@ func ldsOrdinanceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions
 	tags = append(tags, notesToTags(ord.NoteXRefs, ord.InlineNotes, level+1, opts)...)
 
 	return tags
+}
+
+// ldsPlaceToTags writes an ordinance's PLAC at level (issue #1007). Place is
+// authoritative for the line: it is written only when Place is non-empty, with
+// Place as its value, so clearing or editing Place on a decoded ordinance
+// still clears or edits the line. PlaceDetail supplies only the substructures
+// (FORM, MAP, EXID, NOTE) and its Name is ignored.
+func ldsPlaceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions) []*gedcom.Tag {
+	if ord.Place == "" {
+		return nil
+	}
+	detail := gedcom.PlaceDetail{}
+	if ord.PlaceDetail != nil {
+		detail = *ord.PlaceDetail
+	}
+	detail.Name = ord.Place
+	return placeToTags(&detail, level, opts)
 }
 
 // ldsStatusToTags writes an ordinance's STAT at level (issue #740), with its
@@ -1519,6 +1561,24 @@ func familyLinkToTags(link *gedcom.FamilyLink, tagName string, level int, opts *
 	// Notes - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesToTags(link.NoteXRefs, link.InlineNotes, level+1, opts)...)
 
+	return tags
+}
+
+// sexToTags writes an individual's SEX at level 1 (issue #1008). Sex is
+// authoritative for the line: it is written only when Sex is non-empty, with
+// Sex as its value. SexDetail supplies the substructures beneath it.
+func sexToTags(indi *gedcom.Individual, opts *EncodeOptions) []*gedcom.Tag {
+	if indi.Sex == "" {
+		return nil
+	}
+	tags := []*gedcom.Tag{{Level: 1, Tag: "SEX", Value: opts.text(indi.Sex)}}
+	if d := indi.SexDetail; d != nil {
+		tags = appendPhrase(tags, d.Phrase, 2, opts)
+		for _, cite := range d.SourceCitations {
+			tags = append(tags, sourceCitationToTags(cite, 2, opts)...)
+		}
+		tags = append(tags, notesToTags(d.NoteXRefs, d.InlineNotes, 2, opts)...)
+	}
 	return tags
 }
 
@@ -1890,7 +1950,8 @@ func entityOwnTags(entity any) []*gedcom.Tag {
 // typed names the extensions the owner holds in a field; they are written from
 // that field, and writing them from Tags too would duplicate or resurrect
 // them. Anything before the first level-1 tag is skipped. Record entities
-// (entityOwnTags) and SourceCitation.Tags share this rule.
+// (entityOwnTags) and every relative Tags field (relativeExtensionTags) share
+// this rule.
 func ownExtensionBlocks(tags []*gedcom.Tag, typed map[string]bool) []*gedcom.Tag {
 	var out []*gedcom.Tag
 	keep := false

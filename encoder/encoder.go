@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -46,7 +47,12 @@ var ErrLineBreak = errors.New("line break in tag or cross-reference identifier")
 //     differently: one with a further "@" inside ("@A@ SUBM @B@" reads as
 //     "@A@" of type SUBM), with no ASCII space among its whitespace, or
 //     opening "@ " ("@ I1@" reads as "@" of type "I1@"). A 5.5 spaced
-//     identifier such as "@I 1@" reads back whole and is accepted.
+//     identifier such as "@I 1@" reads back whole and is accepted;
+//   - a [gedcom.SchemaDefinition] mapping written as SCHMA.TAG whose tag
+//     name is empty or holds whitespace, or whose URI is empty or has
+//     leading or trailing whitespace -- the decoder splits the TAG payload
+//     at its first space and trims both halves, so the mapping would read
+//     back changed or be dropped.
 //
 // A record identifier with no closing "@" is accepted only in the shape the
 // decoder itself recovers from such input ("@I1", no whitespace and no
@@ -94,7 +100,7 @@ func EncodeWithOptions(w io.Writer, doc *gedcom.Document, opts *EncodeOptions) e
 	opts.attachLayout(doc.Layout)
 
 	// Write header
-	if err := writeHeader(w, doc.Header, opts); err != nil {
+	if err := writeHeader(w, doc.Header, doc.Schema, opts); err != nil {
 		return err
 	}
 
@@ -133,7 +139,10 @@ func EncodeWithOptions(w io.Writer, doc *gedcom.Document, opts *EncodeOptions) e
 // records "input ANSEL -> output UTF-8" as an acceptable normalization.
 const writtenEncoding = gedcom.EncodingUTF8
 
-func writeHeader(w io.Writer, header *gedcom.Header, opts *EncodeOptions) error {
+// writeHeader writes header. schema is the document's, written as SCHMA when
+// the header is built from its typed fields; a header with raw tags carries
+// its own SCHMA, and a streamed header has no document, so schema is nil.
+func writeHeader(w io.Writer, header *gedcom.Header, schema *gedcom.SchemaDefinition, opts *EncodeOptions) error {
 	// A document assembled in memory may carry no header at all. Encoding it as
 	// an empty one keeps every header field on a single code path, so options
 	// like TargetVersion still apply.
@@ -153,7 +162,7 @@ func writeHeader(w io.Writer, header *gedcom.Header, opts *EncodeOptions) error 
 		return inRecord("HEAD", writeHeaderTags(w, header.Tags, opts))
 	}
 
-	return inRecord("HEAD", writeHeaderFields(w, header, opts))
+	return inRecord("HEAD", writeHeaderFields(w, header, schema, opts))
 }
 
 // writeHeadLine writes "0 HEAD", after the byte order mark and from its
@@ -368,13 +377,19 @@ func headerTagOverride(tag *gedcom.Tag, inGEDC bool, opts *EncodeOptions) (strin
 	return "", false
 }
 
-// writeHeaderFields reconstructs a header from the typed fields. This is the
-// hand-built path: a document assembled in memory has no raw tags to preserve.
-func writeHeaderFields(w io.Writer, header *gedcom.Header, opts *EncodeOptions) error {
+// writeHeaderFields reconstructs a header from the typed fields and the
+// document's schema. This is the hand-built path: a document assembled in
+// memory has no raw tags to preserve.
+func writeHeaderFields(w io.Writer, header *gedcom.Header, schema *gedcom.SchemaDefinition, opts *EncodeOptions) error {
 	tags, err := headerFieldTags(header, opts)
 	if err != nil {
 		return err
 	}
+	schemaTags, err := schemaTags(schema, opts)
+	if err != nil {
+		return err
+	}
+	tags = insertAfterGEDC(tags, schemaTags)
 	// LANG closes both orders headerFieldTags returns, and PLAC follows LANG in
 	// the 5.5, 5.5.1 and 7.0 grammars alike, so appending is grammar order.
 	tags = append(tags, placeFormTags(header, opts)...)
@@ -384,6 +399,65 @@ func writeHeaderFields(w io.Writer, header *gedcom.Header, opts *EncodeOptions) 
 		}
 	}
 	return nil
+}
+
+// schemaTags returns the SCHMA structure Document.Schema is written as on the
+// hand-built path: "1 SCHMA" and one "2 TAG <tag> <uri>" per mapping, sorted by
+// tag so the output is deterministic (issue #1010). It is nil for output other
+// than 7.0, which has no SCHMA, and for a schema with no mappings.
+//
+// Like placeFormTags it lives outside headerFieldTags because SyncTags shares
+// that function: on a decoded header Schema is a read view of Tags.
+//
+// A TAG payload is a tag name and a URI, not text, so like the SUBM pointer a
+// line break in either has no CONT form and is rejected, as is a mapping the
+// decoder would read back changed (ErrMalformedLine).
+func schemaTags(schema *gedcom.SchemaDefinition, opts *EncodeOptions) ([]*gedcom.Tag, error) {
+	if schema == nil || len(schema.TagMappings) == 0 || !opts.is70() {
+		return nil, nil
+	}
+	names := make([]string, 0, len(schema.TagMappings))
+	for name := range schema.TagMappings {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+
+	tags := []*gedcom.Tag{{Level: 1, Tag: "SCHMA"}}
+	for _, name := range names {
+		uri := schema.TagMappings[name]
+		value := name + " " + uri
+		if hasLineBreak(value) {
+			return nil, fmt.Errorf("level 2 SCHMA.TAG %q: %w", value, ErrLineBreak)
+		}
+		if name == "" || strings.ContainsFunc(name, unicode.IsSpace) || uri == "" || strings.TrimSpace(uri) != uri {
+			return nil, fmt.Errorf("level 2 SCHMA.TAG %q: mapping does not read back as written: %w", value, ErrMalformedLine)
+		}
+		tags = append(tags, &gedcom.Tag{Level: 2, Tag: "TAG", Value: value})
+	}
+	return tags, nil
+}
+
+// insertAfterGEDC returns tags with extra inserted after the GEDC structure,
+// where the 7.0 grammar puts SCHMA. extra is only ever non-empty for 7.0
+// output, whose GEDC headerFieldTags writes first.
+func insertAfterGEDC(tags, extra []*gedcom.Tag) []*gedcom.Tag {
+	if len(extra) == 0 {
+		return tags
+	}
+	at := 0
+	for i, tag := range tags {
+		if tag.Level == 1 && tag.Tag == "GEDC" {
+			at = i + 1
+			for at < len(tags) && tags[at].Level > 1 {
+				at++
+			}
+			break
+		}
+	}
+	out := make([]*gedcom.Tag, 0, len(tags)+len(extra))
+	out = append(out, tags[:at]...)
+	out = append(out, extra...)
+	return append(out, tags[at:]...)
 }
 
 // placeFormTags returns the PLAC.FORM pair Header.PlaceForm is written as on

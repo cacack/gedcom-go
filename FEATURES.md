@@ -163,7 +163,8 @@ uses any 7.0-only feature the library models: `SCHMA`, `SNOTE` records, `EXID`,
 (`TRAN`), association `PHRASE` and the other typed `PHRASE` fields, media
 `CROP`, media-file `TRAN`, `SNOTE` references, on source citations
 `TEXT.MIME`/`LANG`, `EVEN`/`ROLE` `PHRASE`, `DATA.DATE` `TIME`/`PHRASE` and
-media `CROP`, `PLAC` `EXID`, repeated name pieces, and the `MIME`/`LANG`/`TRAN`
+media `CROP`, `PLAC` `EXID`, any substructure under an LDS ordinance `PLAC`,
+repeated name pieces, and the `MIME`/`LANG`/`TRAN`
 of an individual's inline `NOTE`. INT (interpreted) dates and non-Gregorian calendars are **not** 7.0
 triggers — both are valid in 5.5.1.
 
@@ -201,8 +202,11 @@ Extension tags without a typed field stay on the entity that holds them: a
 record's in its `Tags`, and a source citation's (such as an application's
 `_RESN`) in `SourceCitation.Tags`, at levels relative to the citation, and
 one under a citation's `DATA` (such as Ancestry's `_WWW`) in
-`SourceCitationData.Tags`, at levels relative to `DATA`. The encoder writes
-all three back when a record is written from its entity.
+`SourceCitationData.Tags`, at levels relative to `DATA`. An event's and an
+attribute's are in `Event.Tags` and `Attribute.Tags`, at levels relative to
+the event or attribute line, and a family `CHIL`'s other than `_FREL` and
+`_MREL` in `Family.ChildExtensions`, at levels relative to `CHIL`. The encoder
+writes them all back when a record is written from its entity.
 
 ### Ancestry.com Extensions
 
@@ -303,6 +307,12 @@ if doc.Schema != nil {
 | TagMappings | Map of tag names to URIs (e.g., `_SKYPEID` → `http://xmlns.com/foaf/0.1/skypeID`) |
 
 The schema is parsed from the GEDCOM 7.0 header's SCHMA structure and stored in `Document.Schema`. For GEDCOM 5.5/5.5.1 files, `Document.Schema` is nil.
+
+A document built in memory (a header with no `Tags`) declares its extension
+tags by setting `Document.Schema`: 7.0 output writes it as `1 SCHMA` right after
+`GEDC`, with one `2 TAG <tag> <uri>` line per mapping sorted by tag, and
+decoding the output gives back the same `Schema`. 5.5 and 5.5.1 output writes
+no `SCHMA`.
 
 ### Shared Notes (SNOTE)
 
@@ -1059,7 +1069,8 @@ for _, m := range d.Modified {
   what a decoded header is encoded from (see the `encoder` package docs)
 - A header built in memory, with no `Tags`, is encoded from its scalar fields
   and `PlaceForm`, which is written as `PLAC.FORM` after `LANG`, so a
-  document can state its default place hierarchy once
+  document can state its default place hierarchy once; for 7.0 output the
+  document's `Schema` is written as `SCHMA` after `GEDC`
 
 ### Individuals (INDI)
 
@@ -1068,12 +1079,12 @@ for _, m := range d.Modified {
   a 7.0 list such as `CONFIDENTIAL, LOCKED`)
 - Names with components (given, surname, prefix, suffix, nickname)
 - Name types (birth, married, aka)
-- Sex (M/F/X/U)
+- Sex (M/F/X/U), with the source citations, notes and `PHRASE` producers write beneath `SEX` in `SexDetail` (no GEDCOM version defines them; the opt-in grammar check reports them as `UNEXPECTED_SUBSTRUCTURE`)
 - Events (see Events section)
 - Attributes (see Attributes section)
 - Family links (FAMC, FAMS) with per-link notes; pedigree types on FAMC
 - Associations (ASSO) with roles (`RELA`/`ROLE`) and the 5.5 record `TYPE` (`Association.RecordType`)
-- LDS ordinances (BAPL, CONL, ENDL, SLGC), with the status date (`STAT.DATE`, `StatusDate`/`StatusTime`)
+- LDS ordinances (BAPL, CONL, ENDL, SLGC), with the status date (`STAT.DATE`, `StatusDate`/`StatusTime`) and the place's substructures (`PLAC` `MAP`/`LATI`/`LONG`, `FORM`, `EXID`, `NOTE` in `PlaceDetail`)
 - Source citations
 - Notes and multimedia references
 - Change dates (CHAN)
@@ -1348,10 +1359,13 @@ leaves it nil emits no `PLAC` line at all, in memory-visible silence. Setting an
 empty name on an event that has no carrier is therefore a no-op; to clear a place
 that is already recorded, assign `PlaceDetail = nil`.
 
-`LDSOrdinance.Place` is a separate scalar with no `PlaceDetail` twin and is
-unaffected by any of the above. That asymmetry is deliberate; see
-[Accepted Asymmetries](docs/governance/policies/api-stability.md#accepted-asymmetries)
-for what it costs and why closing it later would be additive.
+An LDS ordinance carries its place differently. `LDSOrdinance.Place` is
+authoritative for the `PLAC` line: the encoder writes it only when `Place` is
+non-empty, with `Place` as its value, so clearing `Place` clears the line.
+`LDSOrdinance.PlaceDetail` holds the 7.0 substructures beneath it (`FORM`,
+`MAP` with `LATI`/`LONG`, `EXID`, `NOTE`); the decoder fills both from the same
+line, and the encoder writes the substructures beneath the `PLAC` and ignores
+`PlaceDetail.Name`.
 
 ### Place Parts and FORM Labels
 
@@ -1421,7 +1435,7 @@ The raw text is preserved on the record regardless (ADR 0003), so the warning is
 
 Before v3.0.0 `LATI` and `LONG` received no decode-time validation at all, so a document with out-of-range or axis-swapped coordinates produces warnings it did not produce before. Callers asserting on exact diagnostic counts should expect this.
 
-`LDSOrdinance.Place` is a scalar with no `PlaceDetail` twin, so an ordinance `PLAC` carries no typed `MAP` and is not checked.
+A `MAP` under an LDS ordinance `PLAC` is typed in `LDSOrdinance.PlaceDetail` and checked the same way.
 
 ## Address Structure
 

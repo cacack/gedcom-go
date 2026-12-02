@@ -299,6 +299,10 @@ caller relying on the old behaviour now sees.
 | `converter` writes DATE values in their 7.0 written form ([#987](https://github.com/cacack/gedcom-go/issues/987)) | v3.20.0 | A conformance fix, listed because converter output and `ConversionReport` change on unchanged input. Old: `Convert` to 7.0 kept a `DATE` or `SDATE` value's case and leading zeros as written, so `abt 1923` and `07 Jun 1882` reached the 7.0 output unchanged and `ConversionReport.ValidationIssues` gained a `DATE_CASE` warning per such date. New: every value `gedcom.ParseDate` reads is spelled as `gedcom.Date.WrittenForm(gedcom.Version70)` gives it (`ABT 1923`, `7 JUN 1882`, `BET 1 JAN 1900 AND 5 FEB 1901`), in the raw tags and the typed `Date`, `SortDate`, `ParsedDate.Original` and `ChangeDate`/`CreationDate` `Date` alike; phrase text is copied as written (`INT 7 jun 1882 (about then)` becomes `DATE 7 JUN 1882` with `PHRASE about then`). Each rewrite is a `Normalized` note and counts in the new `DATE_WRITTEN_FORM_CONVERTED` transformation, and those dates no longer give `DATE_CASE` or `DATE_LEADING_ZERO`. A value `ParseDate` rejects (`June 1880`) is left as written. Conversions to 5.5 and 5.5.1 are unchanged. A caller with golden output or report-count tests sees the difference; one that upper-cased dates itself after converting can stop. |
 | `validator` reports a 5.5-only date form in a GEDCOM 7.0 `DATE` ([#986](https://github.com/cacack/gedcom-go/issues/986)) | v3.20.0 | A conformance fix in the category of the [#983](https://github.com/cacack/gedcom-go/issues/983) row: it changes the issues a document produces, not its contents, and `apidiff` sees only the added `CodeDateV5Form`. Old: in a 7.0 document a `DATE` that parses but holds a dual year (`21 FEB 1750/51`), a `B.C.`, `BC` or `B.C.E.` epoch, an `@#D…@` calendar escape, a date phrase (`(unknown)`) or an `INT` date was reported by no check, though 7.0 removed those forms. New: `ValidateAll`, `Validate` and `QualityReport` report it as a `DATE_V5_FORM` warning, one per value, naming the forms in `Details["forms"]` and giving the 7.0 form in `Details["v7"]` and `Details["phrase"]` where one exists (none on a `DateExact` slot such as `CHAN.DATE`; [SI-002](spec-interpretation.md), [SI-015](spec-interpretation.md)); `StreamingValidator` reports it when `StreamingOptions.Version` is 7.0. The warning shows at the default `StrictnessNormal`. No 7.0 file in `testdata` holds such a date. 5.5, 5.5.1 and unknown-version documents are unchanged when validated as they are, but `converter.Convert` to 7.0 leaves a dual year, and an `INT` date it cannot move to a `PHRASE` (one on `CHAN.DATE`), as written, so its `ConversionReport.ValidationIssues` gains a `DATE_V5_FORM` warning per such value. A value `ParseDate` rejects is still only `INVALID_DATE`. Skip the code with `ValidateOptions.SkipRules` (or filter streamed, quality-report and conversion issues by `Code`) to keep the old results. |
 | `validator` `UNREASONABLE_PARENT_AGE` skips a child linked to the parent's family by a non-birth pedigree ([#994](https://github.com/cacack/gedcom-go/issues/994)) | v3.21.0 | A conformance fix: the check ignored the child's `FAMC` pedigree, which says the family's parents are not the birth parents. `apidiff` reports nothing. Old: a step, adoptive or foster parent who was 5, or 95, at the child's birth drew an `UNREASONABLE_PARENT_AGE` warning like a birth parent. New: a child whose every `FAMC` to the family carries a `PEDI` other than `BIRTH` (any case), such as `ADOPTED`, `FOSTER`, `SEALING` or `OTHER`, is skipped for that family's parents (see `gedcom.IsBirthPedigree`); `PEDI BIRTH` and no `PEDI` are checked as before, and one birth link among duplicate `FAMC`s keeps the child, as `BirthAncestorsWithGenerations` does. A caller asserting on issue counts sees fewer on files with adoptive, foster or step links. |
+| The decoder types the substructures of an LDS ordinance `PLAC` in the new `LDSOrdinance.PlaceDetail`, and the entity encoder writes them ([#1007](https://github.com/cacack/gedcom-go/issues/1007)) | v3.24.0 | Closes the `LDSOrdinance.Place` asymmetry formerly recorded under Accepted Asymmetries, as it said it could: additively, with `Place` authoritative. `apidiff` sees only the added field. Decode: an ordinance `PLAC` now also fills `PlaceDetail` (always non-nil when the line is present, `Name` repeating `Place`), so a 7.0 `FORM`, `MAP`/`LATI`/`LONG`, `EXID` or `NOTE` beneath it is typed. Those subordinates were not visited before, so they now produce the diagnostics they do under an event `PLAC`: `UNKNOWN_TAG` for an unknown standard tag, `INVALID_VALUE` for a bad `LATI`/`LONG`, and the [#730](https://github.com/cacack/gedcom-go/issues/730) report of a `SOUR` outside 5.5. A note pointer under it is walked by `Visit`/`Apply` (so `merge.RemapXRefs` rewrites it and `Subset` follows it), checked by `StreamingValidator` (`LDSOrdinances[0].PlaceDetail.NoteXRefs[0]`), cleared by a 7.0 → 5.x conversion when `@VOID@`, and copied by `Clone`. Any substructure there (`FORM`, `MAP`, `EXID` or a note) makes `RequiresGEDCOM7` true and `MinimumVersion` 7.0, as 5.5 and 5.5.1 give an ordinance `PLAC` none, so a 5.5.1 file carrying one out of grammar now reports 7.0, matching `converter.Convert`, which drops it as data loss going to 5.5.1. `PlaceDetail` is new, so `encoding/json` output of a decoded ordinance with a place gains a `PlaceDetail` member. Encode, for records written from their entities only (`Record.Tags` cleared, or hand-built): the `PLAC` line is still written only when `Place` is non-empty, with `Place` as its value, and `PlaceDetail` adds its substructures beneath it; `PlaceDetail.Name` is ignored, so editing or clearing `Place` on a decoded ordinance edits or clears the line as before. They are written for every output version, though 5.5 and 5.5.1 give an ordinance `PLAC` no subordinates, rather than dropped. Decoded records re-encode verbatim from `Record.Tags`, as before. |
+| The decoder types the source citations, notes and `PHRASE` under an individual's `SEX` in the new `Individual.SexDetail`, and the entity encoder writes them ([#1008](https://github.com/cacack/gedcom-go/issues/1008)) | v3.24.0 | Additive, with `Sex` authoritative; `apidiff` sees only the added type and field. No GEDCOM version gives `SEX` substructures, but producers write a `SOUR` (with its `PAGE`, `NOTE` and so on) or a `NOTE` there, and the opt-in grammar check (`ValidatorConfig.CheckGrammar`) still reports them as `UNEXPECTED_SUBSTRUCTURE`. Decode: a `SEX` with substructures now fills `SexDetail` (nil for a bare `SEX`, or one whose only children are extension or unknown tags). Those subordinates were not visited before, so they now produce the diagnostics they do elsewhere: `UNKNOWN_TAG` for an unknown standard tag directly under `SEX`, and whatever a citation's own parse reports. A pointer there is walked by `Visit`/`Apply` (so `merge.RemapXRefs` rewrites it and `Subset` follows it), a note pointer is checked by `StreamingValidator` (`SexDetail.NoteXRefs[0]`, `SexDetail.SourceCitations[0].NoteXRefs[0]`), a `@VOID@` one is cleared by a 7.0 → 5.x conversion, a citation date is translated by `converter.Convert`, and `Clone` copies it; a `PHRASE` there, or a citation needing 7.0, makes `RequiresGEDCOM7` true. Encode, for records written from their entities only (`Record.Tags` cleared, or hand-built): the `SEX` line is still written only when `Sex` is non-empty, with `Sex` as its value, and `SexDetail` adds its `PHRASE`, citations and notes beneath it, for every output version. Decoded records re-encode verbatim from `Record.Tags`, as before. |
+| `gedcom.Event`, `gedcom.Attribute` and a family's `CHIL` keep their untyped extension subtags, in the new `Event.Tags`, `Attribute.Tags` and `Family.ChildExtensions`, and the entity encoder writes them ([#1009](https://github.com/cacack/gedcom-go/issues/1009)) | v3.24.0 | A lossless-representation fix, like the [#864](https://github.com/cacack/gedcom-go/issues/864) row; `apidiff` sees only the added fields and type. `ChildLink` gains no field and stays comparable: a CHIL's other extensions get their own `ChildExtension` list. Old: an extension subtag under an event or attribute (`1 BIRT` / `2 _XYZ value`) or under `CHIL` other than `_FREL`/`_MREL` reached no typed field, so output written from entities (a record whose `Record.Tags` were cleared, or one `SyncTags` had to rewrite) dropped it. New: the decoder copies each such subtag, with its subordinates, into `Event.Tags` or `Attribute.Tags` at levels relative to the event or attribute line (all but `_UID`, which `UIDs` types), or into a `ChildExtension` naming the child, at levels relative to `CHIL`; the encoder writes them after the owner's typed lines in every version, each `ChildExtension` under the first `CHIL` of its `XRef` not already given one. JSON output of such an event, attribute or family gains the new members. `Visit`, `Apply`, `Clone`, `Subset` and the 7.0 to 5.x `@VOID@` pruning follow the new fields. Records encoded from untouched `Record.Tags` see no change. |
+| `encoder` writes a hand-built 7.0 header's `Document.Schema` as `HEAD.SCHMA` ([#1010](https://github.com/cacack/gedcom-go/issues/1010)) | v3.24.0 | A lossless-representation fix in the category of the `PlaceForm` row ([#875](https://github.com/cacack/gedcom-go/issues/875)); `apidiff` reports nothing. Affects only 7.0 output of a document whose header has no raw `Header.Tags` and whose `Schema` has mappings — a document assembled in memory. A decoded document is written from its tags and is unchanged, and so is a header written by `StreamEncoder.WriteHeader`, which has no document. Old: such a header wrote no `SCHMA`, so the extension tags the document used were undeclared unless the caller supplied every header line in `Header.Tags`. New: it writes `1 SCHMA` right after the `GEDC` block, with one `2 TAG <tag> <uri>` per mapping sorted by tag, and decoding the output gives back the same `Schema`; a line break in a tag or URI returns `ErrLineBreak`, and a mapping that would read back changed (an empty tag or one holding whitespace, or an empty URI or one with leading or trailing whitespace) returns `ErrMalformedLine`. 5.5 and 5.5.1 output, and a `Schema` that is nil or empty, are byte-identical to before. A caller with golden-file or byte-equality tests over such output sees the added lines; one who inserted `SCHMA` itself after encoding (as my-family#1852 did) must stop, or the header carries two. |
 
 ## Accepted Future Breaks
 
@@ -354,69 +358,6 @@ stops being comparable with `==`" (recorded in the v3.0.0 cycle,
 An asymmetry recorded here is a deliberate difference between API shapes that
 look like they should match. Recording it stops the difference being "fixed"
 as a drive-by, and states in advance what closing it later would cost.
-
-### `LDSOrdinance.Place` stays a scalar with no `PlaceDetail` twin
-
-v3.0.0 removed `Event.Place` and `Attribute.Place`, leaving `PlaceDetail` as the
-sole place carrier on events and attributes. `LDSOrdinance.Place` is the one
-place carrier left as a bare `string`, and it stays that way in v3.0.0
-([#523](https://github.com/cacack/gedcom-go/issues/523)).
-
-| Carrier | Typed place | Encoder writes `PLAC` when |
-|---------|-------------|----------------------------|
-| `Event`, `Attribute` | `PlaceDetail *PlaceDetail` | `PlaceDetail != nil` — a valueless `PLAC` survives |
-| `LDSOrdinance` | `Place string` | `Place != ""` — a valueless `PLAC` does not |
-
-What the asymmetry costs, stated so a reader can judge it:
-
-- **Grammar.** In 5.5 and 5.5.1 an ordinance `PLAC` is
-  `PLACE_LIVING_ORDINANCE`, a bare value with no subordinates, so the scalar is
-  a complete model. GEDCOM 7.0 reuses the general `PLAC` structure there, which
-  admits `FORM`, `LANG`, `TRAN`, `MAP`, `EXID` and `NOTE`. The 7.0 coverage
-  report lists each structure's substructures once, at its first occurrence
-  under an event, so its "typed" status for `PLAC`'s children describes events
-  and attributes, not ordinances.
-- **Decode → encode** is unaffected. `Record.Tags` preserves an ordinance's raw
-  `PLAC` line and everything under it, and the encoder writes from those tags.
-- **The entity-rebuild path** — a hand-built document, or one reconstructed
-  from typed fields — loses what the scalar cannot hold: subordinates of an
-  ordinance `PLAC`, and a `PLAC` line with no value. The decoder reads only an
-  ordinance's direct children, so these subordinates produce no
-  `UNKNOWN_TAG` diagnostic either; the raw tags are the only record of them.
-
-It is accepted because nothing is lost on the ordinary decode → encode path,
-the scalar is already a complete model for 5.5 and 5.5.1, and no corpus
-evidence or downstream request yet shows structure under an ordinance `PLAC`.
-The cost is confined to typed-model access and entity rebuild.
-
-**Closing it later can be additive — but only if `Place` stays
-authoritative.** Adding `PlaceDetail *PlaceDetail` to `LDSOrdinance` adds a
-field, and `LDSOrdinance` already holds slices and is not comparable, so a new
-pointer field costs nothing further there. The field is not what makes it safe
-for a minor release; the encoder's behaviour is. The decoder would fill both
-carriers from the same line, so a caller who decodes, edits `ord.Place` and
-re-encodes through the entity path must still see the edit written — and a
-caller who *clears* `ord.Place` must still see the line disappear, as it does
-today. That holds only if `Place` is authoritative for presence as well as
-value: the encoder writes `PLAC` only when `Place != ""`, takes the line value
-from `Place`, and takes only the subordinates (`FORM`, `MAP`, and so on) from
-`PlaceDetail`. Any rule that emits `PLAC` while `Place` is empty — for example
-`Place != "" || PlaceDetail != nil` — changes the result of clearing `Place` on
-a decoded ordinance and is itself a semantic break. Keeping the two in sync
-through accessors does not help either: `LDSOrdinance` has no accessors today,
-and callers assign the field directly. This is close to, but not the same as,
-how v2's `Event` behaved while it carried both: the v2.5.0 encoder preferred
-the `Place` scalar when both were set, but fell back to `PlaceDetail.Name` when
-the scalar was empty.
-
-Making the encoder prefer `PlaceDetail` over an edited `Place` would be a
-[semantic break](#semantic-breaks): a change to which code path consults an
-unchanged field, invisible to `make api-check`, and it would need a major
-release. So would *removing* the `Place` scalar afterwards, staged through
-`// Deprecated:` like `Event.Place` was. What should trigger any of this is
-evidence per [CONSTITUTION.md](../../../CONSTITUTION.md#what-counts-as-evidence):
-real files carrying subordinates under an ordinance `PLAC`, or a downstream
-request.
 
 ### `FamilyLink.Pedigree` stays a scalar
 

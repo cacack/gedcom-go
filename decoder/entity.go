@@ -328,6 +328,7 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 
 		case "SEX":
 			indi.Sex = collector.text(tagToken(tag.Value))
+			indi.SexDetail = parseSexDetail(record.Tags, i, collector)
 
 		case "BIRT", "DEAT", "BAPM", "BURI", "CENS", "CHR", "ADOP", "RESI", "IMMI", "EMIG",
 			"BARM", "BASM", "BLES", "CHRA", "CONF", "FCOM",
@@ -696,6 +697,40 @@ func parseAssociation(tags []*gedcom.Tag, assoIdx int, collector *diagnosticColl
 	return assoc
 }
 
+// parseSexDetail parses the substructures under a SEX line (issue #1008), or
+// returns nil when none of them fills a field (a bare SEX, or one with only
+// extension or unknown children). No version defines any, but producers write
+// citations and notes there.
+func parseSexDetail(tags []*gedcom.Tag, sexIdx int, collector *diagnosticCollector) *gedcom.SexDetail {
+	baseLevel := tags[sexIdx].Level
+	var detail gedcom.SexDetail
+	for i := sexIdx + 1; i < len(tags) && tags[i].Level > baseLevel; i++ {
+		tag := tags[i]
+		if tag.Level != baseLevel+1 {
+			continue
+		}
+		switch tag.Tag {
+		case "PHRASE":
+			detail.Phrase = collector.text(tag.Value)
+		case "NOTE", "SNOTE":
+			detail.NoteXRefs, detail.InlineNotes = appendRecordNote(
+				tags, i, detail.NoteXRefs, detail.InlineNotes, collector)
+		case "SOUR":
+			cite := parseSourceCitation(tags, i, tag.Level, collector)
+			detail.SourceCitations = append(detail.SourceCitations, cite)
+		default:
+			if !strings.HasPrefix(tag.Tag, "_") {
+				collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
+			}
+		}
+	}
+	if detail.Phrase == "" && len(detail.SourceCitations) == 0 &&
+		len(detail.NoteXRefs) == 0 && len(detail.InlineNotes) == 0 {
+		return nil
+	}
+	return &detail
+}
+
 // parseRefNumber parses a REFN tag with its optional TYPE subordinate.
 func parseRefNumber(tags []*gedcom.Tag, refnIdx int, collector *diagnosticCollector) gedcom.RefNumber {
 	return gedcom.RefNumber{
@@ -916,6 +951,7 @@ type eventDetail struct {
 	associations    *[]*gedcom.Association
 	noteXRefs       *[]string
 	inlineNotes     *[]string
+	tags            *[]*gedcom.Tag
 }
 
 // detailOwner names the record an event or attribute belongs to. It decides
@@ -961,6 +997,7 @@ func eventDetailOf(e *gedcom.Event, owner detailOwner) eventDetail {
 		associations:    &e.Associations,
 		noteXRefs:       &e.NoteXRefs,
 		inlineNotes:     &e.InlineNotes,
+		tags:            &e.Tags,
 	}
 }
 
@@ -994,6 +1031,7 @@ func eventDetailOfAttribute(a *gedcom.Attribute, owner detailOwner) eventDetail 
 		associations:    &a.Associations,
 		noteXRefs:       &a.NoteXRefs,
 		inlineNotes:     &a.InlineNotes,
+		tags:            &a.Tags,
 	}
 }
 
@@ -1075,7 +1113,11 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 			}
 		}
 	default:
-		if !strings.HasPrefix(tag.Tag, "_") {
+		if strings.HasPrefix(tag.Tag, "_") {
+			// An extension with no typed field, kept with its subordinates
+			// relative to the event or attribute line (#1009).
+			*detail.tags = appendRelativeBlock(*detail.tags, tags, i, tag.Level-1)
+		} else {
 			collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 		}
 	}
@@ -1412,6 +1454,7 @@ func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinan
 				ord.Temple = collector.text(tag.Value)
 			case "PLAC":
 				ord.Place = collector.text(tag.Value)
+				ord.PlaceDetail = parsePlaceDetail(tags, i, tag.Level, collector)
 			case "STAT":
 				ord.Status = collector.text(tag.Value)
 				if dateIdx := findSubordinateIndex(tags, i, "DATE"); dateIdx >= 0 {
@@ -1467,6 +1510,9 @@ func parseFamily(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 			if father != "" || mother != "" {
 				fam.ChildLinks = append(fam.ChildLinks,
 					gedcom.ChildLink{XRef: child, FatherRelation: father, MotherRelation: mother})
+			}
+			if ext := childExtensionTags(record.Tags, i); ext != nil {
+				fam.ChildExtensions = append(fam.ChildExtensions, gedcom.ChildExtension{XRef: child, Tags: ext})
 			}
 
 		case "NCHI", "FACT":
@@ -2086,6 +2132,21 @@ func appendInlineNoteDetail(
 		details = append(details, nil)
 	}
 	return append(details, detail)
+}
+
+// childExtensionTags returns copies of the extension subtags of the CHIL at
+// tags[chilIdx], other than the _FREL and _MREL that ChildLinks types, each
+// with its subordinates and re-levelled relative to the CHIL line (#1009).
+func childExtensionTags(tags []*gedcom.Tag, chilIdx int) []*gedcom.Tag {
+	var out []*gedcom.Tag
+	baseLevel := tags[chilIdx].Level
+	for i := chilIdx + 1; i < len(tags) && tags[i].Level > baseLevel; i++ {
+		t := tags[i]
+		if t.Level == baseLevel+1 && strings.HasPrefix(t.Tag, "_") && t.Tag != "_FREL" && t.Tag != "_MREL" {
+			out = appendRelativeBlock(out, tags, i, baseLevel)
+		}
+	}
+	return out
 }
 
 // appendRelativeBlock appends to dst a copy of tags[idx] and its subordinate

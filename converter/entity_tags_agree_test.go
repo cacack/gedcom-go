@@ -43,7 +43,8 @@ func entityDiffs(a, b reflect.Value, path string, diffs *[]string) {
 		}
 		return
 	}
-	if a.Kind() == reflect.Slice && a.Len() == b.Len() && a.Type().Elem().Kind() == reflect.Pointer {
+	if a.Kind() == reflect.Slice && a.Len() == b.Len() &&
+		(a.Type().Elem().Kind() == reflect.Pointer || a.Type().Elem().Kind() == reflect.Struct) {
 		for i := 0; i < a.Len(); i++ {
 			entityDiffs(a.Index(i), b.Index(i), path, diffs)
 		}

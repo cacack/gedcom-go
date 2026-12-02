@@ -2,6 +2,8 @@ package encoder
 
 import (
 	"bytes"
+	"errors"
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -1171,4 +1173,130 @@ func TestHeaderTagsIgnorePlaceForm(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestHeaderFieldsSchema covers the hand-built path for Document.Schema (issue
+// #1010): 7.0 output writes it as "1 SCHMA" right after the GEDC block, one
+// "2 TAG <tag> <uri>" per mapping sorted by tag, and 5.x output writes none.
+func TestHeaderFieldsSchema(t *testing.T) {
+	const apid = "https://example.com/gedcom/_APID"
+	schema := &gedcom.SchemaDefinition{TagMappings: map[string]string{
+		"_ZED":  "https://example.com/gedcom/_ZED",
+		"_APID": apid,
+	}}
+
+	encode := func(t *testing.T, doc *gedcom.Document, opts *EncodeOptions) string {
+		t.Helper()
+		var buf bytes.Buffer
+		if err := EncodeWithOptions(&buf, doc, opts); err != nil {
+			t.Fatalf("encode: %v", err)
+		}
+		return buf.String()
+	}
+
+	t.Run("7.0 writes SCHMA after GEDC and decodes back", func(t *testing.T) {
+		doc := &gedcom.Document{
+			Header: &gedcom.Header{Version: gedcom.Version70, SourceSystem: "TestSystem"},
+			Schema: schema,
+		}
+		out := encode(t, doc, DefaultOptions())
+		want := "0 HEAD\n" +
+			"1 GEDC\n" +
+			"2 VERS 7.0\n" +
+			"1 SCHMA\n" +
+			"2 TAG _APID " + apid + "\n" +
+			"2 TAG _ZED https://example.com/gedcom/_ZED\n" +
+			"1 SOUR TestSystem\n" +
+			"0 TRLR\n"
+		if out != want {
+			t.Errorf("got:\n%s\nwant:\n%s", out, want)
+		}
+
+		decoded, err := decoder.Decode(strings.NewReader(out))
+		if err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if decoded.Schema == nil || !maps.Equal(decoded.Schema.TagMappings, schema.TagMappings) {
+			t.Errorf("Schema = %+v, want %+v", decoded.Schema, schema)
+		}
+		if again := encode(t, decoded, DefaultOptions()); again != out {
+			t.Errorf("re-encoding the decoded document changed it:\n%s", again)
+		}
+	})
+
+	t.Run("TargetVersion 7.0 writes SCHMA", func(t *testing.T) {
+		doc := &gedcom.Document{Header: &gedcom.Header{Version: gedcom.Version551}, Schema: schema}
+		opts := DefaultOptions()
+		opts.TargetVersion = gedcom.Version70
+		if out := encode(t, doc, opts); !strings.Contains(out, "2 VERS 7.0\n1 SCHMA\n2 TAG _APID "+apid+"\n") {
+			t.Errorf("SCHMA missing or misplaced:\n%s", out)
+		}
+	})
+
+	t.Run("5.x writes no SCHMA", func(t *testing.T) {
+		for _, version := range []gedcom.Version{gedcom.Version55, gedcom.Version551} {
+			doc := &gedcom.Document{Header: &gedcom.Header{Version: version}, Schema: schema}
+			if out := encode(t, doc, DefaultOptions()); strings.Contains(out, "SCHMA") || strings.Contains(out, "_APID") {
+				t.Errorf("%s: wrote SCHMA:\n%s", version, out)
+			}
+			opts := DefaultOptions()
+			opts.TargetVersion = version
+			doc = &gedcom.Document{Header: &gedcom.Header{Version: gedcom.Version70}, Schema: schema}
+			if out := encode(t, doc, opts); strings.Contains(out, "SCHMA") {
+				t.Errorf("target %s: wrote SCHMA:\n%s", version, out)
+			}
+		}
+	})
+
+	t.Run("empty schema writes no SCHMA", func(t *testing.T) {
+		for _, s := range []*gedcom.SchemaDefinition{nil, {}} {
+			doc := &gedcom.Document{Header: &gedcom.Header{Version: gedcom.Version70}, Schema: s}
+			if out := encode(t, doc, DefaultOptions()); strings.Contains(out, "SCHMA") {
+				t.Errorf("Schema %+v: wrote SCHMA:\n%s", s, out)
+			}
+		}
+	})
+
+	t.Run("header Tags win over Schema", func(t *testing.T) {
+		doc := &gedcom.Document{
+			Header: &gedcom.Header{Version: gedcom.Version70, Tags: []*gedcom.Tag{
+				{Level: 1, Tag: "GEDC"},
+				{Level: 2, Tag: "VERS", Value: "7.0"},
+			}},
+			Schema: schema,
+		}
+		if out := encode(t, doc, DefaultOptions()); strings.Contains(out, "SCHMA") {
+			t.Errorf("raw-tag header gained a SCHMA:\n%s", out)
+		}
+	})
+
+	t.Run("line break in a mapping is rejected", func(t *testing.T) {
+		doc := &gedcom.Document{
+			Header: &gedcom.Header{Version: gedcom.Version70},
+			Schema: &gedcom.SchemaDefinition{TagMappings: map[string]string{"_X": "https://a\n0 @I1@ INDI"}},
+		}
+		var buf bytes.Buffer
+		if err := Encode(&buf, doc); !errors.Is(err, ErrLineBreak) {
+			t.Errorf("err = %v, want ErrLineBreak", err)
+		}
+	})
+
+	t.Run("mapping that does not read back is rejected", func(t *testing.T) {
+		for name, mappings := range map[string]map[string]string{
+			"empty tag":       {"": "https://a"},
+			"space in tag":    {"_A B": "https://a"},
+			"empty uri":       {"_X": ""},
+			"padded uri":      {"_X": " https://a"},
+			"trailing in uri": {"_X": "https://a\t"},
+		} {
+			doc := &gedcom.Document{
+				Header: &gedcom.Header{Version: gedcom.Version70},
+				Schema: &gedcom.SchemaDefinition{TagMappings: mappings},
+			}
+			var buf bytes.Buffer
+			if err := Encode(&buf, doc); !errors.Is(err, ErrMalformedLine) {
+				t.Errorf("%s: err = %v, want ErrMalformedLine", name, err)
+			}
+		}
+	})
 }

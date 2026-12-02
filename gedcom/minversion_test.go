@@ -151,6 +151,20 @@ func TestDocument_RequiresGEDCOM7_True(t *testing.T) {
 			doc:  indiDoc(&Individual{LDSOrdinances: []*LDSOrdinance{{Type: LDSBaptism, Status: "COMPLETED", StatusDate: "1 JAN 2000", StatusTime: "12:00"}}}),
 		},
 		{
+			// 5.5.1 gives an ordinance PLAC no subordinates (issue #1007).
+			name: "MAP under an LDS ordinance PLAC",
+			doc: indiDoc(&Individual{LDSOrdinances: []*LDSOrdinance{{Type: LDSBaptism, Place: "Salt Lake City",
+				PlaceDetail: &PlaceDetail{Name: "Salt Lake City", Coordinates: &Coordinates{Latitude: "N40.7608", Longitude: "W111.8910"}}}}}),
+		},
+		{
+			name: "FORM under an LDS ordinance PLAC",
+			doc:  indiDoc(&Individual{LDSOrdinances: []*LDSOrdinance{{Type: LDSBaptism, Place: "Provo", PlaceDetail: &PlaceDetail{Name: "Provo", Form: "City"}}}}),
+		},
+		{
+			name: "NOTE under an LDS ordinance PLAC",
+			doc:  indiDoc(&Individual{LDSOrdinances: []*LDSOrdinance{{Type: LDSBaptism, Place: "Provo", PlaceDetail: &PlaceDetail{Name: "Provo", InlineNotes: []string{"n"}}}}}),
+		},
+		{
 			name: "DATE PHRASE on family LDS ordinance",
 			doc: &Document{Records: []*Record{{Type: RecordTypeFamily, Entity: &Family{
 				LDSOrdinances: []*LDSOrdinance{{Type: LDSSealingSpouse, ParsedDate: &Date{Phrase: "after the war", IsPhrase: true}}},
@@ -207,6 +221,11 @@ func TestDocument_RequiresGEDCOM7_False(t *testing.T) {
 			doc:  indiDoc(&Individual{Associations: []*Association{{IndividualXRef: "@I2@", Role: "WITN", SourceCitations: []*SourceCitation{{SourceXRef: "@S1@"}}}}}),
 		},
 		{
+			// A decoded ordinance PlaceDetail repeating Place adds nothing.
+			name: "LDS ordinance PLAC with no substructures",
+			doc:  indiDoc(&Individual{LDSOrdinances: []*LDSOrdinance{{Type: LDSBaptism, Place: "Provo", PlaceDetail: &PlaceDetail{Name: "Provo"}}}}),
+		},
+		{
 			// CHAN (change date) is 5.5.1; only CREA is 7.0.
 			name: "CHAN change date only",
 			doc:  indiDoc(&Individual{ChangeDate: &ChangeDate{Date: "1 JAN 2020"}}),
@@ -254,6 +273,7 @@ func citationHolders(c *SourceCitation) map[string]*Document {
 	cits := []*SourceCitation{c}
 	return map[string]*Document{
 		"individual":  indiDoc(&Individual{SourceCitations: cits}),
+		"sex":         indiDoc(&Individual{Sex: "M", SexDetail: &SexDetail{SourceCitations: cits}}),
 		"name":        indiDoc(&Individual{Names: []*PersonalName{{Full: "John /Doe/", SourceCitations: cits}}}),
 		"association": indiDoc(&Individual{Associations: []*Association{{IndividualXRef: "@I2@", Role: "WITN", SourceCitations: cits}}}),
 		"event":       indiDoc(&Individual{Events: []*Event{{Type: EventBirth, SourceCitations: cits}}}),
@@ -325,5 +345,27 @@ func TestDocument_RequiresGEDCOM7_Citations(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestDocument_RequiresGEDCOM7_SexDetail: a PHRASE under SEX needs 7.0; notes
+// there do not, since no version defines them (issue #1008).
+func TestDocument_RequiresGEDCOM7_SexDetail(t *testing.T) {
+	tests := []struct {
+		name   string
+		detail *SexDetail
+		want   bool
+	}{
+		{"PHRASE", &SexDetail{Phrase: "Male"}, true},
+		{"notes", &SexDetail{NoteXRefs: []string{"@N1@"}, InlineNotes: []string{"n"}}, false},
+		{"nil", nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := indiDoc(&Individual{Sex: "M", SexDetail: tt.detail})
+			if got := doc.RequiresGEDCOM7(); got != tt.want {
+				t.Errorf("RequiresGEDCOM7() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

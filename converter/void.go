@@ -194,6 +194,10 @@ func (p *voidPruner) individual(i *gedcom.Individual) {
 		}
 	}
 	i.NoteXRefs = p.strings(i.NoteXRefs)
+	if i.SexDetail != nil {
+		i.SexDetail.NoteXRefs = p.strings(i.SexDetail.NoteXRefs)
+		i.SexDetail.SourceCitations = p.citations(i.SexDetail.SourceCitations)
+	}
 	i.Associations = p.associations(i.Associations)
 	i.SourceCitations = p.citations(i.SourceCitations)
 	i.Media = p.mediaLinks(i.Media)
@@ -213,6 +217,10 @@ func (p *voidPruner) family(f *gedcom.Family) {
 	p.clear(&f.Wife)
 	f.Children = p.strings(f.Children)
 	f.ChildLinks = deleteVoid(p, f.ChildLinks, func(l gedcom.ChildLink) string { return l.XRef })
+	f.ChildExtensions = deleteVoid(p, f.ChildExtensions, func(c gedcom.ChildExtension) string { return c.XRef })
+	for k := range f.ChildExtensions {
+		f.ChildExtensions[k].Tags = p.tags(f.ChildExtensions[k].Tags)
+	}
 	f.NoteXRefs = p.strings(f.NoteXRefs)
 	f.SourceCitations = p.citations(f.SourceCitations)
 	f.Media = p.mediaLinks(f.Media)
@@ -342,6 +350,7 @@ func (p *voidPruner) events(events []*gedcom.Event) {
 		e.Media = p.mediaLinks(e.Media)
 		e.Associations = p.associations(e.Associations)
 		p.clear(&e.FamilyXRef)
+		e.Tags = p.tags(e.Tags)
 	}
 }
 
@@ -355,6 +364,7 @@ func (p *voidPruner) attributes(attrs []*gedcom.Attribute) {
 		a.SourceCitations = p.citations(a.SourceCitations)
 		a.Media = p.mediaLinks(a.Media)
 		a.Associations = p.associations(a.Associations)
+		a.Tags = p.tags(a.Tags)
 	}
 }
 
@@ -369,6 +379,7 @@ func (p *voidPruner) ordinances(ords []*gedcom.LDSOrdinance) {
 		if o != nil {
 			p.clear(&o.FamilyXRef)
 			o.NoteXRefs = p.strings(o.NoteXRefs)
+			p.place(o.PlaceDetail)
 		}
 	}
 }

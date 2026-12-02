@@ -15,8 +15,16 @@ type Individual struct {
 	// Names contains all name variants for this person
 	Names []*PersonalName `json:",omitempty"`
 
-	// Sex is the person's sex (M, F, X, U for unknown)
+	// Sex is the person's sex (M, F, X, U for unknown). It is
+	// authoritative for the SEX line: the encoder writes SEX only when Sex
+	// is non-empty, with Sex as its value.
 	Sex string `json:",omitempty"`
+
+	// SexDetail holds the substructures of the SEX line (source citations,
+	// notes and a PHRASE), or nil when it has none. See SexDetail. The
+	// encoder writes them beneath a SEX written from Sex; with Sex empty no
+	// SEX is written and SexDetail is not either.
+	SexDetail *SexDetail `json:",omitempty"`
 
 	// Events contains life events (birth, death, marriage, etc.) in file order.
 	//
@@ -98,6 +106,27 @@ type Individual struct {
 // do not resolve are skipped. Returns nil when there are no notes.
 func (i *Individual) AllNotes(doc *Document) []string {
 	return allNotes(doc, i.InlineNotes, i.NoteXRefs)
+}
+
+// SexDetail holds the substructures written beneath an individual's SEX.
+//
+// Neither GEDCOM 5.5.1 nor 7.0 gives SEX any substructures, but producers
+// write source citations and notes there (issue #1008), and the typed model
+// keeps them so a record written from its entity does not lose them. The
+// validator's opt-in grammar check still reports them as nonconforming.
+type SexDetail struct {
+	// Phrase is a human-readable rendering of the value (PHRASE).
+	Phrase string `json:",omitempty"`
+
+	// SourceCitations are source citations for the recorded sex (SOUR).
+	SourceCitations []*SourceCitation `json:",omitempty"`
+
+	// NoteXRefs are XRef pointers to shared NOTE/SNOTE records (e.g. "@N1@").
+	NoteXRefs []string `json:",omitempty"`
+
+	// InlineNotes are note text values written directly beneath SEX
+	// (NOTE <text> form, including CONT/CONC continuations).
+	InlineNotes []string `json:",omitempty"`
 }
 
 // PersonalName represents a person's name with optional components.
@@ -474,6 +503,12 @@ type Attribute struct {
 	// order, which their two slices do not. It is a property of the source
 	// text: edits do not update it and the encoder does not read it.
 	LineNumber int `json:",omitempty"`
+
+	// Tags are the attribute's extension subtags that have no typed field (a
+	// leading underscore, other than _UID), each with its subordinate lines,
+	// at levels relative to the attribute (its own line is level 0). They
+	// follow the same rules as Event.Tags.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // PlaceName returns PlaceDetail.Name, or "" when no place is recorded.
