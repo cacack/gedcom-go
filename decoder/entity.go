@@ -698,18 +698,16 @@ func parseAssociation(tags []*gedcom.Tag, assoIdx int, collector *diagnosticColl
 }
 
 // parseSexDetail parses the substructures under a SEX line (issue #1008), or
-// returns nil when it has none. No version defines any, but producers write
+// returns nil when none of them fills a field (a bare SEX, or one with only
+// extension or unknown children). No version defines any, but producers write
 // citations and notes there.
 func parseSexDetail(tags []*gedcom.Tag, sexIdx int, collector *diagnosticCollector) *gedcom.SexDetail {
 	baseLevel := tags[sexIdx].Level
-	var detail *gedcom.SexDetail
+	var detail gedcom.SexDetail
 	for i := sexIdx + 1; i < len(tags) && tags[i].Level > baseLevel; i++ {
 		tag := tags[i]
 		if tag.Level != baseLevel+1 {
 			continue
-		}
-		if detail == nil {
-			detail = &gedcom.SexDetail{}
 		}
 		switch tag.Tag {
 		case "PHRASE":
@@ -726,7 +724,11 @@ func parseSexDetail(tags []*gedcom.Tag, sexIdx int, collector *diagnosticCollect
 			}
 		}
 	}
-	return detail
+	if detail.Phrase == "" && len(detail.SourceCitations) == 0 &&
+		len(detail.NoteXRefs) == 0 && len(detail.InlineNotes) == 0 {
+		return nil
+	}
+	return &detail
 }
 
 // parseRefNumber parses a REFN tag with its optional TYPE subordinate.

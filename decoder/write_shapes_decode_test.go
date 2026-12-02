@@ -139,3 +139,10 @@ func TestSexDetailNilWithoutSubstructures(t *testing.T) {
 		t.Errorf("SexDetail = %+v, want nil", d)
 	}
 }
+
+func TestSexDetailNilWithOnlyExtensionChildren(t *testing.T) {
+	res, _ := decodeWithUnknownLines(t, "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 SEX F\n2 _UID x\n1 BIRT\n0 TRLR\n")
+	if d := res.Document.GetIndividual("@I1@").SexDetail; d != nil {
+		t.Errorf("SexDetail = %+v, want nil", d)
+	}
+}

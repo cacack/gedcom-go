@@ -480,7 +480,6 @@ func (t *dateTranslator) translateCitations(citations []*gedcom.SourceCitation, 
 	}
 }
 
-// translateAssociations rewrites the citation dates beneath each association.
 // translateIndividual rewrites the typed dates of an individual: those of its
 // citations (on the record, its names and its SEX), associations, events,
 // attributes and ordinances.
@@ -498,6 +497,7 @@ func (t *dateTranslator) translateIndividual(ind *gedcom.Individual, report bool
 	t.translateFacts(ind.Events, ind.Attributes, ind.LDSOrdinances, report, base)
 }
 
+// translateAssociations rewrites the citation dates beneath each association.
 func (t *dateTranslator) translateAssociations(associations []*gedcom.Association, report bool, at datePath) {
 	for _, a := range associations {
 		if a != nil {
