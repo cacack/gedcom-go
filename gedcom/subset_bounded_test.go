@@ -390,3 +390,52 @@ func TestBoundedSubset_HeaderPointerDropsSubLines(t *testing.T) {
 		t.Errorf("header vendor lines = %q, want %q", lines, want)
 	}
 }
+
+// An extension block under an event, an attribute or a CHIL line that points
+// outside the result leaves the entity's copy of the lines, as it leaves
+// Record.Tags.
+func TestBoundedSubset_ExtensionPointerDropsBlock(t *testing.T) {
+	const src = `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+1 CHAR UTF-8
+0 @I1@ INDI
+1 BIRT
+2 _SHAR @I9@
+3 ROLE Witness
+2 _XYZ keep
+1 OCCU Smith
+2 _SHAR @I9@
+0 @I2@ INDI
+0 @I9@ INDI
+0 @F1@ FAM
+1 HUSB @I1@
+1 CHIL @I2@
+2 _SHAR @I9@
+2 _XYZ keep
+0 TRLR
+`
+	doc, err := decoder.Decode(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, _, err := doc.BoundedSubset([]string{"@I1@", "@I2@"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSelfContained(t, sub)
+	onlyXYZ := func(tags []*gedcom.Tag) bool {
+		return len(tags) == 1 && tags[0].Level == 1 && tags[0].Tag == "_XYZ" && tags[0].Value == "keep"
+	}
+	indi := sub.GetIndividual("@I1@")
+	if got := indi.Events[0].Tags; !onlyXYZ(got) {
+		t.Errorf("event Tags = %+v, want only _XYZ", got)
+	}
+	if got := indi.Attributes[0].Tags; got != nil {
+		t.Errorf("attribute Tags = %+v, want none", got)
+	}
+	fam := sub.GetFamily("@F1@")
+	if len(fam.ChildExtensions) != 1 || !onlyXYZ(fam.ChildExtensions[0].Tags) {
+		t.Errorf("child extensions = %+v, want only _XYZ", fam.ChildExtensions)
+	}
+}

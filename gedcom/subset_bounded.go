@@ -62,10 +62,12 @@ const droppedMarker = "\x00dropped"
 // In the raw Tags the line holding the pointer is removed with its
 // subordinate lines (a CHIL's _FREL, an ASSO's RELA); in the typed Entity the
 // matching entry (Family.Children, ChildLinks and ChildExtensions,
-// Individual.ChildInFamilies and SpouseInFamilies, an Association) is removed
-// and a single pointer field (Family.Husband, Event.FamilyXRef) is cleared. Each removed raw line is
-// reported as a DroppedPointer, in record and line order; a record that has
-// no raw Tags reports each pointer removed from its Entity instead.
+// Individual.ChildInFamilies and SpouseInFamilies, an Association) is removed,
+// an extension block holding it in Event.Tags, Attribute.Tags or a
+// ChildExtension's Tags is removed with its subordinate lines, and a single
+// pointer field (Family.Husband, Event.FamilyXRef) is cleared. Each removed
+// raw line is reported as a DroppedPointer, in record and line order; a record
+// that has no raw Tags reports each pointer removed from its Entity instead.
 // DroppedPointer.Restorable tells which of them zipping can put back, and
 // DroppedPointer.Position where a level-1 line sat.
 //
@@ -419,7 +421,7 @@ func compactEntity(entity interface{}) {
 		e.ChildInFamilies = deleteFunc(e.ChildInFamilies, linkDropped)
 		e.SpouseInFamilies = deleteFunc(e.SpouseInFamilies, linkDropped)
 		e.Associations = deleteFunc(e.Associations, assoDropped)
-		compactEventAssociations(e.Events, e.Attributes, assoDropped)
+		compactEvents(e.Events, e.Attributes, assoDropped)
 	case *Family:
 		if e == nil {
 			return
@@ -427,23 +429,39 @@ func compactEntity(entity interface{}) {
 		e.Children = deleteFunc(e.Children, isDropped)
 		e.ChildLinks = deleteFunc(e.ChildLinks, func(l ChildLink) bool { return isDropped(l.XRef) })
 		e.ChildExtensions = deleteFunc(e.ChildExtensions, func(c ChildExtension) bool { return isDropped(c.XRef) })
-		compactEventAssociations(e.Events, e.Attributes, assoDropped)
+		for k := range e.ChildExtensions {
+			e.ChildExtensions[k].Tags = compactTags(e.ChildExtensions[k].Tags)
+		}
+		compactEvents(e.Events, e.Attributes, assoDropped)
 	}
 }
 
-// compactEventAssociations removes the dropped associations of events and
-// attributes.
-func compactEventAssociations(events []*Event, attrs []*Attribute, dropped func(*Association) bool) {
+// compactEvents removes the dropped associations of events and attributes,
+// and each extension block in their Tags that holds a dropped pointer, as
+// pruneTags removes it from Record.Tags.
+func compactEvents(events []*Event, attrs []*Attribute, dropped func(*Association) bool) {
 	for _, ev := range events {
 		if ev != nil {
 			ev.Associations = deleteFunc(ev.Associations, dropped)
+			ev.Tags = compactTags(ev.Tags)
 		}
 	}
 	for _, at := range attrs {
 		if at != nil {
 			at.Associations = deleteFunc(at.Associations, dropped)
+			at.Tags = compactTags(at.Tags)
 		}
 	}
+}
+
+// compactTags removes from tags each block whose line holds a dropped
+// pointer, with its subordinates, returning nil when nothing is left.
+func compactTags(tags []*Tag) []*Tag {
+	kept, _ := pruneTags(tags, func(s string) bool { return s == droppedMarker })
+	if len(kept) == 0 {
+		return nil
+	}
+	return kept
 }
 
 // deleteFunc is slices.DeleteFunc, returning nil rather than an empty slice
