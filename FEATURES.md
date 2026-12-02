@@ -308,6 +308,12 @@ if doc.Schema != nil {
 
 The schema is parsed from the GEDCOM 7.0 header's SCHMA structure and stored in `Document.Schema`. For GEDCOM 5.5/5.5.1 files, `Document.Schema` is nil.
 
+A document built in memory (a header with no `Tags`) declares its extension
+tags by setting `Document.Schema`: 7.0 output writes it as `1 SCHMA` right after
+`GEDC`, with one `2 TAG <tag> <uri>` line per mapping sorted by tag, and
+decoding the output gives back the same `Schema`. 5.5 and 5.5.1 output writes
+no `SCHMA`.
+
 ### Shared Notes (SNOTE)
 
 GEDCOM 7.0 shared notes are distinct from inline NOTE tags, supporting MIME types, language tags, and translations for multi-language note content.
@@ -1063,7 +1069,8 @@ for _, m := range d.Modified {
   what a decoded header is encoded from (see the `encoder` package docs)
 - A header built in memory, with no `Tags`, is encoded from its scalar fields
   and `PlaceForm`, which is written as `PLAC.FORM` after `LANG`, so a
-  document can state its default place hierarchy once
+  document can state its default place hierarchy once; for 7.0 output the
+  document's `Schema` is written as `SCHMA` after `GEDC`
 
 ### Individuals (INDI)
 

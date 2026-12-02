@@ -194,7 +194,11 @@
 // typed scalar fields instead, plus one of the views: a PlaceForm that is
 // not empty after trimming is written as PLAC with a FORM beneath it, after
 // LANG. The other views are
-// never written from their fields.
+// never written from their fields. For 7.0 output this path also writes the
+// document's [gedcom.Document.Schema], when it has mappings, as SCHMA right
+// after GEDC, one TAG line per mapping sorted by tag; 5.5 and 5.5.1 have no
+// SCHMA and get none. [StreamEncoder.WriteHeader] has no document, so a
+// streamed header declares a schema only through its Tags.
 //
 // Two values are the encoder's rather than the document's, on both paths:
 //
