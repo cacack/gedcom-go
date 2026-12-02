@@ -951,6 +951,7 @@ type eventDetail struct {
 	associations    *[]*gedcom.Association
 	noteXRefs       *[]string
 	inlineNotes     *[]string
+	tags            *[]*gedcom.Tag
 }
 
 // detailOwner names the record an event or attribute belongs to. It decides
@@ -996,6 +997,7 @@ func eventDetailOf(e *gedcom.Event, owner detailOwner) eventDetail {
 		associations:    &e.Associations,
 		noteXRefs:       &e.NoteXRefs,
 		inlineNotes:     &e.InlineNotes,
+		tags:            &e.Tags,
 	}
 }
 
@@ -1029,6 +1031,7 @@ func eventDetailOfAttribute(a *gedcom.Attribute, owner detailOwner) eventDetail 
 		associations:    &a.Associations,
 		noteXRefs:       &a.NoteXRefs,
 		inlineNotes:     &a.InlineNotes,
+		tags:            &a.Tags,
 	}
 }
 
@@ -1110,7 +1113,11 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 			}
 		}
 	default:
-		if !strings.HasPrefix(tag.Tag, "_") {
+		if strings.HasPrefix(tag.Tag, "_") {
+			// An extension with no typed field, kept with its subordinates
+			// relative to the event or attribute line (#1009).
+			*detail.tags = appendRelativeBlock(*detail.tags, tags, i, tag.Level-1)
+		} else {
 			collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 		}
 	}
@@ -1503,6 +1510,9 @@ func parseFamily(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 			if father != "" || mother != "" {
 				fam.ChildLinks = append(fam.ChildLinks,
 					gedcom.ChildLink{XRef: child, FatherRelation: father, MotherRelation: mother})
+			}
+			if ext := childExtensionTags(record.Tags, i); ext != nil {
+				fam.ChildExtensions = append(fam.ChildExtensions, gedcom.ChildExtension{XRef: child, Tags: ext})
 			}
 
 		case "NCHI", "FACT":
@@ -2122,6 +2132,21 @@ func appendInlineNoteDetail(
 		details = append(details, nil)
 	}
 	return append(details, detail)
+}
+
+// childExtensionTags returns copies of the extension subtags of the CHIL at
+// tags[chilIdx], other than the _FREL and _MREL that ChildLinks types, each
+// with its subordinates and re-levelled relative to the CHIL line (#1009).
+func childExtensionTags(tags []*gedcom.Tag, chilIdx int) []*gedcom.Tag {
+	var out []*gedcom.Tag
+	baseLevel := tags[chilIdx].Level
+	for i := chilIdx + 1; i < len(tags) && tags[i].Level > baseLevel; i++ {
+		t := tags[i]
+		if t.Level == baseLevel+1 && strings.HasPrefix(t.Tag, "_") && t.Tag != "_FREL" && t.Tag != "_MREL" {
+			out = appendRelativeBlock(out, tags, i, baseLevel)
+		}
+	}
+	return out
 }
 
 // appendRelativeBlock appends to dst a copy of tags[idx] and its subordinate

@@ -75,6 +75,7 @@ func fullyPopulatedRecords() []*Record {
 			Media:           []*MediaLink{medialink("@"+prefix+"_ATTR_OBJE@", "@"+prefix+"_ATTR_OBJE_NX@")},
 			Associations:    []*Association{assoc("@" + prefix + "_ATTR_ASSO@")},
 			NoteXRefs:       []string{"@" + prefix + "_ATTR_NX@"},
+			Tags:            []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_ATTR_TAG_X@", Value: "@" + prefix + "_ATTR_TAG@"}},
 		}
 	}
 	event := func(prefix string) *Event {
@@ -86,6 +87,7 @@ func fullyPopulatedRecords() []*Record {
 			Associations:    []*Association{assoc("@" + prefix + "_EV_ASSO@")},
 			NoteXRefs:       []string{"@" + prefix + "_EV_NX@"},
 			FamilyXRef:      "@" + prefix + "_EV_FAMC@",
+			Tags:            []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_EV_TAG_X@", Value: "@" + prefix + "_EV_TAG@"}},
 		}
 	}
 	chg := func(prefix string) *ChangeDate {
@@ -130,11 +132,15 @@ func fullyPopulatedRecords() []*Record {
 	}
 
 	fam := &Family{
-		XRef:            "@F1@",
-		Husband:         "@F_HUSB@",
-		Wife:            "@F_WIFE@",
-		Children:        []string{"@F_CHIL@"},
-		ChildLinks:      []ChildLink{{XRef: "@F_CHIL_LINK@", FatherRelation: "Adopted"}},
+		XRef:       "@F1@",
+		Husband:    "@F_HUSB@",
+		Wife:       "@F_WIFE@",
+		Children:   []string{"@F_CHIL@"},
+		ChildLinks: []ChildLink{{XRef: "@F_CHIL_LINK@", FatherRelation: "Adopted"}},
+		ChildExtensions: []ChildExtension{{
+			XRef: "@F_CHIL_EXT@",
+			Tags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@F_CHIL_EXT_TAG_X@", Value: "@F_CHIL_EXT_TAG@"}},
+		}},
 		NoteXRefs:       []string{"@F_NX@"},
 		SourceCitations: []*SourceCitation{cite("@F_SOUR@")},
 		Media:           []*MediaLink{medialink("@F_OBJE@", "@F_OBJE_NX@")},

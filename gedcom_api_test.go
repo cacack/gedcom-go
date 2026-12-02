@@ -1013,3 +1013,17 @@ func TestSexDetailRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+// TestEventAttributeChildExtensionRoundTrip: extension subtags under an
+// event, an attribute and a CHIL survive the round trip in 5.5.1 and 7.0
+// (issue #1009).
+func TestEventAttributeChildExtensionRoundTrip(t *testing.T) {
+	for _, vers := range []string{"5.5.1", "7.0"} {
+		t.Run(vers, func(t *testing.T) {
+			in := "0 HEAD\n1 GEDC\n2 VERS " + vers + "\n" +
+				"0 @I1@ INDI\n1 BIRT\n2 DATE 1850\n2 _XYZ value\n3 _SUB x\n1 OCCU Farmer\n2 _XYZ attr\n1 FAMC @F1@\n" +
+				"0 @F1@ FAM\n1 CHIL @I1@\n2 _FREL Natural\n2 _XYZ child\n0 TRLR\n"
+			gedcomtesting.AssertRoundTrip(t, []byte(in))
+		})
+	}
+}

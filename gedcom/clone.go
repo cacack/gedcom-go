@@ -217,19 +217,20 @@ func (f *Family) Clone() *Family {
 	}
 
 	copied := &Family{
-		XRef:          f.XRef,
-		Restriction:   f.Restriction,
-		Husband:       f.Husband,
-		HusbandPhrase: f.HusbandPhrase,
-		Wife:          f.Wife,
-		WifePhrase:    f.WifePhrase,
-		Children:      cloneStringSlice(f.Children),
-		ChildLinks:    cloneChildLinks(f.ChildLinks),
-		NoteXRefs:     cloneStringSlice(f.NoteXRefs),
-		InlineNotes:   cloneStringSlice(f.InlineNotes),
-		RefNumbers:    cloneRefNumbers(f.RefNumbers),
-		UIDs:          cloneStringSlice(f.UIDs),
-		ExternalIDs:   cloneExternalIDs(f.ExternalIDs),
+		XRef:            f.XRef,
+		Restriction:     f.Restriction,
+		Husband:         f.Husband,
+		HusbandPhrase:   f.HusbandPhrase,
+		Wife:            f.Wife,
+		WifePhrase:      f.WifePhrase,
+		Children:        cloneStringSlice(f.Children),
+		ChildLinks:      cloneChildLinks(f.ChildLinks),
+		ChildExtensions: cloneChildExtensions(f.ChildExtensions),
+		NoteXRefs:       cloneStringSlice(f.NoteXRefs),
+		InlineNotes:     cloneStringSlice(f.InlineNotes),
+		RefNumbers:      cloneRefNumbers(f.RefNumbers),
+		UIDs:            cloneStringSlice(f.UIDs),
+		ExternalIDs:     cloneExternalIDs(f.ExternalIDs),
 	}
 
 	if f.Events != nil {
@@ -763,6 +764,7 @@ func cloneEvent(e *Event) *Event {
 		Fax:                  cloneStringSlice(e.Fax),
 		Website:              cloneStringSlice(e.Website),
 		LineNumber:           e.LineNumber,
+		Tags:                 CloneTags(e.Tags),
 	}
 
 	copied.ParsedDate = cloneDate(e.ParsedDate)
@@ -826,6 +828,7 @@ func cloneAttribute(a *Attribute) *Attribute {
 		ParsedDate:           cloneDate(a.ParsedDate),
 		PlaceDetail:          clonePlaceDetail(a.PlaceDetail),
 		Address:              cloneAddress(a.Address),
+		Tags:                 CloneTags(a.Tags),
 	}
 
 	if a.SourceCitations != nil {
@@ -1119,6 +1122,18 @@ func cloneChildLinks(s []ChildLink) []ChildLink {
 	}
 	copied := make([]ChildLink, len(s))
 	copy(copied, s)
+	return copied
+}
+
+// cloneChildExtensions returns a deep copy of s, its Tags included.
+func cloneChildExtensions(s []ChildExtension) []ChildExtension {
+	if s == nil {
+		return nil
+	}
+	copied := make([]ChildExtension, len(s))
+	for i, ext := range s {
+		copied[i] = ChildExtension{XRef: ext.XRef, Tags: CloneTags(ext.Tags)}
+	}
 	return copied
 }
 

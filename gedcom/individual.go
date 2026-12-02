@@ -503,6 +503,12 @@ type Attribute struct {
 	// order, which their two slices do not. It is a property of the source
 	// text: edits do not update it and the encoder does not read it.
 	LineNumber int `json:",omitempty"`
+
+	// Tags are the attribute's extension subtags that have no typed field (a
+	// leading underscore, other than _UID), each with its subordinate lines,
+	// at levels relative to the attribute (its own line is level 0). They
+	// follow the same rules as Event.Tags.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // PlaceName returns PlaceDetail.Name, or "" when no place is recorded.

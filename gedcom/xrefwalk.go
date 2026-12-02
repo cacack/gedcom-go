@@ -546,6 +546,12 @@ func walkFamily(f *Family, cb refCallback) {
 	for k := range f.ChildLinks {
 		cb(&f.ChildLinks[k].XRef)
 	}
+	for k := range f.ChildExtensions {
+		cb(&f.ChildExtensions[k].XRef)
+		for _, t := range f.ChildExtensions[k].Tags {
+			walkTag(t, cb)
+		}
+	}
 	walkNotes(f.NoteXRefs, cb)
 	walkCitations(f.SourceCitations, cb)
 	walkMediaLinks(f.Media, cb)
@@ -685,6 +691,11 @@ func walkEvent(e *Event, cb refCallback) {
 	walkMediaLinks(e.Media, cb)
 	walkAssociations(e.Associations, cb)
 	cb(&e.FamilyXRef)
+	// Copies of the raw lines, not aliases of Record.Tags, so walking them
+	// visits each pointer once.
+	for _, t := range e.Tags {
+		walkTag(t, cb)
+	}
 }
 
 func walkAttribute(a *Attribute, cb refCallback) {
@@ -696,6 +707,11 @@ func walkAttribute(a *Attribute, cb refCallback) {
 	walkCitations(a.SourceCitations, cb)
 	walkMediaLinks(a.Media, cb)
 	walkAssociations(a.Associations, cb)
+	// Copies of the raw lines, not aliases of Record.Tags, so walking them
+	// visits each pointer once.
+	for _, t := range a.Tags {
+		walkTag(t, cb)
+	}
 }
 
 func walkCitations(citations []*SourceCitation, cb refCallback) {

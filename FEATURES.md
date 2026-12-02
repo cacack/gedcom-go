@@ -202,8 +202,11 @@ Extension tags without a typed field stay on the entity that holds them: a
 record's in its `Tags`, and a source citation's (such as an application's
 `_RESN`) in `SourceCitation.Tags`, at levels relative to the citation, and
 one under a citation's `DATA` (such as Ancestry's `_WWW`) in
-`SourceCitationData.Tags`, at levels relative to `DATA`. The encoder writes
-all three back when a record is written from its entity.
+`SourceCitationData.Tags`, at levels relative to `DATA`. An event's and an
+attribute's are in `Event.Tags` and `Attribute.Tags`, at levels relative to
+the event or attribute line, and a family `CHIL`'s other than `_FREL` and
+`_MREL` in `Family.ChildExtensions`, at levels relative to `CHIL`. The encoder
+writes them all back when a record is written from its entity.
 
 ### Ancestry.com Extensions
 

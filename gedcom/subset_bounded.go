@@ -61,9 +61,9 @@ const droppedMarker = "\x00dropped"
 // the result is removed, so no included record points outside the result.
 // In the raw Tags the line holding the pointer is removed with its
 // subordinate lines (a CHIL's _FREL, an ASSO's RELA); in the typed Entity the
-// matching entry (Family.Children and ChildLinks, Individual.ChildInFamilies
-// and SpouseInFamilies, an Association) is removed and a single pointer field
-// (Family.Husband, Event.FamilyXRef) is cleared. Each removed raw line is
+// matching entry (Family.Children, ChildLinks and ChildExtensions,
+// Individual.ChildInFamilies and SpouseInFamilies, an Association) is removed
+// and a single pointer field (Family.Husband, Event.FamilyXRef) is cleared. Each removed raw line is
 // reported as a DroppedPointer, in record and line order; a record that has
 // no raw Tags reports each pointer removed from its Entity instead.
 // DroppedPointer.Restorable tells which of them zipping can put back, and
@@ -249,7 +249,10 @@ func familyHasMember(fam *Family, people map[string]bool) bool {
 	if slices.ContainsFunc(fam.Children, isPerson) {
 		return true
 	}
-	return slices.ContainsFunc(fam.ChildLinks, func(l ChildLink) bool { return isPerson(l.XRef) })
+	if slices.ContainsFunc(fam.ChildLinks, func(l ChildLink) bool { return isPerson(l.XRef) }) {
+		return true
+	}
+	return slices.ContainsFunc(fam.ChildExtensions, func(c ChildExtension) bool { return isPerson(c.XRef) })
 }
 
 // isPersonOrFamily reports whether r is an individual or family record.
@@ -402,8 +405,8 @@ func entityTags(entity interface{}) *[]*Tag {
 }
 
 // compactEntity removes the list entries whose pointer pruneRecord replaced
-// with droppedMarker: a family's children and child links, an individual's
-// family links, and associations.
+// with droppedMarker: a family's children, child links and child extensions,
+// an individual's family links, and associations.
 func compactEntity(entity interface{}) {
 	isDropped := func(s string) bool { return s == droppedMarker }
 	assoDropped := func(a *Association) bool { return a != nil && isDropped(a.IndividualXRef) }
@@ -423,6 +426,7 @@ func compactEntity(entity interface{}) {
 		}
 		e.Children = deleteFunc(e.Children, isDropped)
 		e.ChildLinks = deleteFunc(e.ChildLinks, func(l ChildLink) bool { return isDropped(l.XRef) })
+		e.ChildExtensions = deleteFunc(e.ChildExtensions, func(c ChildExtension) bool { return isDropped(c.XRef) })
 		compactEventAssociations(e.Events, e.Attributes, assoDropped)
 	}
 }
