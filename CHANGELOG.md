@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.24.0](https://github.com/cacack/gedcom-go/compare/v3.23.0...v3.24.0) (2026-12-02)
+
+
+### Features
+
+* **decoder:** leave SexDetail nil when SEX has only extension children ([54fc8d7](https://github.com/cacack/gedcom-go/commit/54fc8d7e80915c85222c479c5e266e9499707382)), closes [#1008](https://github.com/cacack/gedcom-go/issues/1008)
+* **encoder:** reject Schema mappings that do not read back as written ([a05f0c9](https://github.com/cacack/gedcom-go/commit/a05f0c9674ee11f7274846eb9d7e30f0dbbbce8f)), closes [#1010](https://github.com/cacack/gedcom-go/issues/1010)
+* **encoder:** write Document.Schema as HEAD.SCHMA on the hand-built header path ([afaa44f](https://github.com/cacack/gedcom-go/commit/afaa44f8c02894486301e11f756e35ef613d3b3e)), closes [#1010](https://github.com/cacack/gedcom-go/issues/1010)
+* **gedcom:** drop extension blocks pointing outside a bounded subset ([bbdfd59](https://github.com/cacack/gedcom-go/commit/bbdfd595f8a61533686bb6cf8e72ecf9b2fdcbe6)), closes [#1009](https://github.com/cacack/gedcom-go/issues/1009)
+* **gedcom:** keep extension subtags on events, attributes and child links ([fb8985b](https://github.com/cacack/gedcom-go/commit/fb8985b6cbcaa7896cb748611be8301406e57de6)), closes [#1009](https://github.com/cacack/gedcom-go/issues/1009)
+* **gedcom:** require GEDCOM 7.0 for substructures under an LDS ordinance PLAC ([c247c61](https://github.com/cacack/gedcom-go/commit/c247c61f984a83b2246b27baedbb58faed802050)), closes [#1007](https://github.com/cacack/gedcom-go/issues/1007)
+* **gedcom:** type the source citations and notes under an individual's SEX ([d92811b](https://github.com/cacack/gedcom-go/commit/d92811b94cb7dd06e925a1dced30a40f9d1d2307)), closes [#1008](https://github.com/cacack/gedcom-go/issues/1008)
+* **gedcom:** type the substructures of an LDS ordinance PLAC ([d21c4ba](https://github.com/cacack/gedcom-go/commit/d21c4bafb91c8cf7a5a935f6c8598fd1632944f5)), closes [#1007](https://github.com/cacack/gedcom-go/issues/1007)
+* **merge:** fold a once-only line keep holds with more lines beneath it ([b52c484](https://github.com/cacack/gedcom-go/commit/b52c4840ccd3788976e1700b1e6434011fd88cf6)), closes [#1011](https://github.com/cacack/gedcom-go/issues/1011)
+
 ## [3.23.0](https://github.com/cacack/gedcom-go/compare/v3.22.0...v3.23.0) (2026-11-30)
 
 
