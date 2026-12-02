@@ -90,6 +90,13 @@ func TestIndividuals_OnceOnlyLines(t *testing.T) {
 			moved: 1,
 		},
 		{
+			name:   "line under it that may occur once keep holds with more beneath it",
+			keep:   "1 CHAN\n2 DATE 1 JAN 2000\n3 TIME 10:00\n",
+			drop:   "1 CHAN\n2 DATE 1 JAN 2000\n2 NOTE Imported.\n",
+			want:   []string{"1 CHAN", "2 DATE 1 JAN 2000", "3 TIME 10:00", "2 NOTE Imported."},
+			folded: 1,
+		},
+		{
 			name:   "line under it that may occur once only drop has",
 			keep:   "1 CHAN\n2 NOTE Imported.\n",
 			drop:   "1 CHAN\n2 DATE 2 JAN 2000\n",

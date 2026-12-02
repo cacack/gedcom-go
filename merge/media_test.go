@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -184,6 +185,62 @@ func TestMedia_Files(t *testing.T) {
 			}
 			if !reflect.DeepEqual(conflicts, tt.conflicts) {
 				t.Errorf("Conflicts = %q, want %q", conflicts, tt.conflicts)
+			}
+		})
+	}
+}
+
+// TestMedia_FileFormWithLinesBeneath merges the records of #1011: drop's
+// FILE folds into keep's when keep's FORM holds every line beneath drop's,
+// and is a conflict when drop's FORM holds a line keep's holds differently.
+func TestMedia_FileFormWithLinesBeneath(t *testing.T) {
+	const keep = "0 @O1@ OBJE\n1 FILE photos/example.jpg\n2 FORM image/jpeg\n3 MEDI OTHER\n4 PHRASE image\n2 TITL Photo\n"
+	keepLines := []string{"1 FILE photos/example.jpg", "2 FORM image/jpeg", "3 MEDI OTHER", "4 PHRASE image", "2 TITL Photo"}
+	tests := []struct {
+		name     string
+		drop     string
+		want     []string
+		folded   int
+		conflict bool
+	}{
+		{
+			name:   "same form with nothing beneath",
+			drop:   "1 FILE photos/example.jpg\n2 FORM image/jpeg\n",
+			want:   keepLines,
+			folded: 1,
+		},
+		{
+			name:   "same form with the same lines beneath",
+			drop:   "1 FILE photos/example.jpg\n2 FORM image/jpeg\n3 MEDI OTHER\n4 PHRASE image\n",
+			want:   keepLines,
+			folded: 1,
+		},
+		{
+			name:     "same form with another medium",
+			drop:     "1 FILE photos/example.jpg\n2 FORM image/jpeg\n3 MEDI PHOTO\n",
+			want:     append(slices.Clone(keepLines), "1 FILE photos/example.jpg", "2 FORM image/jpeg", "3 MEDI PHOTO"),
+			conflict: true,
+		},
+		{
+			name:     "another form",
+			drop:     "1 FILE photos/example.jpg\n2 FORM image/png\n",
+			want:     append(slices.Clone(keepLines), "1 FILE photos/example.jpg", "2 FORM image/png"),
+			conflict: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := decodeZip(t, "0 HEAD\n1 GEDC\n2 VERS 7.0\n"+keep+"0 @O2@ OBJE\n"+tt.drop+
+				"0 @I1@ INDI\n1 OBJE @O1@\n1 OBJE @O2@\n0 TRLR\n")
+			out, report := mustMerge(t, merge.Media, doc, "@O1@", "@O2@")
+			if got := recordLines(t, out, "@O1@"); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("@O1@ lines =\n%q\nwant\n%q", got, tt.want)
+			}
+			if len(report.Folded) != tt.folded {
+				t.Errorf("Folded = %+v, want %d", report.Folded, tt.folded)
+			}
+			if got := len(report.Conflicts) == 1 && report.Conflicts[0].Drop.Tags[0].Tag == "FILE"; got != tt.conflict || (!tt.conflict && len(report.Conflicts) > 0) {
+				t.Errorf("Conflicts = %+v, want FILE conflict %t", report.Conflicts, tt.conflict)
 			}
 		})
 	}
