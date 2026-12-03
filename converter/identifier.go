@@ -211,21 +211,71 @@ func materializeIdentifierRecords(doc *gedcom.Document, targetVersion gedcom.Ver
 	if targetVersion == gedcom.Version55 {
 		graph = specStructures55
 	}
+	var sharedNotes map[string]*gedcom.Record
 	for _, record := range doc.Records {
 		if record == nil || len(record.Tags) > 0 || !exidRecordTypes[record.Type] ||
 			!hasMappedIdentifier(record, graph, system) {
 			continue
 		}
-		var buf bytes.Buffer
-		if err := encoder.EncodeRecord(&buf, doc, record, nil); err != nil {
+		if sharedNotes == nil {
+			sharedNotes = sharedNoteRecords(doc)
+		}
+		buf, err := encodeRecordAlone(doc.Header, record, sharedNotes)
+		if err != nil {
 			continue
 		}
-		decoded, _, err := decoder.DecodeRecords(&buf, doc, nil)
+		decoded, _, err := decoder.DecodeRecords(buf, doc, nil)
 		if err != nil || len(decoded) != 1 || decoded[0].XRef != record.XRef {
 			continue
 		}
 		record.Tags, record.Entity, record.Value = decoded[0].Tags, decoded[0].Entity, decoded[0].Value
 	}
+}
+
+// sharedNoteRecords returns doc's SNOTE records by XRef.
+func sharedNoteRecords(doc *gedcom.Document) map[string]*gedcom.Record {
+	notes := map[string]*gedcom.Record{}
+	for _, record := range doc.Records {
+		if record != nil && record.Type == gedcom.RecordTypeSharedNote && record.XRef != "" {
+			notes[record.XRef] = record
+		}
+	}
+	return notes
+}
+
+// encodeRecordAlone writes record as encoder.EncodeRecord writes it in a
+// document with header and the SNOTE records sharedNotes holds, in time
+// linear in the record (#1069). EncodeRecord scans every record of the
+// document it is given for the SNOTE records a note pointer may name, so the
+// record is written in a document of the header alone and, when a NOTE
+// pointer there names one of sharedNotes, written again in one that holds
+// just the SNOTE records it names, as EncodeRecord allows a record that is
+// not one of the document's.
+func encodeRecordAlone(header *gedcom.Header, record *gedcom.Record, sharedNotes map[string]*gedcom.Record) (*bytes.Buffer, error) {
+	context := &gedcom.Document{Header: header}
+	var buf bytes.Buffer
+	if err := encoder.EncodeRecord(&buf, context, record, nil); err != nil {
+		return nil, err
+	}
+	named := map[string]bool{}
+	for _, line := range strings.Split(buf.String(), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 3 || fields[1] != "NOTE" || named[fields[2]] {
+			continue
+		}
+		if note := sharedNotes[fields[2]]; note != nil {
+			named[fields[2]] = true
+			context.Records = append(context.Records, note)
+		}
+	}
+	if len(context.Records) == 0 {
+		return &buf, nil
+	}
+	buf.Reset()
+	if err := encoder.EncodeRecord(&buf, context, record, nil); err != nil {
+		return nil, err
+	}
+	return &buf, nil
 }
 
 // hasMappedIdentifier reports whether one of record's typed ExternalIDs is an

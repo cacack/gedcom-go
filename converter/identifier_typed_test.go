@@ -2,12 +2,14 @@ package converter
 
 import (
 	"bytes"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/cacack/gedcom-go/v3/encoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
+	"github.com/cacack/gedcom-go/v3/internal/scalecheck"
 )
 
 // Tests for issue #1069: the AFN, RFN and RIN mapping applies to a record
@@ -135,4 +137,71 @@ func exidString(exids []*gedcom.ExternalID) string {
 		parts = append(parts, e.Value+" "+e.Type)
 	}
 	return strings.Join(parts, "; ")
+}
+
+// typedIdentifierNotesDoc returns a 7.0 document of n individuals built in
+// code, each with an AFN ExternalID and a pointer to its own SNOTE record.
+func typedIdentifierNotesDoc(n int) *gedcom.Document {
+	doc := &gedcom.Document{Header: &gedcom.Header{Version: gedcom.Version70}, XRefMap: map[string]*gedcom.Record{}}
+	for i := range n {
+		ix, nx := fmt.Sprintf("@I%d@", i), fmt.Sprintf("@N%d@", i)
+		indi := &gedcom.Individual{
+			XRef:        ix,
+			NoteXRefs:   []string{nx},
+			ExternalIDs: []*gedcom.ExternalID{{Value: fmt.Sprint(i), Type: exidTypeAFN}},
+		}
+		for _, r := range []*gedcom.Record{
+			{XRef: ix, Type: gedcom.RecordTypeIndividual, Entity: indi},
+			{XRef: nx, Type: gedcom.RecordTypeSharedNote, Entity: &gedcom.SharedNote{XRef: nx, Text: "Note"}},
+		} {
+			doc.Records = append(doc.Records, r)
+			doc.XRefMap[r.XRef] = r
+		}
+	}
+	return doc
+}
+
+// TestTypedIdentifiersKeepSharedNotePointers pins that such a record's
+// pointer to an SNOTE record is written as EncodeRecord writes it in the
+// whole document, and so comes through the downgrade as a note pointer.
+func TestTypedIdentifiersKeepSharedNotePointers(t *testing.T) {
+	doc := typedIdentifierNotesDoc(2)
+	indi := doc.Records[0].Entity.(*gedcom.Individual)
+	indi.Names = []*gedcom.PersonalName{{Full: "John /Doe/"}}
+	indi.NoteXRefs = append(indi.NoteXRefs, "@N1@", "@N0@", "@X1@")
+
+	var want bytes.Buffer
+	if err := encoder.EncodeRecord(&want, doc, doc.Records[0], nil); err != nil {
+		t.Fatalf("EncodeRecord: %v", err)
+	}
+	got, err := encodeRecordAlone(doc.Header, doc.Records[0], sharedNoteRecords(doc))
+	if err != nil {
+		t.Fatalf("encodeRecordAlone: %v", err)
+	}
+	if got.String() != want.String() {
+		t.Errorf("encodeRecordAlone =\n%s\nwant\n%s", got, &want)
+	}
+
+	down, _, err := Convert(doc, gedcom.Version551)
+	if err != nil {
+		t.Fatalf("Convert: %v", err)
+	}
+	if got := down.GetIndividual("@I0@").NoteXRefs; !slices.Equal(got, []string{"@N0@", "@N1@", "@N0@", "@X1@"}) {
+		t.Errorf("NoteXRefs = %v, want the four pointers", got)
+	}
+}
+
+// TestTypedIdentifiersLinearInRecords guards that the downgrade of a document
+// whose records are all built in code with identifiers stays linear in its
+// records (#1069): each was once encoded in the whole document, a scan of
+// every record for SNOTE records.
+func TestTypedIdentifiersLinearInRecords(t *testing.T) {
+	scalecheck.Linear(t, "Convert", 500, 8000, func(n int) func() {
+		doc := typedIdentifierNotesDoc(n)
+		return func() {
+			if _, _, err := Convert(doc, gedcom.Version551); err != nil {
+				t.Fatalf("Convert: %v", err)
+			}
+		}
+	})
 }
