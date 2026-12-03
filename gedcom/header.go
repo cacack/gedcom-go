@@ -43,7 +43,10 @@ type Header struct {
 	// do not compare them to detect a mismatch. The signal for a declaration
 	// the decoder overrode (a UTF-8 BOM, or bytes declared as ANSEL,
 	// ASCII or a Windows-1252 value recognized as UTF-8) is the CHARSET_MISMATCH
-	// diagnostic. It is empty for a header built in memory.
+	// diagnostic. It is empty for a header built in memory, and set for every
+	// decoded one, even from empty input: the validator reads a set value as
+	// a decoded header, held to the version it declares (DeclaredVersion)
+	// rather than to Version.
 	//
 	// It is a read view filled by the decoder and describes the decoded
 	// input only: the encoder never writes it, and the converter and merge

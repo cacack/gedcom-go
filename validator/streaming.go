@@ -85,6 +85,9 @@ type StreamingValidator struct {
 
 	// dateLogic provides date validation for individual records.
 	dateLogic *DateLogicValidator
+
+	// structure tracks the stream's HEAD and TRLR records.
+	structure fileStructure
 }
 
 // NewStreamingValidator creates a new StreamingValidator with the given options.
@@ -119,6 +122,9 @@ func NewStreamingValidator(opts StreamingOptions) *StreamingValidator {
 // decoder.DecodeRecord first, as the ValidateRecord example shows.
 //
 // This method:
+//   - Reports a second HEAD record (CodeDuplicateHEAD) and the first record
+//     or line after a TRLR record (CodeContentAfterTRLR); see Finalize for
+//     a missing HEAD or TRLR
 //   - Registers the record's XRef as declared, reporting CodeDuplicateXRef
 //     if an earlier record already declared it
 //   - Reports every DATE in the record as [Validator.ValidateAll] does
@@ -149,7 +155,7 @@ func (sv *StreamingValidator) ValidateRecord(record *gedcom.Record) []Issue {
 		return nil
 	}
 
-	var issues []Issue
+	issues := sv.structure.check(record)
 
 	// Register this record's XRef as declared. A redefinition is reported
 	// at once, and the first declaration stays registered.
@@ -451,12 +457,17 @@ func (sv *StreamingValidator) collectAttributeNotes(recordXRef string, attrs []*
 // Returns issues for:
 //   - Orphaned references (XRefs used but never declared), except the GEDCOM
 //     7.0 null pointer "@VOID@" under [StreamingOptions.Version]
+//   - A stream with a HEAD record and no TRLR record (CodeMissingTRLR), or
+//     with a TRLR and no HEAD (CodeMissingHEAD). A stream with neither, such
+//     as a Document's Records, is taken to hold records alone and draws
+//     neither, so a headerless file cut off before its TRLR is not reported
 func (sv *StreamingValidator) Finalize() []Issue {
 	var issues []Issue
 
 	sv.refs.orphans(func(xref string, usage usageLocation) {
 		issues = append(issues, sv.createOrphanedReferenceIssue(xref, usage))
 	})
+	issues = append(issues, sv.structure.finish()...)
 
 	return sv.filterByStrictness(issues)
 }
@@ -500,6 +511,7 @@ func (sv *StreamingValidator) createOrphanedReferenceIssue(xref string, usage us
 // Reset clears all internal state, allowing the validator to be reused.
 func (sv *StreamingValidator) Reset() {
 	sv.refs = newXRefTracker()
+	sv.structure = fileStructure{}
 }
 
 // filterByStrictness filters issues based on the configured strictness level.

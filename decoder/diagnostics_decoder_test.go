@@ -138,9 +138,13 @@ func TestDecodeWithDiagnosticsEmptyInput(t *testing.T) {
 		t.Fatal("DecodeWithDiagnostics() returned nil document")
 	}
 
-	// Empty input is valid, no diagnostics expected
-	if len(result.Diagnostics) != 0 {
-		t.Errorf("Expected no diagnostics for empty input, got %d", len(result.Diagnostics))
+	// Empty input decodes without error, but has no header or trailer (#1027).
+	var codes []string
+	for _, d := range result.Diagnostics {
+		codes = append(codes, d.Code)
+	}
+	if got := strings.Join(codes, " "); got != CodeMissingHEAD+" "+CodeMissingTRLR {
+		t.Errorf("diagnostics for empty input = %q, want %s %s", got, CodeMissingHEAD, CodeMissingTRLR)
 	}
 }
 

@@ -202,8 +202,8 @@ const (
 	// after the first, with that record's line; the message names the line
 	// of the first definition, which Document.XRefMap resolves pointers to.
 	//
-	// It is the one code the decoder reports too (decoder.CodeDuplicateXRef),
-	// for the same record and line: see "Overlap with decode diagnostics" in
+	// It is the one code ValidateAll shares with the decoder
+	// (decoder.CodeDuplicateXRef), for the same record and line: see "Overlap with decode diagnostics" in
 	// the package documentation.
 	CodeDuplicateXRef = "DUPLICATE_XREF"
 )
@@ -266,8 +266,33 @@ const (
 const (
 	// CodeMissingSUBM indicates the header is missing a required SUBM (Submitter) reference.
 	// GEDCOM 5.5 and 5.5.1 require exactly one SUBM reference with cardinality {1:1}.
-	// GEDCOM 7.0 made SUBM optional.
+	// GEDCOM 7.0 made SUBM optional. A decoded header is held to the version
+	// it declares, so a file declaring none (no HEAD, or no HEAD.GEDC.VERS)
+	// is not reported; see [HeaderValidator.ValidateHeader].
 	CodeMissingSUBM = "MISSING_SUBM"
+)
+
+// Error codes for file structure, reported by [StreamingValidator] for a
+// streamed file's HEAD and TRLR records, which a decoded Document does not
+// keep in Records. A decode reports the same codes for a whole file
+// (decoder.CodeMissingHEAD and the rest), so ValidateAll does not. Each is a
+// SeverityError.
+const (
+	// CodeMissingHEAD indicates a stream with a TRLR record and no HEAD
+	// record. It has no line.
+	CodeMissingHEAD = "MISSING_HEAD"
+
+	// CodeDuplicateHEAD indicates a second HEAD record, on its line; the
+	// message names the first.
+	CodeDuplicateHEAD = "DUPLICATE_HEAD"
+
+	// CodeMissingTRLR indicates a stream with a HEAD record and no TRLR
+	// record, the usual mark of a truncated file. It has no line.
+	CodeMissingTRLR = "MISSING_TRLR"
+
+	// CodeContentAfterTRLR indicates a record after the first TRLR record,
+	// or a line subordinate to it, reported once, on the first such line.
+	CodeContentAfterTRLR = "CONTENT_AFTER_TRLR"
 )
 
 // Error codes for XRef validation.

@@ -160,8 +160,8 @@ const (
 	// definition's line. Both records are kept in Document.Records, and
 	// Document.XRefMap (so every pointer) resolves to the first.
 	//
-	// It is the one code the validator package reports too, for the same
-	// record and line: see "Overlap with the validator" in the package
+	// It is the one code validator.Validator.ValidateAll reports too, for the
+	// same record and line: see "Overlap with the validator" in the package
 	// documentation.
 	CodeDuplicateXRef = "DUPLICATE_XREF"
 
@@ -172,6 +172,33 @@ const (
 	// keeps the declared value and Header.DetectedEncoding names the one
 	// applied. Emitted as SeverityWarning, on the CHAR line.
 	CodeCharsetMismatch = "CHARSET_MISMATCH"
+)
+
+// File-structure diagnostic codes: the header and trailer lines a whole file
+// must have, each the GEDCOM grammar's one HEAD first and one TRLR last. They
+// are reported, as SeverityError, by a lenient decode of a whole file only,
+// not by DecodeRecords or DecodeHeader; the document is decoded as before.
+// validator.StreamingValidator reports the same codes for a streamed file.
+const (
+	// CodeMissingHEAD indicates the file has no "0 HEAD" line, as when the
+	// input is empty or starts mid-file. Its Line is 0. The header is empty,
+	// so the file declares no version and Header.Version is the decoder's
+	// guess.
+	CodeMissingHEAD = "MISSING_HEAD"
+
+	// CodeDuplicateHEAD indicates a second "0 HEAD" line, on that line; the
+	// message names the first. The lines of both are read into the one
+	// Header.
+	CodeDuplicateHEAD = "DUPLICATE_HEAD"
+
+	// CodeMissingTRLR indicates the file has no "0 TRLR" line, the usual mark
+	// of a truncated file. Its Line is 0 and its message names the last line.
+	CodeMissingTRLR = "MISSING_TRLR"
+
+	// CodeContentAfterTRLR indicates lines after the first "0 TRLR" line,
+	// reported once, on the first of them. A level-0 record there is kept in
+	// Document.Records; a line subordinate to TRLR is not kept.
+	CodeContentAfterTRLR = "CONTENT_AFTER_TRLR"
 )
 
 // CodeDiagnosticsTruncated reports that a lenient decode left diagnostics out

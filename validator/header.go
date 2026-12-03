@@ -26,6 +26,12 @@ func NewHeaderValidator() *HeaderValidator {
 // Validations performed:
 //   - SUBM reference: Required for GEDCOM 5.5 and 5.5.1 (cardinality {1:1}),
 //     optional for GEDCOM 7.0.
+//
+// The version is the one the file declares (Header.DeclaredVersion) for a
+// decoded header, which has a DetectedEncoding, and Header.Version for one
+// built in memory. A decoded file that declares no version, such as one with
+// no HEAD line, is held to no version's requirements: its Version is only
+// the decoder's guess.
 func (h *HeaderValidator) ValidateHeader(doc *gedcom.Document) []Issue {
 	if doc == nil || doc.Header == nil {
 		return nil
@@ -36,6 +42,9 @@ func (h *HeaderValidator) ValidateHeader(doc *gedcom.Document) []Issue {
 	// SUBM is required for GEDCOM 5.5 and 5.5.1, optional for 7.0
 	// Check if version is before 7.0 (i.e., 5.5 or 5.5.1)
 	version := doc.Header.Version
+	if doc.Header.DetectedEncoding != "" {
+		version = doc.Header.DeclaredVersion
+	}
 	if (version == gedcom.Version55 || version == gedcom.Version551) && doc.Header.Submitter == "" {
 		issues = append(issues, NewIssue(
 			SeverityWarning,

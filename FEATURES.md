@@ -28,7 +28,7 @@ converted, report, err := gedcomgo.Convert(doc, gedcomgo.Version70)  // Version 
 | `CheckEntityTags(doc)` | The `ENTITY_TAGS_DIVERGED` check alone, at every severity: the records whose typed edits `Encode` would drop (`validator.Validator.ValidateEntityTags` runs it with a validator's strictness) |
 | `Validate(doc)` | `ValidateAll` as `[]error`; each element is a `*validator.Issue` |
 | `ValidateAll(doc)` | Comprehensive validation with severity levels (returns `[]Issue`) |
-| `WithoutDiagnosed(issues, diagnostics)` | Validation issues minus those the decode diagnostics already report (`DUPLICATE_XREF`), for callers that report both lists |
+| `WithoutDiagnosed(issues, diagnostics)` | Validation issues minus those the decode diagnostics already report (`DUPLICATE_XREF`, and the file-structure codes `StreamingValidator` shares), for callers that report both lists |
 | `Convert(doc, version)` | Convert between GEDCOM versions |
 
 Re-exported types for single-import convenience:
@@ -73,6 +73,12 @@ Each core operation exposes a dedicated options struct with safe defaults and an
 | `SKIPPED_RECORD` | A record's level-0 line was dropped, so its subordinate lines are skipped instead of attaching to the preceding record | Record dropped; decoding continues |
 | `DIAGNOSTICS_TRUNCATED` | More diagnostics than `DecodeOptions.MaxDiagnostics` (default 100,000; `decoder.UnlimitedDiagnostics` removes the bound) | The first ones are kept and this one, last, counts the rest; the document is unaffected |
 | `CHARSET_MISMATCH` | The input was decoded in an encoding other than its `HEAD.CHAR` declares: a UTF-8 BOM overrode the declaration, or bytes declared `ANSEL`, `ANSI`/`LATIN1` or `ASCII` were valid UTF-8 | Decoded as UTF-8; `Header.Encoding` keeps the declared value and `Header.DetectedEncoding` names the applied one. Reported as a warning on the `CHAR` line |
+| `MISSING_HEAD` | The file has no `0 HEAD` line: empty input, or a file that starts mid-way (error, `Line` 0) | Decoded as before: an empty header, so no declared version |
+| `DUPLICATE_HEAD` | A second `0 HEAD` line (error, on that line; the message names the first) | Its lines are read into the one `Header` |
+| `MISSING_TRLR` | The file has no `0 TRLR` line, the usual mark of a truncated upload (error, `Line` 0; the message names the last line) | Decoded as before |
+| `CONTENT_AFTER_TRLR` | Lines after the first `0 TRLR`, reported once, on the first of them (error) | A record there is kept in `Records`; a line subordinate to `TRLR` is not kept |
+
+The last four are checked for a whole file only (not `DecodeRecords` or `DecodeHeader`), and not for input whose every line was rejected. A `HEAD` or `TRLR` carrying an XRef is a record, not the header or trailer.
 
 Each diagnostic names where its `Line` is: `XRef` is the identifier of the enclosing level-0 record (`@I1@`; empty in the header, on the trailer and outside any record) and `Path` the tags from that record down to the line (`INDI.BURI.DATE`, `HEAD.CHAR`). See [Working with Diagnostics](docs/guides/decoding.md#working-with-diagnostics).
 
@@ -1833,15 +1839,15 @@ is the complementary days.
 ### Structural Validation
 - Valid line format (level, tag, value, xref)
 - Proper hierarchy (levels increment by 1)
-- Required tags present (HEAD, TRLR)
+- Header and trailer present: one `0 HEAD` and one `0 TRLR`, with nothing after the `TRLR`. A `Document` keeps neither line, so `ValidateAll` cannot see them; a lenient decode reports `MISSING_HEAD`, `DUPLICATE_HEAD`, `MISSING_TRLR` and `CONTENT_AFTER_TRLR` (errors; see [Lenient Parsing & Diagnostics](#lenient-parsing--diagnostics)), and `StreamingValidator` reports the same codes for a streamed file: a second `HEAD` record and a record or line after `TRLR` from `ValidateRecord`, and from `Finalize` a missing `TRLR` when the stream had a `HEAD` or a missing `HEAD` when it had a `TRLR` (a stream with neither is taken to be records alone and draws neither)
 - Valid cross-references: every pointer in a record's raw tags must name an existing record (`BROKEN_XREF`, with the pointing line; the typed `ORPHANED_*` codes cover FAMC/FAMS/SOUR/HUSB/WIFE/CHIL). `@VOID@` is exempt as the null pointer when `Header.Version` is 7.0, or when no version is declared and no record is named `@VOID@`; in a document declaring 5.5/5.5.1 a dangling `@VOID@` is reported
-- XRefs defined by more than one record (`DUPLICATE_XREF`, error, on each record after the first, with its line); also reported by `StreamingValidator`. For a decoded file the decoder's `DUPLICATE_XREF` diagnostic reports the same line, the only finding the two packages share; `gedcomgo.WithoutDiagnosed(issues, result.Diagnostics)` drops the issue the diagnostic already covers and keeps it for a document built in code
+- XRefs defined by more than one record (`DUPLICATE_XREF`, error, on each record after the first, with its line); also reported by `StreamingValidator`. For a decoded file the decoder's `DUPLICATE_XREF` diagnostic reports the same line, the only finding `ValidateAll` shares with the decoder; `gedcomgo.WithoutDiagnosed(issues, result.Diagnostics)` drops the issue the diagnostic already covers and keeps it for a document built in code
 - Data-quality heuristics, not spec rules (every GEDCOM version allows both records): individuals with no NAME (`MISSING_NAME`, warning) and families with no HUSB/WIFE/CHIL (`EMPTY_FAMILY`, warning), each with the record's line. `MISSING_REQUIRED_FIELD` is deprecated and no longer reported
 
 ### Version-Specific Validation
 - Tag validity per GEDCOM version, required subordinate tags, cardinality, enumerations, payload datatypes and 7.0 deprecations: the opt-in grammar conformance check (see Grammar Conformance below)
 - XRef length validation (20-char limit for GEDCOM 5.5/5.5.1, unlimited for 7.0; `XREF_TOO_LONG`, warning)
-- Header SUBM cardinality (required for 5.5/5.5.1, optional for 7.0)
+- Header SUBM cardinality (required for 5.5/5.5.1, optional for 7.0; `MISSING_SUBM`, warning). A decoded header is held to the version it declares (`DeclaredVersion`), so a file with no `HEAD`, no `GEDC.VERS` or an unknown version is not; a header built in memory is held to its `Version`
 
 ### Error Reporting
 - Line numbers for all errors
