@@ -348,7 +348,7 @@ counted as days. A `PHRASE` folded in this way is removed; any other is
 removed and reported as `PHRASE tags` data loss.
 
 A valid source value with no equivalent in the target -- `SEX X` or `PEDI
-OTHER` to 5.x, or `SEX U` to 5.5, whose `SEX_VALUE` is `M` or `F` -- is left unchanged and reported as a `Preserved` note and,
+OTHER` to 5.x, `SEX U` to 5.5, whose `SEX_VALUE` is `M` or `F`, or a 7.0 extension value such as `MEDI _MICROFILM` in a set 5.x closes -- is left unchanged and reported as a `Preserved` note and,
 once per conversion, as `Enumerated values` data loss naming the affected
 records, so `StrictDataLoss` rejects the conversion. A value the source version does not define either -- an unknown value in a
 closed set, or an age that does not parse, such as a 5.x `AGE Abt 45` -- is

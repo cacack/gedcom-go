@@ -642,7 +642,7 @@ func downgradeEnum(kind enumKind, tag, value, phrase string) enumResult {
 			// structure beside it can hold the phrase.
 			r.dropped = true
 		case !v5OpenEnums[kind]:
-			r.unmapped, r.invalid = true, !v7Values[kind][upper]
+			r.unmapped, r.invalid = true, !isV7Value(kind, upper)
 		case upper == "OTHER" && phrase != "":
 			r.value, r.usePhrase = phrase, true
 		}
@@ -651,6 +651,13 @@ func downgradeEnum(kind enumKind, tag, value, phrase string) enumResult {
 		return enumResult{tag: tag, value: value, unmapped: true, invalid: r.invalid}
 	}
 	return r
+}
+
+// isV7Value reports whether upper is a valid 7.0 value of kind: one 7.0
+// defines, or an extension tag (MEDI _MICROFILM), which 7.0 admits in any
+// enumeration set.
+func isV7Value(kind enumKind, upper string) bool {
+	return v7Values[kind][upper] || isExtension(upper)
 }
 
 // downgradeRole describes a 7.0 ROLE for 5.x: its PHRASE when it has one,

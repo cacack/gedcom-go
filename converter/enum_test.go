@@ -404,6 +404,46 @@ func TestConvertMediaOtherDropped(t *testing.T) {
 	}
 }
 
+// TestConvertMediaExtensionValueTo5 pins that a 7.0 extension enumeration
+// value (MEDI _MICROFILM), valid 7.0 that the closed 5.x set lacks, is left
+// unchanged and reported as a valid value with no 5.x equivalent, with data
+// loss, while a value 7.0 does not define either is a Preserved note only.
+func TestConvertMediaExtensionValueTo5(t *testing.T) {
+	doc := decodeEnumInput(t, `0 HEAD
+1 GEDC
+2 VERS 7.0
+0 @S1@ SOUR
+1 REPO @R1@
+2 CALN 12
+3 MEDI _MICROFILM
+0 @S2@ SOUR
+1 REPO @R1@
+2 CALN 13
+3 MEDI PORTRAIT
+0 @R1@ REPO
+1 NAME Archive
+0 TRLR
+`)
+	_, report, out := convertAndEncode(t, doc, gedcom.Version551)
+	if !strings.Contains(out, "3 MEDI _MICROFILM\n") {
+		t.Errorf("output lacks MEDI _MICROFILM:\n%s", out)
+	}
+	want := map[string]string{
+		"_MICROFILM": "No GEDCOM 5.5.1 equivalent for this MEDI value; left unchanged",
+		"PORTRAIT":   "Not a valid MEDI value in the source GEDCOM version either; left unchanged",
+	}
+	for value, reason := range want {
+		if !slices.ContainsFunc(report.Preserved, func(n gedcom.ConversionNote) bool {
+			return n.Original == value && n.Reason == reason
+		}) {
+			t.Errorf("no Preserved note %q for %s: %+v", reason, value, report.Preserved)
+		}
+	}
+	if !hasDataLoss(report, "Enumerated values", "@S1@") || hasDataLoss(report, "Enumerated values", "@S2@") {
+		t.Errorf("Enumerated values data loss should name @S1@ only: %+v", report.DataLoss)
+	}
+}
+
 // TestConvertSexU55 pins #1075: 5.5's SEX_VALUE is M or F, so a 7.0 SEX U is
 // kept on a downgrade to 5.5, a Preserved note and Enumerated values data
 // loss; 5.5.1 defines it.
