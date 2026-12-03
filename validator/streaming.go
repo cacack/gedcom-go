@@ -141,7 +141,8 @@ func NewStreamingValidator(opts StreamingOptions) *StreamingValidator {
 //     under Version 7.0 CodeDateCase, CodeDateLeadingZero and
 //     CodeDateV5Form)
 //   - on an individual, the date logic of the individual alone:
-//     CodeDeathBeforeBirth and CodeImpossibleAge
+//     CodeDeathBeforeBirth, CodeImpossibleAge, CodeBurialBeforeDeath and
+//     CodeChristeningBeforeBirth
 //   - the typed pointers of an individual (FAMC, FAMS, SOUR) and a family
 //     (HUSB, WIFE, CHIL), reported by Finalize under the CodeOrphaned* codes
 //     when they name no record of the kind they must
@@ -153,7 +154,8 @@ func NewStreamingValidator(opts StreamingOptions) *StreamingValidator {
 // (CodeMissingSUBM, CodeInvalidEncodingForVersion,
 // CodeBannedControlCharacter); date logic across records
 // (CodeChildBeforeParent, CodeMarriageBeforeBirth,
-// CodeUnreasonableParentAge); the Unreciprocated* codes; CodeMissingName,
+// CodeUnreasonableParentAge, CodeMarriageAfterDeath,
+// CodeBirthAfterParentDeath, CodeAncestryCycle); the Unreciprocated* codes; CodeMissingName,
 // CodeEmptyFamily, CodeXRefTooLong, CodeOverlappingNotePointers and
 // CodeNilElement; duplicate detection; and the opt-in checks (custom tags,
 // entity tags, grammar, name style). Use [Validator.ValidateAll] for them —
@@ -203,6 +205,8 @@ func (sv *StreamingValidator) validateIndividual(lines *pointerLines, ind *gedco
 	if issue := sv.dateLogic.checkReasonableAge(ind); issue != nil {
 		issues = append(issues, *issue)
 	}
+	issues = append(issues, sv.dateLogic.checkBurialBeforeDeath(ind)...)
+	issues = append(issues, sv.dateLogic.checkChristeningBeforeBirth(ind)...)
 
 	for i, link := range ind.ChildInFamilies {
 		sv.addTyped(lines, RefTypeFAMC, ind.XRef, link.FamilyXRef, "ChildInFamilies", i)

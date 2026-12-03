@@ -48,7 +48,11 @@ func (s Severity) String() string {
 // MARRIAGE_BEFORE_BIRTH) are SeverityError when gedcom.Date.Bounds proves the
 // order and SeverityWarning when the dates are too imprecise to prove it, or
 // when either date is approximate (ABT, CAL or EST). An INT date counts as
-// exact. Under StrictnessRelaxed, ValidateAll, ValidateDateLogic and
+// exact. The four event-order codes (BURIAL_BEFORE_DEATH,
+// CHRISTENING_BEFORE_BIRTH, MARRIAGE_AFTER_DEATH, BIRTH_AFTER_PARENT_DEATH)
+// are reported only when Bounds proves the order: SeverityError, or
+// SeverityWarning when either date is approximate. A burial dated "1850"
+// against a death on "5 MAR 1850" is not reported. Under StrictnessRelaxed, ValidateAll, ValidateDateLogic and
 // StreamingValidator drop the SeverityWarning findings; QualityReport ignores
 // Strictness and keeps them.
 const (
@@ -120,6 +124,28 @@ const (
 	// CodeUnreasonableParentAge indicates a parent's age at child's birth is implausible.
 	// Used when parent is too young (e.g., <12) or too old (e.g., mother >55, father >90).
 	CodeUnreasonableParentAge = "UNREASONABLE_PARENT_AGE"
+
+	// CodeBurialBeforeDeath indicates a burial (BURI) or cremation (CREM)
+	// dated before the person's death.
+	CodeBurialBeforeDeath = "BURIAL_BEFORE_DEATH"
+
+	// CodeChristeningBeforeBirth indicates a christening (CHR) or baptism
+	// (BAPM) dated before the person's birth.
+	CodeChristeningBeforeBirth = "CHRISTENING_BEFORE_BIRTH"
+
+	// CodeMarriageAfterDeath indicates a marriage dated after the death of
+	// one of its spouses.
+	CodeMarriageAfterDeath = "MARRIAGE_AFTER_DEATH"
+
+	// CodeBirthAfterParentDeath indicates a child born after their birth
+	// mother's death, or more than 300 days (about ten months) after their
+	// birth father's.
+	CodeBirthAfterParentDeath = "BIRTH_AFTER_PARENT_DEATH"
+
+	// CodeAncestryCycle indicates a person who is their own ancestor: their
+	// parent links lead back to them, as when one person is both HUSB and
+	// CHIL of the same family. Always SeverityError.
+	CodeAncestryCycle = "ANCESTRY_CYCLE"
 )
 
 // Error codes for cross-reference validation.

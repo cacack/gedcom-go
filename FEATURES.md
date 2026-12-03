@@ -1867,8 +1867,15 @@ Comprehensive data quality validation beyond structural correctness:
 | Marriage before birth (`MARRIAGE_BEFORE_BIRTH`) | Error / Warning | Marriage date before spouse's birth |
 | Impossible age (`IMPOSSIBLE_AGE`) | Warning | Age exceeds configurable maximum (default: 120) |
 | Unreasonable parent age (`UNREASONABLE_PARENT_AGE`) | Warning | Birth parent's age at child's birth outside normal range; a child linked only by a non-birth `PEDI` (`ADOPTED`, `FOSTER`, `OTHER`, ...) is skipped |
+| Burial before death (`BURIAL_BEFORE_DEATH`) | Error / Warning | A `BURI` or `CREM` dated before the death |
+| Christening before birth (`CHRISTENING_BEFORE_BIRTH`) | Error / Warning | A `CHR` or `BAPM` dated before the birth |
+| Marriage after death (`MARRIAGE_AFTER_DEATH`) | Error / Warning | A marriage dated after a spouse's death |
+| Birth after parent's death (`BIRTH_AFTER_PARENT_DEATH`) | Error / Warning | A child born after their birth mother's death, or more than 300 days (about ten months) after their birth father's; a parent of unknown sex gets the father's allowance, and a non-birth `PEDI` is skipped |
+| Ancestry cycle (`ANCESTRY_CYCLE`) | Error | A person who is their own ancestor, such as one who is both `HUSB` and `CHIL` of a family; one issue per person on the cycle, naming a parent on it as `RelatedXRef` |
 
-On a decoded file each issue carries the line of the event that is out of place (`Event.LineNumber`): the death for `DEATH_BEFORE_BIRTH` and `IMPOSSIBLE_AGE`, the child's birth for `CHILD_BEFORE_PARENT` and `UNREASONABLE_PARENT_AGE`, and the marriage, in the family record, for `MARRIAGE_BEFORE_BIRTH`. An event built in code has no line, so its issue reports 0.
+The first three ordering checks are an error when `gedcom.Date.Bounds` proves the order and a warning when the dates are too imprecise to prove it. The four event-order checks (`BURIAL_BEFORE_DEATH` to `BIRTH_AFTER_PARENT_DEATH`) report only an order `Bounds` proves, so a burial in `1850` against a death on `5 MAR 1850` is not reported. All seven are capped at a warning when either date is approximate (`ABT`, `CAL`, `EST`).
+
+On a decoded file each issue carries the line of the event that is out of place (`Event.LineNumber`): the death for `DEATH_BEFORE_BIRTH` and `IMPOSSIBLE_AGE`, the child's birth for `CHILD_BEFORE_PARENT`, `UNREASONABLE_PARENT_AGE` and `BIRTH_AFTER_PARENT_DEATH`, the marriage, in the family record, for `MARRIAGE_BEFORE_BIRTH` and `MARRIAGE_AFTER_DEATH`, and the burial or christening for `BURIAL_BEFORE_DEATH` and `CHRISTENING_BEFORE_BIRTH`. An event built in code has no line, so its issue reports 0. `ANCESTRY_CYCLE` carries the individual's record line, and is reported by `Validate`, not `ValidateIndividual`, since it needs the whole document.
 
 ```go
 v := validator.New()
@@ -2296,7 +2303,7 @@ the 7.0 null pointer (never orphaned) or as a 5.5/5.5.1 identifier that must be
 declared. Left empty, `@VOID@` is taken as the null pointer.
 
 **Two-Phase Validation**:
-- **Immediate**: `DUPLICATE_XREF`, `DUPLICATE_HEAD` and `CONTENT_AFTER_TRLR`; `INVALID_DATE` on every record type, and `DATE_CASE`, `DATE_LEADING_ZERO` and `DATE_V5_FORM` when `Version` is 7.0; and on an individual the date logic of that individual alone, `DEATH_BEFORE_BIRTH` and `IMPOSSIBLE_AGE`
+- **Immediate**: `DUPLICATE_XREF`, `DUPLICATE_HEAD` and `CONTENT_AFTER_TRLR`; `INVALID_DATE` on every record type, and `DATE_CASE`, `DATE_LEADING_ZERO` and `DATE_V5_FORM` when `Version` is 7.0; and on an individual the date logic of that individual alone, `DEATH_BEFORE_BIRTH`, `IMPOSSIBLE_AGE`, `BURIAL_BEFORE_DEATH` and `CHRISTENING_BEFORE_BIRTH`
 - **Deferred**: in `Finalize()`, each typed `FAMC`, `FAMS`, `SOUR` (on an individual), `HUSB`, `WIFE` and `CHIL` that names no record of the kind it must, under its `ORPHANED_*` code, and every other pointer in the raw `Tags` that names no record, as `BROKEN_XREF`, each with the line of the pointer; then `MISSING_TRLR` and `MISSING_HEAD`
 
 For these checks the streaming validator reports what `ValidateAll` reports on
@@ -2305,7 +2312,8 @@ over every testdata file. The rest of `ValidateAll` needs the whole document or
 is not a per-record conformance check, and does not run in streaming mode: the
 header and encoding checks (`MISSING_SUBM`, `INVALID_ENCODING_FOR_VERSION`,
 `BANNED_CONTROL_CHARACTER`), date logic across records (`CHILD_BEFORE_PARENT`,
-`MARRIAGE_BEFORE_BIRTH`, `UNREASONABLE_PARENT_AGE`), the `UNRECIPROCATED_*`
+`MARRIAGE_BEFORE_BIRTH`, `UNREASONABLE_PARENT_AGE`, `MARRIAGE_AFTER_DEATH`,
+`BIRTH_AFTER_PARENT_DEATH`, `ANCESTRY_CYCLE`), the `UNRECIPROCATED_*`
 codes, `MISSING_NAME`, `EMPTY_FAMILY`, `XREF_TOO_LONG`,
 `OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, duplicate detection and the opt-in
 checks.

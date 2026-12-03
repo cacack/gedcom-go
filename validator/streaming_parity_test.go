@@ -32,6 +32,7 @@ var inMemoryOnlyCodes = codeSet(
 	CodeMissingSUBM, CodeInvalidEncodingForVersion, CodeBannedControlCharacter,
 	// Date logic across records.
 	CodeChildBeforeParent, CodeMarriageBeforeBirth, CodeUnreasonableParentAge,
+	CodeMarriageAfterDeath, CodeBirthAfterParentDeath, CodeAncestryCycle,
 	// The other side of a family link.
 	CodeUnreciprocatedFAMC, CodeUnreciprocatedFAMS, CodeUnreciprocatedHUSB,
 	CodeUnreciprocatedWIFE, CodeUnreciprocatedCHIL,
