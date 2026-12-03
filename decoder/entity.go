@@ -2,6 +2,7 @@ package decoder
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -1135,7 +1136,9 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 // date in prose — into a typed Date. A value spelled out in English
 // (gedcom.ParseDateLenient) is parsed and reported as CodeNonStandardDate.
 // When the payload does not parse, it reports the raw value (which stays in
-// Tags) and returns nil, unless a PHRASE carries the date.
+// Tags), unless it is a 5.x date in an uninterpreted calendar
+// (gedcom.ErrUninterpretedCalendar), and returns nil, unless a PHRASE
+// carries the date.
 //
 // A PHRASE is kept whatever the value: beside a value that does not parse
 // (including the empty DateValue 7.0 permits when a PHRASE carries the date),
@@ -1158,7 +1161,11 @@ func parseDateValue(tags []*gedcom.Tag, i int, collector *diagnosticCollector) *
 		}
 		return parsed
 	}
-	if tag.Value != "" || phrase == "" {
+	// A date in the @#DROMAN@ or @#DUNKNOWN@ calendar is valid 5.5/5.5.1 the
+	// library does not interpret; only 7.0, which has no such escape,
+	// reports it (#1032).
+	uninterpreted := errors.Is(err, gedcom.ErrUninterpretedCalendar) && collector.version != gedcom.Version70
+	if (tag.Value != "" || phrase == "") && !uninterpreted {
 		collector.addInvalidValue(tag.LineNumber, "DATE", tag.Value, err.Error())
 	}
 	if phrase == "" {

@@ -15,6 +15,7 @@
 package validator
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -32,7 +33,9 @@ import (
 // as a CodeInvalidDate warning too, including a date the decoder read from
 // English (spec-interpretation policy SI-001); the decoder also reports it,
 // as a diagnostic. An empty or all-space value, which 7.0 permits beside a
-// PHRASE, is not reported.
+// PHRASE, is not reported, nor, outside a 7.0 document, a date in the
+// @#DROMAN@ or @#DUNKNOWN@ calendar, valid 5.5/5.5.1 the library does not
+// interpret (gedcom.ErrUninterpretedCalendar).
 //
 // In a GEDCOM 7.0 document (by grammarVersion), a date that parses and is
 // not reported as CodeInvalidDate is compared with gedcom.Date.WrittenForm:
@@ -165,6 +168,9 @@ func appendDateValueIssue(issues []Issue, version gedcom.Version, recordXRef, ho
 			return issues
 		}
 		parsed, err := gedcom.ParseDate(value)
+		if errors.Is(err, gedcom.ErrUninterpretedCalendar) && version != gedcom.Version70 {
+			return issues
+		}
 		if err != nil {
 			message = fmt.Sprintf("%s date %q is not a GEDCOM date: %v", holder, value, err)
 		}

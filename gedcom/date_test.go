@@ -2302,6 +2302,30 @@ func TestParseDate_UnmappedCalendarWithModifier(t *testing.T) {
 	}
 }
 
+// TestParseDate_UninterpretedCalendar pins that a date in the @#DROMAN@ or
+// @#DUNKNOWN@ calendar fails with an error matching both ErrInvalidDate and
+// ErrUninterpretedCalendar, so a caller can tell valid 5.x it does not
+// interpret from a malformed date (#1032), and that no other error matches.
+func TestParseDate_UninterpretedCalendar(t *testing.T) {
+	for _, input := range []string{
+		"@#DROMAN@ 1860",
+		"@#DUNKNOWN@ 1871",
+		"ABT @#droman@ 1700",
+		"BET 1700 AND @#DUNKNOWN@ 1750",
+		"INT @#DROMAN@ 1700 (as written)",
+	} {
+		_, err := ParseDate(input)
+		if !errors.Is(err, ErrUninterpretedCalendar) || !errors.Is(err, ErrInvalidDate) {
+			t.Errorf("ParseDate(%q) error = %v, want ErrUninterpretedCalendar and ErrInvalidDate", input, err)
+		}
+	}
+	for _, input := range []string{"FOO BAR", "@#DMAYAN@ 1700", "ABT @#DGREGORIAN@", "(@#DROMAN@ 1860)"} {
+		if _, err := ParseDate(input); errors.Is(err, ErrUninterpretedCalendar) {
+			t.Errorf("ParseDate(%q) error = %v, want no ErrUninterpretedCalendar", input, err)
+		}
+	}
+}
+
 // TestParseDate_CalendarMonthErrors tests invalid month codes for calendars
 func TestParseDate_CalendarMonthErrors(t *testing.T) {
 	tests := []struct {

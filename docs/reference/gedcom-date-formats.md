@@ -476,13 +476,16 @@ time: `Bounds` is not ok and `ToGregorian` returns an error (see
 either -- there is no month vocabulary, day range or arithmetic for a reserved
 Roman calendar or for a calendar that is by definition not known -- and 7.0
 drops both. gedcom-go therefore has no `Calendar` constant for them:
-`ParseDate` returns an error, bare or under a modifier
-(`ABT @#DUNKNOWN@ 1700`). Nothing is
+`ParseDate` returns an error wrapping `ErrUninterpretedCalendar`, bare or
+under a modifier (`ABT @#DUNKNOWN@ 1700`). The value is valid 5.5/5.5.1, so
+in a document of those versions (or of none) neither the decoder nor the
+validator reports it as an invalid date; a 7.0 document, which has no such
+escape, still draws `INVALID_DATE` (#1032). Nothing is
 lost: the raw value stays on `Event.Date` and in `Record.Tags`, is written
 back unchanged, and the converter keeps it as-is and reports it as Preserved
 when converting to 7.0. Mapping them would mean inventing `Validate`, Julian
 Day and `ToGregorian` semantics the spec does not give, and committing to two
-enum constants with no file in the test corpus using either escape (#401).
+enum constants (#401).
 
 **Interpreted Dates** (GEDCOM 5.5 only, removed in 7.0):
 ```
