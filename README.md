@@ -121,6 +121,24 @@ defer f.Close()
 err := gedcomgo.Encode(f, doc)
 ```
 
+### Edit and Write a Document
+
+A decoded record is written from its raw tags, not its typed fields, so a typed edit is dropped on encode, with no error, until `SyncTags` carries it into the tags. Call it after editing and before encoding:
+
+```go
+person := doc.GetIndividual("@I1@")
+person.Sex = "F"
+
+if err := gedcomgo.SyncTags(doc); err != nil {
+    log.Fatal(err) // ErrSyncReorder or ErrSyncBaseline; nothing was changed
+}
+if err := gedcomgo.Encode(w, doc); err != nil {
+    log.Fatal(err)
+}
+```
+
+`gedcomgo.CheckEntityTags(doc)` lists the records whose edits `SyncTags` would carry. See [Editing and merging](docs/guides/editing-and-merging.md) for what `SyncTags` keeps and rewrites.
+
 ### Streaming for Large Files
 
 For files too large to materialize in memory (10k+ individuals, exports from major platforms), use the streaming APIs. The parser yields records one at a time; the encoder writes them one at a time. The full `Document` is never constructed, so the heap retained after the operation completes is a small constant rather than proportional to file size.
@@ -469,7 +487,7 @@ This library follows [Semantic Versioning](https://semver.org/). We do not break
 | `gedzip` | OpenReader(), NewReader(), Write() |
 | `charset` | NewReader() |
 | `version` | DetectVersion() |
-| `gedcomgo` | Decode(), Encode(), Validate(), Convert() |
+| `gedcomgo` | Decode(), Encode(), SyncTags(), Validate(), Convert() |
 
 `gedcomgo` is the root package. Every exported identifier in these packages and in `gedcom/testing` is covered, not only the entry points named here.
 

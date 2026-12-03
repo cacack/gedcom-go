@@ -50,6 +50,41 @@ func ExampleDecode() {
 	// @F1@: John /Smith/ & Mary /Jones/
 }
 
+// ExampleSyncTags shows the step a typed edit needs before encoding: a decoded
+// record is written from its raw Tags, so the edit reaches the output only
+// after SyncTags.
+func ExampleSyncTags() {
+	doc, err := gedcomgo.Decode(strings.NewReader(`0 HEAD
+1 GEDC
+2 VERS 5.5.1
+0 @I1@ INDI
+1 NAME Ada /Lovelace/
+1 SEX M
+0 TRLR`))
+	if err != nil {
+		fmt.Printf("Decode: %v\n", err)
+		return
+	}
+
+	doc.GetIndividual("@I1@").Sex = "F"
+	fmt.Println("diverged:", len(gedcomgo.CheckEntityTags(doc)))
+	if err := gedcomgo.SyncTags(doc); err != nil {
+		fmt.Printf("SyncTags: %v\n", err)
+		return
+	}
+
+	var out strings.Builder
+	if err := gedcomgo.Encode(&out, doc); err != nil {
+		fmt.Printf("Encode: %v\n", err)
+		return
+	}
+	fmt.Println(strings.Contains(out.String(), "1 SEX F"))
+
+	// Output:
+	// diverged: 1
+	// true
+}
+
 // ExampleValidate shows validating a document and recovering each finding's
 // code and severity with errors.As.
 func ExampleValidate() {

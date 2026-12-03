@@ -1,0 +1,119 @@
+package gedcomgo
+
+import (
+	"bytes"
+	"errors"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// Issue #1017: the first typed edit an adopter makes was dropped on encode
+// because SyncTags was reachable only from the encoder package and named only
+// deep in USAGE.md. The README's edit example and the facade carry it now.
+
+const syncTagsInput = `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Ada /Lovelace/
+1 SEX M
+1 _CUSTOM kept
+0 TRLR
+`
+
+// TestReadmeEditExampleSyncsBeforeEncode checks that the README's edit
+// example calls gedcomgo.SyncTags between the edit and gedcomgo.Encode, and
+// runs the same steps: TestDocSnippetsCompile type-checks the block itself.
+func TestReadmeEditExampleSyncsBeforeEncode(t *testing.T) {
+	readme := readFile(t, "README.md")
+	_, section, ok := strings.Cut(readme, "### Edit and Write a Document\n")
+	if !ok {
+		t.Fatal(`README.md has no "### Edit and Write a Document" section; update this test if it moved`)
+	}
+	block := regexp.MustCompile("(?s)```go\r?\n(.*?)```").FindStringSubmatch(section)
+	if block == nil {
+		t.Fatal("the README edit section has no Go block")
+	}
+	src := block[1]
+	edit := strings.Index(src, `person.Sex = "F"`)
+	sync := strings.Index(src, "gedcomgo.SyncTags(doc)")
+	encode := strings.Index(src, "gedcomgo.Encode(w, doc)")
+	if edit < 0 || sync < edit || encode < sync {
+		t.Fatalf("README edit example does not edit, then SyncTags, then Encode:\n%s", src)
+	}
+
+	for _, synced := range []bool{false, true} {
+		doc, err := Decode(strings.NewReader(syncTagsInput))
+		if err != nil {
+			t.Fatal(err)
+		}
+		person := doc.GetIndividual("@I1@")
+		person.Sex = "F"
+		if synced {
+			if err := SyncTags(doc); err != nil {
+				t.Fatalf("SyncTags: %v", err)
+			}
+		}
+		var w bytes.Buffer
+		if err := Encode(&w, doc); err != nil {
+			t.Fatalf("Encode: %v", err)
+		}
+		out := w.String()
+		if got := strings.Contains(out, "1 SEX F\n"); got != synced {
+			t.Errorf("synced=%v: output has SEX F = %v:\n%s", synced, got, out)
+		}
+		if !strings.Contains(out, "1 _CUSTOM kept\n") {
+			t.Errorf("synced=%v: untyped line lost:\n%s", synced, out)
+		}
+	}
+}
+
+func TestFacadeCheckEntityTags(t *testing.T) {
+	doc, err := Decode(strings.NewReader(syncTagsInput))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := CheckEntityTags(doc); len(got) != 0 {
+		t.Fatalf("unedited document reported %v", got)
+	}
+	doc.GetIndividual("@I1@").Sex = "F"
+	got := CheckEntityTags(doc)
+	if len(got) != 1 || got[0].RecordXRef != "@I1@" {
+		t.Fatalf("edited record reported %v, want one issue on @I1@", got)
+	}
+	if err := SyncTags(doc); err != nil {
+		t.Fatal(err)
+	}
+	if got := CheckEntityTags(doc); len(got) != 0 {
+		t.Errorf("after SyncTags reported %v", got)
+	}
+}
+
+func TestFacadeSyncTagsErrors(t *testing.T) {
+	doc, err := Decode(strings.NewReader(`0 HEAD
+1 GEDC
+2 VERS 5.5.1
+0 @I1@ INDI
+1 BIRT
+2 DATE 1815
+1 DEAT
+2 DATE 1852
+0 TRLR
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := doc.GetIndividual("@I1@").Events
+	events[0], events[1] = events[1], events[0]
+	if err := SyncTags(doc); !errors.Is(err, ErrSyncReorder) {
+		t.Errorf("SyncTags after a cross-tag reorder = %v, want ErrSyncReorder", err)
+	}
+	if got := CheckEntityTags(doc); len(got) != 1 || got[0].Details["error"] == "" {
+		t.Errorf("CheckEntityTags = %v, want the Info issue carrying the SyncTags error", got)
+	}
+	if ErrSyncBaseline == nil {
+		t.Error("ErrSyncBaseline is not re-exported")
+	}
+}

@@ -12,6 +12,7 @@ Single-import facade for common GEDCOM operations:
 import gedcomgo "github.com/cacack/gedcom-go/v3"
 
 doc, err := gedcomgo.Decode(file)           // Parse GEDCOM
+err = gedcomgo.SyncTags(doc)                // Carry typed edits into raw Tags before encoding
 err = gedcomgo.Encode(writer, doc)          // Write GEDCOM
 errs := gedcomgo.Validate(doc)              // Validation as []error (*Issue elements)
 issues := gedcomgo.ValidateAll(doc)         // Comprehensive validation
@@ -22,7 +23,9 @@ converted, report, err := gedcomgo.Convert(doc, gedcomgo.Version70)  // Version 
 |----------|-------------|
 | `Decode(r)` | Parse GEDCOM file with default options |
 | `DecodeWithDiagnostics(r)` | Parse with error collection for lenient mode |
-| `Encode(w, doc)` | Write GEDCOM file with default options |
+| `Encode(w, doc)` | Write GEDCOM file with default options; a decoded record is written from its raw `Tags`, so call `SyncTags` first after typed edits |
+| `SyncTags(doc)` | Carry typed edits on a decoded document into its raw `Tags` (`encoder.SyncTags`); returns `ErrSyncReorder` or `ErrSyncBaseline`, changing nothing, when it cannot |
+| `CheckEntityTags(doc)` | The `ENTITY_TAGS_DIVERGED` check alone, at every severity: the records whose typed edits `Encode` would drop (`validator.Validator.ValidateEntityTags` runs it with a validator's strictness) |
 | `Validate(doc)` | `ValidateAll` as `[]error`; each element is a `*validator.Issue` |
 | `ValidateAll(doc)` | Comprehensive validation with severity levels (returns `[]Issue`) |
 | `WithoutDiagnosed(issues, diagnostics)` | Validation issues minus those the decode diagnostics already report (`DUPLICATE_XREF`), for callers that report both lists |
@@ -2019,8 +2022,10 @@ check reads the raw tags back through the decoder, about doubling
 `ValidateAll`'s time, so it is opt-in: `ValidateOptions.CheckEntityTags` turns
 it on for `ValidateAll` and `QualityReport` (which lists the findings under
 `ConformanceIssues`), and `validator.WithEntityTagsCheck()` for a
-`QualityAnalyzer`. The check has no direction: `Tags` edited without the
-typed fields (by hand) are reported too.
+`QualityAnalyzer`. `Validator.ValidateEntityTags(doc)` runs it alone, opt-in
+or not, and `gedcomgo.CheckEntityTags(doc)` does so at every severity. The
+check has no direction: `Tags` edited without the typed fields (by hand) are
+reported too.
 
 | Error Code | Severity | Description |
 |------------|----------|-------------|

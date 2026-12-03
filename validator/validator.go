@@ -562,6 +562,21 @@ func (v *Validator) ValidateNotePointers(doc *gedcom.Document) []Issue {
 	return v.filterByStrictness(issues)
 }
 
+// ValidateEntityTags runs the ENTITY_TAGS_DIVERGED check alone: it reports the
+// header and each record whose typed fields would encode differently from its
+// raw Tags, a typed edit Encode would silently drop until encoder.SyncTags
+// carries it into Tags. See [CodeEntityTagsDiverged] for what each issue
+// carries. It runs whether or not ValidateOptions.CheckEntityTags is set,
+// since calling it asks for the check, and like the other single checks it
+// applies Strictness, SkipRules and MaxErrors; at the default strictness the
+// Info issue reporting that SyncTags fails on the document is dropped.
+func (v *Validator) ValidateEntityTags(doc *gedcom.Document) []Issue {
+	if doc == nil {
+		return nil
+	}
+	return v.filterByStrictness(validateEntityTags(doc))
+}
+
 // QualityReport generates a data quality report for the document, combining
 // validation issues with data completeness statistics.
 //

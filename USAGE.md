@@ -159,14 +159,14 @@ err = gedcomgo.Encode(out, converted)
 ```
 
 The facade also has `DecodeWithOptions`, `DecodeWithDiagnostics`,
-`EncodeWithOptions`, `Validate`, `ValidateWithOptions`,
-`ValidateAllWithOptions` and `WithoutDiagnosed`; see
+`EncodeWithOptions`, `SyncTags`, `CheckEntityTags`, `Validate`,
+`ValidateWithOptions`, `ValidateAllWithOptions` and `WithoutDiagnosed`; see
 [FEATURES.md](FEATURES.md#convenience-api) for the full list.
 
 Import a sub-package when you need what the facade does not carry:
 
 - `decoder`: diagnostics with custom options, `DecodeRecord`, `DecodeRecords`
-- `encoder`: the stream encoder, `EncodeRecord`, `SyncTags`
+- `encoder`: the stream encoder, `EncodeRecord`
 - `validator`: a reusable `Validator`, duplicate and quality reports, the streaming validator
 - `converter`: conversion options such as `StrictDataLoss`
 - `gedcom`: the record types and constants beyond the three the facade re-exports

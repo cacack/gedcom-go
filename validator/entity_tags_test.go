@@ -208,3 +208,30 @@ func TestEntityTagsDivergedAgePhraseOnly(t *testing.T) {
 		t.Error("SyncTags did not write the edited phrase beneath an empty AGE")
 	}
 }
+
+// Issue #1017: ValidateEntityTags runs the check alone, without the opt-in,
+// and applies strictness like the other single checks.
+func TestValidateEntityTags(t *testing.T) {
+	if got := New().ValidateEntityTags(nil); got != nil {
+		t.Errorf("nil document reported %v", got)
+	}
+	doc := decodeFixture(t, "../testdata/gedcom-5.5/royal92.ged")
+	if got := New().ValidateEntityTags(doc); len(got) != 0 {
+		t.Fatalf("unmodified document reported %v", got)
+	}
+	doc.Header.SourceSystem = "EDITED-APP"
+	got := New().ValidateEntityTags(doc)
+	if len(got) != 1 || got[0].Code != CodeEntityTagsDiverged || got[0].Details["record"] != "HEAD" {
+		t.Errorf("edited header reported %v, want one ENTITY_TAGS_DIVERGED on HEAD", got)
+	}
+
+	failing := &gedcom.Document{Header: &gedcom.Header{Version: gedcom.Version551, Submitter: "@S\n1@",
+		Tags: []*gedcom.Tag{{Level: 1, Tag: "SUBM", Value: "@S1@"}}}}
+	if got := New().ValidateEntityTags(failing); len(got) != 0 {
+		t.Errorf("default strictness kept the Info issue: %v", got)
+	}
+	strict := NewWithOptions(&ValidateOptions{Strictness: StrictnessStrict})
+	if got := strict.ValidateEntityTags(failing); len(got) != 1 || got[0].Severity != SeverityInfo {
+		t.Errorf("strict reported %v, want the Info issue", got)
+	}
+}
