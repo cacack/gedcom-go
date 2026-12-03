@@ -136,7 +136,10 @@ func mediaRecordTags(block []*gedcom.Tag, linkLevel int) []*gedcom.Tag {
 
 // tagTrail is a record's lines as a pass rewriting them copies them out,
 // with the lines open above the last one added, so that the path of each
-// line is found without walking back over its earlier siblings.
+// line is found without walking back over its earlier siblings. A pass
+// using one must add every input line it keeps exactly once, in order,
+// extension blocks and nil lines included, or the rewritten record loses
+// lines.
 type tagTrail struct {
 	tags []*gedcom.Tag
 	open []*gedcom.Tag // the last line added and its ancestors, outermost first
