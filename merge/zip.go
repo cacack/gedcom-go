@@ -157,12 +157,15 @@ func newLayout(tags []*gedcom.Tag, dropped []gedcom.DroppedPointer) *layout {
 		}
 		l.dropped[p] = &dropped[i]
 	}
+	// isDroppedLine for every dropped pointer at once: by Tag and Target.
+	reported := make(map[[2]string]bool, len(dropped))
+	for _, d := range dropped {
+		reported[[2]string{d.Tag, d.Target}] = true
+	}
 	p := 1
 	for _, t := range own {
-		for i := range dropped {
-			if isDroppedLine(&dropped[i], t) {
-				return nil
-			}
+		if reported[[2]string{t.Tag, t.Value}] || reported[[2]string{t.Tag, t.XRef}] {
+			return nil
 		}
 		for l.dropped[p] != nil {
 			p++
@@ -437,29 +440,47 @@ func (z zipper) zipNode(a, b *node) (*node, bool) {
 	return &node{tag: a.tag, children: children}, true
 }
 
-// zipRun unions two runs of boundary pointer lines.
+// zipRun unions two runs of boundary pointer lines. Each line of b is
+// zipped with the first line of a that writes the same line and is not yet
+// zipped, found through an index so a run costs time linear in its length.
 func (z zipper) zipRun(a, b []*node) ([]*node, bool) {
+	if len(a) == 0 || len(b) == 0 {
+		return z.mergeByLine(a, b), true
+	}
 	run := append([]*node(nil), a...)
-	used := make([]bool, len(a))
+	unused := make(map[lineKey][]int, len(a)) // positions in a, in order
+	for i, na := range a {
+		k := keyOf(na.tag)
+		unused[k] = append(unused[k], i)
+	}
 	var extra []*node
 	for _, nb := range b {
-		matched := false
-		for i, na := range a {
-			if used[i] || !sameLine(na.tag, nb.tag) {
-				continue
-			}
-			merged, ok := z.zipNode(na, nb)
-			if !ok {
-				return nil, false
-			}
-			run[i], used[i], matched = merged, true, true
-			break
-		}
-		if !matched {
+		k := keyOf(nb.tag)
+		free := unused[k]
+		if len(free) == 0 {
 			extra = append(extra, nb)
+			continue
 		}
+		i := free[0]
+		unused[k] = free[1:]
+		merged, ok := z.zipNode(a[i], nb)
+		if !ok {
+			return nil, false
+		}
+		run[i] = merged
 	}
 	return z.mergeByLine(run, extra), true
+}
+
+// lineKey is what sameLine compares: two tags write the same line when
+// their keys are equal.
+type lineKey struct {
+	level           int
+	tag, value, ref string
+}
+
+func keyOf(t *gedcom.Tag) lineKey {
+	return lineKey{level: t.Level, tag: t.Tag, value: t.Value, ref: t.XRef}
 }
 
 // mergeByLine merges two runs into one, keeping the order within each and
