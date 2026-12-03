@@ -101,6 +101,7 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 | Inline source citations | `INLINE_SOUR_TO_RECORD`, `EMPTY_SOUR_TO_VOID` | A citation whose payload is a source description rather than a pointer (5.5/5.5.1 `SOUR <description>`) becomes a pointer to a new `SOUR` record at the first free `@S<n>@`, placed just before the citing record, whose `NOTE` holds the description; the citation's `TEXT` lines move, in order, under its `DATA` (added if absent), and everything else stays on the citation, as the gedcom7code suite (`sour-1.ged`) gives. An empty `SOUR` citation cites no record and points to `@VOID@` instead. A `SOUR` in an extension record or beneath an extension tag (`_TAG`) is not a citation and is left as it is. Each is a `Normalized` note at the citation's path |
 | Inline media links | `INLINE_OBJE_TO_RECORD` | An `OBJE` link with no pointer, carrying its `FILE` in place (5.5.1 `FILE`/`FORM`/`TITL`, or 5.5 `FORM` beside `FILE`), becomes a new `OBJE` record at the first free `@O<n>@` and a pointer to it, as the 7.0 migration guide gives; a link-level `TITL` and `FORM` go under the first `FILE`, `NOTE` and extensions stay at record level. A link with no `FILE` is left as it is, less what 7.0 does not define under it (from 5.5, its `FORM`). An `OBJE` in an extension record or beneath an extension tag (`_TAG`) is left as it is too, since the specification does not define its substructures. Each is a `Normalized` note at the link's path |
 | `AFN`, `RFN`, `RIN` | `IDENTIFIER_TO_EXID` | A record's level-1 `AFN`, `RFN` or `RIN` becomes an `EXID` with the registered `TYPE`: `https://gedcom.io/terms/v7/AFN`; `.../RIN#<HEAD.SOUR>` (no fragment when the header names no source system); `.../RFN#<resource>` with the value after the resource's colon (`RFN Resource:5431` -> `EXID 5431`), or the bare `RFN` URI and the whole value when there is no colon. Each is a `Normalized` note |
+| `FONE`, `ROMN` | `NAME_VARIATION_TO_TRAN` | A phonetic or romanized variation whose `TYPE` names a language becomes a `TRAN` with that `LANG` (`ROMN` + `TYPE romaji` -> `TRAN` + `LANG ja-Latn`), a `Normalized` note each; the rest are dropped. See [Name variations](#name-variations-fone-romn) |
 | `LANG` | -- | `HEAD.LANG` and `SUBM.LANG` language names become BCP 47 tags (`English` -> `en`, case-insensitive), a `Normalized` note each. A value already tag-shaped is left alone; any other name is kept verbatim with an `Approximated` note |
 | 5.5 `OBJE` records | -- | From 5.5: a record written with a `FILE` beside its level-1 `FORM` and `TITL` (5.5 itself has no `FILE` in the record; producers such as Family Historian add one) gets the `FORM` and `TITL` moved under its first `FILE`, a `Normalized` note per record (for a record with no `Tags`, `MediaObject.Form` and `.Title` move to the first file, each where that file has none of its own). A record with no `FILE` is left to the next row, which drops its `BLOB`, `FORM` and `TITL` (for a record with no `Tags`, whatever `MediaObject.Form` and `.Title` could not move) |
 | Version-foreign structures | `FOREIGN_STRUCTURES_DROPPED` | See [Version-foreign structures](#version-foreign-structures) |
@@ -350,7 +351,7 @@ not translated either.
 | Dual-year dates | 7.0 has no dual-year syntax (`11 FEB 1731/32`); the date is left unchanged, so the output is not valid 7.0 for it. Each such date is also a `Preserved` note at its path, and `AffectedRecords` lists each record holding one. Dual years inside a date phrase (`(born 1799/00)`) are not flagged |
 | `SUBN records` | 7.0 has no submission record. Every `0 @S1@ SUBN` record and the `HEAD.SUBN` pointer are removed before any other step; `AffectedRecords` lists the removed records, and each record (`Submission @S1@`) and the pointer (`Header > SUBN`) is also a `Dropped` note. The submitter (`SUBM`) records stay |
 | `HEAD.FILE structures` (and any other 5.5.1 or 5.5 structure 7.0 does not define) | Removed with its subordinates; see [Version-foreign structures](#version-foreign-structures) |
-| `FONE tags`, `ROMN tags` | 5.5.1 phonetic and romanized variations (under `NAME` or `PLAC`); 7.0 replaced them with `TRAN`, which names a language rather than the `TYPE` scheme, so they are not mapped. See [Name variations](#name-variations-fone-romn) |
+| `FONE tags`, `ROMN tags` | 5.5.1 phonetic and romanized variations (under `NAME` or `PLAC`) whose `TYPE` names no language; 7.0 replaced them with `TRAN`, which names a language rather than the scheme. Those whose `TYPE` does are mapped to `TRAN`, and a `NOTE` or `SOUR` beneath one is a `FONE.NOTE structures` (etc.) item. See [Name variations](#name-variations-fone-romn) |
 | Enumerated values | Not data loss: every valid 5.x value has a 7.0 equivalent. A value 5.x does not define either (an unknown `SEX` or `FAMC.STAT` value, an `AGE` that does not parse) is kept unchanged, is not valid 7.0, and is a `Preserved` note only. See [Enumeration Mappings](#enumeration-mappings) |
 
 The `SNOTE` records this direction produces become `NOTE` records again when
@@ -423,17 +424,47 @@ recognized by strict 5.5 parsers.
 
 ### Name variations (FONE, ROMN)
 
-On a conversion to 7.0 or to 5.5, every `FONE` and `ROMN` is removed from
-`Record.Tags` with its subordinate lines, at any level (under `NAME` or
-`PLAC`), and each individual's typed `PersonalName.Phonetic` and `Romanized`
-are cleared, because the encoder writes a record without `Tags` from its
-entity. Each tag is a `FONE tags` / `ROMN tags` data loss entry listing the
-affected records, with a `Dropped` note per record; a record built in code
-without `Tags` is reported from those fields. This covers a nonconforming 5.5
-source on a conversion to 7.0, and a nonconforming 7.0 source on a conversion
-to 5.5, as well as 5.5.1. They are removed before the text and pointer steps,
-so no other report entry describes a line inside a removed block. A conversion
-to 5.5.1 keeps them.
+GEDCOM 7.0 replaced 5.5.1's `FONE` and `ROMN`, which name the scheme of a
+variation in `TYPE`, with `TRAN`, which names its language in `LANG`. On a
+conversion to 7.0, a `FONE` or `ROMN` under an individual's `NAME` or under a
+`PLAC` whose `TYPE` is one 5.5.1 defines becomes a `TRAN` in place, its `TYPE`
+line becoming the `LANG`:
+
+| `TYPE` (any case) | `LANG` |
+|-------------------|--------|
+| `hangul` | `ko-Hang` |
+| `kana` | `ja-Hrkt` |
+| `pinyin` | `zh-Latn-pinyin` |
+| `romaji` | `ja-Latn` |
+| `wadegiles` | `zh-Latn-wadegile` |
+
+```
+2 ROMN Wang /Xiaoming/          2 TRAN Wang /Xiaoming/
+3 TYPE pinyin           ->      3 LANG zh-Latn-pinyin
+3 GIVN Xiaoming                 3 GIVN Xiaoming
+```
+
+The name pieces (`GIVN`, `SURN`, ...) and extensions beneath it are kept; a
+`NOTE` or `SOUR`, which 7.0's `TRAN` does not define, is removed and reported
+as a `FONE.NOTE structures` (etc.) data loss entry with a `Dropped` note each.
+The typed fields follow: each mapped `PersonalName.Phonetic`/`Romanized` entry
+is appended to `Transliterations`, and each mapped `PlaceDetail` one to
+`Translations`. Each mapping is a `Normalized` note, counted by one
+`NAME_VARIATION_TO_TRAN` transformation.
+
+Every other variation is removed from `Record.Tags` with its subordinate lines,
+at any level, and from the typed `Phonetic` and `Romanized` fields, because
+the encoder writes a record without `Tags` from its entity: on a conversion to
+7.0, one whose `TYPE` is user-defined or missing, or that sits where 7.0 has
+no `TRAN` (a nonconforming `FONE` under a submitter's `NAME`); on a conversion
+to 5.5, all of them. Each tag is a `FONE tags` / `ROMN tags` data loss entry
+listing the affected records, with a `Dropped` note per occurrence; a record
+built in code without `Tags` is reported from those fields. This covers a
+nonconforming 5.5 source on a conversion to 7.0, and a nonconforming 7.0
+source on a conversion to 5.5, as well as 5.5.1. Both happen before the text
+and pointer steps, so no other report entry describes a line inside a removed
+block. A conversion to 5.5.1 keeps them; a 7.0 `TRAN` is not mapped back to
+`FONE` or `ROMN` on a downgrade, since its `LANG` names no scheme.
 
 ## ConversionReport Structure
 

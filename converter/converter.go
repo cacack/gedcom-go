@@ -241,14 +241,15 @@ func convert55To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 
 // convert55To70 converts GEDCOM 5.5 to 7.0.
 func convert55To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts *ConvertOptions) error {
-	var variations droppedNameVariations
+	var variations nameVariations
 	return opts.runSteps(
 		// First, so no later transform reports a change inside a removed record.
 		func() { dropSubmissionRecords(doc, report) },
 		// 5.5 does not define FONE/ROMN either, but a nonconforming 5.5 file can
-		// carry them, and 7.0 output must not. Removed before the text and XRef
-		// transforms for the same reason; reported after XRef normalization.
-		func() { variations = removeNameVariations(doc) },
+		// carry them, and 7.0 output must not. Mapped to TRAN or removed before
+		// the text and XRef transforms for the same reason; reported after XRef
+		// normalization.
+		func() { variations = takeNameVariations(doc, true) },
 		func() { transformTextForVersion(doc, gedcom.Version70, report) },
 		func() { normalizeXRefsForV7(doc, report) },
 		// After XRef normalization, so the records it reports (dual-year and
@@ -278,7 +279,7 @@ func convert55To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		// that cut or splice values (RFN, RIN fragment, _MARNM), so they see
 		// 5.x form and their results are escaped once (issue #773).
 		func() { reescapeRawText(doc, gedcom.Version55, gedcom.Version70, report) },
-		func() { variations.report(doc, report, gedcom.Version70) },
+		func() { variations.report(report, gedcom.Version70) },
 		// Last, so only what no pass above mapped into a 7.0 form is dropped.
 		func() { dropForeignStructures(doc, foreign55To70, report, gedcom.Version70) },
 		func() { opts.reportPreservedTags(doc, report) },
@@ -311,13 +312,14 @@ func convert551To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 
 // convert551To70 converts GEDCOM 5.5.1 to 7.0.
 func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts *ConvertOptions) error {
-	var variations droppedNameVariations
+	var variations nameVariations
 	return opts.runSteps(
 		// First, so no later transform reports a change inside a removed record.
 		func() { dropSubmissionRecords(doc, report) },
-		// Removed before the text and XRef transforms for the same reason, and
-		// reported after XRef normalization, so records are named by new XRefs.
-		func() { variations = removeNameVariations(doc) },
+		// FONE/ROMN mapped to TRAN or removed before the text and XRef
+		// transforms for the same reason, and reported after XRef
+		// normalization, so records are named by new XRefs.
+		func() { variations = takeNameVariations(doc, true) },
 		func() { transformTextForVersion(doc, gedcom.Version70, report) },
 		func() { normalizeXRefsForV7(doc, report) },
 		// After XRef normalization, so the records it reports (dual-year and
@@ -346,7 +348,7 @@ func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		// that cut or splice values (RFN, RIN fragment, _MARNM), so they see
 		// 5.x form and their results are escaped once (issue #773).
 		func() { reescapeRawText(doc, gedcom.Version551, gedcom.Version70, report) },
-		func() { variations.report(doc, report, gedcom.Version70) },
+		func() { variations.report(report, gedcom.Version70) },
 		// Last, so only what no pass above mapped into a 7.0 form is dropped.
 		func() { dropForeignStructures(doc, foreign551To70, report, gedcom.Version70) },
 		func() { opts.reportPreservedTags(doc, report) },
