@@ -17,6 +17,7 @@ type Line struct {
 	XRef string
 
 	// LineNumber is the line number in the source file (1-based)
-	// Used for error reporting
+	// Used for error reporting. A line [LazyParser.FindRecord] reads is
+	// numbered within its record instead.
 	LineNumber int
 }

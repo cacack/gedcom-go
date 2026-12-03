@@ -128,6 +128,11 @@ func (p *LazyParser) Index() *RecordIndex {
 // Requires an index to be built or loaded first.
 // Returns ErrNoIndex if no index is available.
 // Returns ErrRecordNotFound if the XRef is not in the index.
+//
+// The index holds byte offsets, not line numbers, so the record's lines are
+// numbered from 1 at its level-0 line: Line.LineNumber is the line's position
+// in the record, not in the file as the iterators report it. The same holds
+// for [LazyParser.FindRecordByType].
 func (p *LazyParser) FindRecord(xref string) (*RawRecord, error) {
 	if p.index == nil {
 		return nil, ErrNoIndex
