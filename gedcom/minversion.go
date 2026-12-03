@@ -16,8 +16,8 @@ import "slices"
 //   - NO negative event assertions
 //   - SDATE event sort dates
 //   - TRAN name transliterations
-//   - PHRASE on associations, and the typed PHRASE beside a value
-//     (TypePhrase, PedigreePhrase, RolePhrase, AgePhrase, HusbandAgePhrase
+//   - PHRASE on associations and aliases (Alias.Phrase), and the typed
+//     PHRASE beside a value (TypePhrase, PedigreePhrase, RolePhrase, AgePhrase, HusbandAgePhrase
 //     and WifeAgePhrase on a family's events and attributes, SortDatePhrase, AdoptedByPhrase, HusbandPhrase,
 //     WifePhrase, MediaPhrase)
 //   - TIME beneath an LDS status date (LDSOrdinance.StatusTime)
@@ -135,7 +135,8 @@ func individualRequiresGEDCOM7(i *Individual) bool {
 	}
 	if namesRequireGEDCOM7(i.Names) || pedigreePhraseRequiresGEDCOM7(i.ChildInFamilies) ||
 		individualAssociationsRequireGEDCOM7(i.Associations) || ldsOrdinancesRequireGEDCOM7(i.LDSOrdinances) ||
-		inlineNoteDetailsRequireGEDCOM7(i.InlineNoteDetails) || sexDetailRequiresGEDCOM7(i.SexDetail) {
+		inlineNoteDetailsRequireGEDCOM7(i.InlineNoteDetails) || sexDetailRequiresGEDCOM7(i.SexDetail) ||
+		slices.ContainsFunc(i.Aliases, func(a *Alias) bool { return a != nil && a.Phrase != "" }) {
 		return true
 	}
 	return slices.ContainsFunc(i.Events, eventRequiresGEDCOM7) ||

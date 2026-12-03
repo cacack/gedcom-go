@@ -421,7 +421,19 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 		case "RESN":
 			indi.Restriction = collector.text(tag.Value)
 
-		case "ALIA", "AFN", "RFN", "RIN", "ANCI", "DESI", "SUBM", "INIL":
+		case "ALIA":
+			indi.Aliases = append(indi.Aliases, &gedcom.Alias{
+				IndividualXRef: tagToken(tag.Value),
+				Phrase:         collector.text(findSubordinate(record.Tags, i, "PHRASE")),
+			})
+
+		case "ANCI":
+			indi.AncestorInterestXRefs = append(indi.AncestorInterestXRefs, tagToken(tag.Value))
+
+		case "DESI":
+			indi.DescendantInterestXRefs = append(indi.DescendantInterestXRefs, tagToken(tag.Value))
+
+		case "AFN", "RFN", "RIN", "SUBM", "INIL":
 			// Standard INDI substructures not yet parsed into typed fields; the
 			// raw tags remain on Individual.Tags (ADR 0003). Recognizing them
 			// keeps UNKNOWN_TAG meaning "nonstandard tag" for callers who filter

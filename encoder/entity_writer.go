@@ -274,6 +274,17 @@ func individualToTags(indi *gedcom.Individual, opts *EncodeOptions) []*gedcom.Ta
 		tags = append(tags, associationToTags(assoc, 1, opts)...)
 	}
 
+	// Aliases and submitter interests (level 1) - ALIA, ANCI, DESI, in
+	// GEDCOM 7.0 order after ASSO. Each value is a pointer, written as is.
+	for _, alias := range indi.Aliases {
+		if alias != nil {
+			tags = append(tags, &gedcom.Tag{Level: 1, Tag: "ALIA", Value: alias.IndividualXRef})
+			tags = appendPhrase(tags, alias.Phrase, 2, opts)
+		}
+	}
+	tags = appendPointers(tags, "ANCI", indi.AncestorInterestXRefs, 1)
+	tags = appendPointers(tags, "DESI", indi.DescendantInterestXRefs, 1)
+
 	// Source citations (level 1) - SOUR
 	for _, cite := range indi.SourceCitations {
 		tags = append(tags, sourceCitationToTags(cite, 1, opts)...)
@@ -312,6 +323,15 @@ func individualToTags(indi *gedcom.Individual, opts *EncodeOptions) []*gedcom.Ta
 		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "_FSFTID", Value: opts.text(indi.FamilySearchID)})
 	}
 
+	return tags
+}
+
+// appendPointers appends one tag line at level per pointer, each written as
+// is: a pointer is not text, so it is not escaped.
+func appendPointers(tags []*gedcom.Tag, tag string, xrefs []string, level int) []*gedcom.Tag {
+	for _, xref := range xrefs {
+		tags = append(tags, &gedcom.Tag{Level: level, Tag: tag, Value: xref})
+	}
 	return tags
 }
 

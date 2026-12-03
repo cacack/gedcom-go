@@ -149,10 +149,14 @@ func (i *Individual) Clone() *Individual {
 		NoteXRefs:         cloneStringSlice(i.NoteXRefs),
 		InlineNotes:       cloneStringSlice(i.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(i.InlineNoteDetails),
+		Aliases:           clonePointerSlice(i.Aliases),
 		RefNumbers:        cloneRefNumbers(i.RefNumbers),
 		UIDs:              cloneStringSlice(i.UIDs),
 		FamilySearchID:    i.FamilySearchID,
 		ExternalIDs:       cloneExternalIDs(i.ExternalIDs),
+
+		AncestorInterestXRefs:   cloneStringSlice(i.AncestorInterestXRefs),
+		DescendantInterestXRefs: cloneStringSlice(i.DescendantInterestXRefs),
 	}
 
 	if i.Names != nil {

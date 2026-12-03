@@ -30,6 +30,7 @@ func carrierTypeNames() map[string]bool {
 		"*gedcom.PlaceDetail":            true,
 		"*gedcom.SourceData":             true,
 		"[]*gedcom.SourceRepositoryLink": true,
+		"[]*gedcom.Alias":                true,
 		"[]*gedcom.Association":          true,
 		"[]*gedcom.Attribute":            true,
 		"[]*gedcom.Event":                true,
@@ -49,7 +50,7 @@ func carrierFieldNames() map[string]bool {
 		"NoteXRefs": true, "Notes": true, "Children": true,
 		"SpouseInFamilies": true, "Husband": true, "Wife": true,
 		"IndividualXRef": true, "FamilyXRef": true, "SourceXRef": true,
-		"MediaXRef": true,
+		"MediaXRef": true, "AncestorInterestXRefs": true, "DescendantInterestXRefs": true,
 	}
 }
 

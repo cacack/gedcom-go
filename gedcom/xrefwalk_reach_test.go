@@ -121,6 +121,7 @@ func fullyPopulatedRecords() []*Record {
 			SourceCitations: []*SourceCitation{cite("@I_SEX_SOUR@")},
 		},
 		Associations:    []*Association{assoc("@I_ASSO@")},
+		Aliases:         []*Alias{{IndividualXRef: "@I_ALIA@"}},
 		SourceCitations: []*SourceCitation{cite("@I_SOUR@")},
 		Media:           []*MediaLink{medialink("@I_OBJE@", "@I_OBJE_NX@")},
 		Events:          []*Event{event("I")},
@@ -129,6 +130,9 @@ func fullyPopulatedRecords() []*Record {
 		ChangeDate:      chg("I"),
 		CreationDate:    chg("ICREA"),
 		Tags:            rawTags("I"),
+
+		AncestorInterestXRefs:   []string{"@I_ANCI@"},
+		DescendantInterestXRefs: []string{"@I_DESI@"},
 	}
 
 	fam := &Family{

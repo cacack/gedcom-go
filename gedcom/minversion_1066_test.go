@@ -1,0 +1,25 @@
+package gedcom
+
+import "testing"
+
+// TestRequiresGEDCOM7_1066Fields pins which of the fields #1066 added make
+// RequiresGEDCOM7 report true: the 7.0-only ones, and not those 5.5.1 has
+// too.
+func TestRequiresGEDCOM7_1066Fields(t *testing.T) {
+	tests := []struct {
+		name string
+		doc  *Document
+		want bool
+	}{
+		{"ALIA", indiDoc(&Individual{Aliases: []*Alias{{IndividualXRef: "@I2@"}}}), false},
+		{"ALIA PHRASE", indiDoc(&Individual{Aliases: []*Alias{nil, {IndividualXRef: "@I2@", Phrase: "maybe"}}}), true},
+		{"ANCI and DESI", indiDoc(&Individual{AncestorInterestXRefs: []string{"@U1@"}, DescendantInterestXRefs: []string{"@U1@"}}), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.doc.RequiresGEDCOM7(); got != tt.want {
+				t.Errorf("RequiresGEDCOM7() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

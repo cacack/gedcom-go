@@ -179,9 +179,9 @@ specification PDFs, which is described in
 
 | Status | 5.5 | Share | 5.5.1 | Share | Meaning |
 |--------|------:|------:|------:|------:|---------|
-| typed | 928 | 93.0% | 1242 | 94.4% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 931 | 93.3% | 1245 | 94.6% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 63 | 6.3% | 72 | 5.5% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 60 | 6.0% | 69 | 5.2% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 0 | 0.0% | 0 | 0.0% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
 | raw (undiagnosed) | 7 | 0.7% | 2 | 0.2% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 | **total** | **998** | 100.0% | **1316** | 100.0% | |
@@ -195,7 +195,7 @@ pairs under it reach the typed model.
 |---------|----------------:|----------------:|
 | `FAM` | 219 / 254 | 293 / 324 |
 | `HEAD` | 20 / 28 | 25 / 33 |
-| `INDI` | 610 / 625 | 831 / 855 |
+| `INDI` | 613 / 625 | 834 / 855 |
 | `NOTE` | 8 / 9 | 8 / 9 |
 | `OBJE` | 8 / 12 | 12 / 13 |
 | `REPO` | 16 / 17 | 20 / 21 |
@@ -1884,8 +1884,8 @@ Measured at `INDI` in 5.5, 5.5.1.
 |-----|-----------|--------|--------|-------------|
 | `ADOP` | `INDIVIDUAL_EVENT_STRUCTURE.ADOP` | typed | typed | `{0:M}` |
 | `AFN` | `INDIVIDUAL_RECORD.INDI.AFN` | raw (accepted) | raw (accepted) | `{0:1}` |
-| `ALIA` | `INDIVIDUAL_RECORD.INDI.ALIA` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `ANCI` | `INDIVIDUAL_RECORD.INDI.ANCI` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `ALIA` | `INDIVIDUAL_RECORD.INDI.ALIA` | typed | typed | `{0:M}` |
+| `ANCI` | `INDIVIDUAL_RECORD.INDI.ANCI` | typed | typed | `{0:M}` |
 | `ASSO` | `ASSOCIATION_STRUCTURE.ASSO` | typed | typed | `{0:M}` |
 | `BAPL` | `LDS_INDIVIDUAL_ORDINANCE.BAPL` | typed | typed | `{0:M}` |
 | `BAPM` | `INDIVIDUAL_EVENT_STRUCTURE.BAPM` | typed | typed | `{0:M}` |
@@ -1903,7 +1903,7 @@ Measured at `INDI` in 5.5, 5.5.1.
 | `CONL` | `LDS_INDIVIDUAL_ORDINANCE.CONL` | typed | typed | `{0:M}` |
 | `CREM` | `INDIVIDUAL_EVENT_STRUCTURE.CREM` | typed | typed | `{0:M}` |
 | `DEAT` | `INDIVIDUAL_EVENT_STRUCTURE.DEAT` | typed | typed | `{0:M}` |
-| `DESI` | `INDIVIDUAL_RECORD.INDI.DESI` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `DESI` | `INDIVIDUAL_RECORD.INDI.DESI` | typed | typed | `{0:M}` |
 | `DSCR` | `INDIVIDUAL_ATTRIBUTE_STRUCTURE.DSCR` | typed | typed | `{0:M}` |
 | `EDUC` | `INDIVIDUAL_ATTRIBUTE_STRUCTURE.EDUC` | typed | typed | `{0:M}` |
 | `EMIG` | `INDIVIDUAL_EVENT_STRUCTURE.EMIG` | typed | typed | `{0:M}` |

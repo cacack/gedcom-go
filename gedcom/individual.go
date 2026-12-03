@@ -54,6 +54,18 @@ type Individual struct {
 	// Associations are links to associated individuals (godparents, witnesses, etc.)
 	Associations []*Association `json:",omitempty"`
 
+	// Aliases are links to other individual records that may describe the
+	// same person (ALIA), in file order.
+	Aliases []*Alias `json:",omitempty"`
+
+	// AncestorInterestXRefs are pointers to submitters interested in this
+	// person's ancestors (ANCI), in file order.
+	AncestorInterestXRefs []string `json:",omitempty"`
+
+	// DescendantInterestXRefs are pointers to submitters interested in this
+	// person's descendants (DESI), in file order.
+	DescendantInterestXRefs []string `json:",omitempty"`
+
 	// SourceCitations are source citations with page/quality details
 	SourceCitations []*SourceCitation `json:",omitempty"`
 
@@ -356,6 +368,19 @@ type Association struct {
 	// InlineNotes are note text values written directly on this association
 	// (NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
+}
+
+// Alias is a link from an individual to another individual record that may
+// describe the same person (ALIA).
+type Alias struct {
+	// IndividualXRef is the pointer to the other individual record, kept as
+	// written. Some producers write a name here instead of a pointer; it is
+	// kept, and written back, as is.
+	IndividualXRef string `json:",omitempty"`
+
+	// Phrase is the PHRASE under ALIA (GEDCOM 7.0), describing the link.
+	// Written only beneath the ALIA.
+	Phrase string `json:",omitempty"`
 }
 
 // AttributeType represents the type of a personal or family attribute.

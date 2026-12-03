@@ -518,6 +518,13 @@ func walkIndividual(i *Individual, cb refCallback) {
 		walkCitations(i.SexDetail.SourceCitations, cb)
 	}
 	walkAssociations(i.Associations, cb)
+	for _, a := range i.Aliases {
+		if a != nil {
+			cb(&a.IndividualXRef)
+		}
+	}
+	walkStrings(i.AncestorInterestXRefs, cb)
+	walkStrings(i.DescendantInterestXRefs, cb)
 	walkCitations(i.SourceCitations, cb)
 	walkMediaLinks(i.Media, cb)
 	for _, ev := range i.Events {

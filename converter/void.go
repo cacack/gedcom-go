@@ -182,6 +182,14 @@ func (p *voidPruner) individual(i *gedcom.Individual) {
 		i.SexDetail.SourceCitations = p.citations(i.SexDetail.SourceCitations)
 	}
 	i.Associations = p.associations(i.Associations)
+	i.Aliases = deleteVoid(p, i.Aliases, func(a *gedcom.Alias) string {
+		if a == nil {
+			return ""
+		}
+		return a.IndividualXRef
+	})
+	i.AncestorInterestXRefs = p.strings(i.AncestorInterestXRefs)
+	i.DescendantInterestXRefs = p.strings(i.DescendantInterestXRefs)
 	i.SourceCitations = p.citations(i.SourceCitations)
 	i.Media = p.mediaLinks(i.Media)
 	p.events(i.Events)
