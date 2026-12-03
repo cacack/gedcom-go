@@ -215,6 +215,30 @@ func TestNoteValidator_ValidateNotePointers_NilSafety(t *testing.T) {
 	}
 }
 
+// @VOID@ in a 7.0 note-pointer position is the null pointer: it names no note,
+// so NOTE @VOID@ beside SNOTE @VOID@ does not reference one note twice (#1067).
+// Where @VOID@ is an ordinary identifier (declared 5.5.1), the overlap is real.
+func TestNoteValidator_ValidateNotePointers_NullPointer(t *testing.T) {
+	media := func() *gedcom.MediaObject {
+		return &gedcom.MediaObject{
+			XRef:            "@O1@",
+			NoteXRefs:       []string{"@VOID@", "@N1@"},
+			SharedNoteXRefs: []string{"@VOID@", "@N1@"},
+		}
+	}
+
+	issues := NewNoteValidator().ValidateNotePointers(newNoteTestDocument(media()))
+	if len(issues) != 1 || issues[0].Details["xref"] != "@N1@" {
+		t.Errorf("7.0: got %v, want one issue, for @N1@", issues)
+	}
+
+	doc := newNoteTestDocument(media())
+	doc.Header = &gedcom.Header{Version: gedcom.Version551, DeclaredVersion: gedcom.Version551}
+	if issues := NewNoteValidator().ValidateNotePointers(doc); len(issues) != 2 {
+		t.Errorf("5.5.1: got %v, want issues for @VOID@ and @N1@", issues)
+	}
+}
+
 func TestValidator_ValidateNotePointers_NilDocument(t *testing.T) {
 	if issues := New().ValidateNotePointers(nil); issues != nil {
 		t.Errorf("ValidateNotePointers(nil) = %v, want nil", issues)

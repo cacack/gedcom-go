@@ -60,7 +60,7 @@ func (n *NoteValidator) ValidateNotePointers(doc *gedcom.Document) []Issue {
 	// MediaObjects skips records whose entity is nil or not a media object, so
 	// every element here is non-nil (ADR 0007: never panic on hand-built input).
 	for _, media := range doc.MediaObjects() {
-		issues = append(issues, n.checkMediaNotePartition(media)...)
+		issues = append(issues, n.checkMediaNotePartition(doc, media)...)
 	}
 
 	return issues
@@ -68,8 +68,9 @@ func (n *NoteValidator) ValidateNotePointers(doc *gedcom.Document) []Issue {
 
 // checkMediaNotePartition reports each pointer that appears in both of the media
 // object's note slices. Reported once per distinct pointer, so a slice that repeats
-// an overlapping pointer does not multiply the finding.
-func (n *NoteValidator) checkMediaNotePartition(media *gedcom.MediaObject) []Issue {
+// an overlapping pointer does not multiply the finding. The null pointer names no
+// note, so it never overlaps (#1067).
+func (n *NoteValidator) checkMediaNotePartition(doc *gedcom.Document, media *gedcom.MediaObject) []Issue {
 	if len(media.NoteXRefs) == 0 || len(media.SharedNoteXRefs) == 0 {
 		return nil
 	}
@@ -83,7 +84,7 @@ func (n *NoteValidator) checkMediaNotePartition(media *gedcom.MediaObject) []Iss
 	reported := make(map[string]struct{})
 
 	for _, xref := range media.SharedNoteXRefs {
-		if _, overlaps := noteSet[xref]; !overlaps {
+		if _, overlaps := noteSet[xref]; !overlaps || doc.IsNullPointer(xref) {
 			continue
 		}
 		if _, seen := reported[xref]; seen {
