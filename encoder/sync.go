@@ -51,6 +51,13 @@ var ErrSyncReorder = errors.New("structures of different tags reordered")
 //   - A record's structures of different tags reordered relative to each
 //     other (a DEAT moved before a BIRT) are not applied: SyncTags returns
 //     ErrSyncReorder. Reorder Record.Tags for such a move.
+//   - A line the decoder read under a spelling the writer does not use for
+//     the output version (_UID for UID, RELA for ROLE beneath ASSO, SNOTE for
+//     a NOTE pointer, or the reverse) is paired with the typed field it was
+//     read into. An edit rewrites it in place under the writer's spelling, and
+//     removing the field removes it. A FORM beside an inline link's FILE (the
+//     5.5 layout) or beneath it (5.5.1) is moved to the writer's layout when
+//     the files' forms change.
 //   - When raw and typed structures of one tag cannot be paired one to one,
 //     that tag's structures are rewritten from the typed fields, losing any
 //     untyped tags beneath them.
@@ -273,7 +280,7 @@ func syncHeader(header, baseline *gedcom.Header, opts *EncodeOptions) ([]*gedcom
 	if err != nil {
 		return nil, err
 	}
-	return mergeChildren(tagTree(header.Tags), tagTree(was), tagTree(now), false, 0), nil
+	return mergeChildren("HEAD", tagTree(header.Tags), tagTree(was), tagTree(now), false, 0), nil
 }
 
 // syncRecord returns record's level-0 value and Tags with the change from
@@ -286,7 +293,8 @@ func syncRecord(record, baseline *gedcom.Record, opts *EncodeOptions, sharedNote
 	wasRoot := &tagNode{tag: &gedcom.Tag{Value: wasValue}, kids: tagTree(was)}
 	nowRoot := &tagNode{tag: &gedcom.Tag{Value: nowValue}, kids: tagTree(now)}
 	changed := foldedValue(wasRoot) != foldedValue(nowRoot)
-	if err := crossTagReorder(wasRoot.kids, nowRoot.kids); err != nil {
+	parent := string(record.Type)
+	if err := crossTagReorder(parent, wasRoot.kids, nowRoot.kids); err != nil {
 		return "", nil, fmt.Errorf("%s %s: %w", record.Type, record.XRef, err)
 	}
 
@@ -294,7 +302,7 @@ func syncRecord(record, baseline *gedcom.Record, opts *EncodeOptions, sharedNote
 	if changed {
 		value = nowValue
 	}
-	return value, mergeChildren(tagTree(record.Tags), wasRoot.kids, nowRoot.kids, changed, 0), nil
+	return value, mergeChildren(parent, tagTree(record.Tags), wasRoot.kids, nowRoot.kids, changed, 0), nil
 }
 
 // tagNode is one GEDCOM structure: its opening line and the structures beneath
@@ -382,19 +390,50 @@ func sameTrees(a, b []*tagNode) bool {
 // kinds of structure.
 const continuationKey = "\x00CONT"
 
-func groupKey(n *tagNode) string {
+// groupKey returns the group of n, a child of a structure tagged parent at
+// parentLevel (0 for a record or the header). A tag the decoder reads into
+// the same field as another, under a spelling the writer may not use for the
+// output version, is grouped with that other (see spellingKey), so the raw
+// line pairs with the typed field it was read into.
+func groupKey(parent string, parentLevel int, n *tagNode) string {
 	if isContinuation(n.tag.Tag) {
 		return continuationKey
 	}
-	return n.tag.Tag
+	return spellingKey(parent, parentLevel, n.tag.Tag)
 }
 
-// groupIndexes returns, for each group key, the indexes of nodes in that group
-// in order.
-func groupIndexes(nodes []*tagNode) map[string][]int {
+// spellingKey returns the one spelling of tag that stands for every spelling
+// the decoder reads into the same typed field, beneath a structure tagged
+// parent at parentLevel (#1016):
+//
+//   - _UID and UID, wherever a UID is read: the writer spells it _UID for
+//     5.5/5.5.1 and UID otherwise (uidTagName).
+//   - RELA and ROLE beneath ASSO: RELA for 5.5/5.5.1, ROLE otherwise.
+//   - SNOTE and NOTE: the writer picks by what the pointer names in the
+//     output version (retagSharedNotePointers). Not beneath a SUBN record,
+//     which reads NOTE alone, nor an OBJE record, which reads the two into
+//     separate fields (NoteXRefs and SharedNoteXRefs).
+//
+// The 5.5 FORM beside an inline link's FILE, read into the file's Form, is a
+// difference of layout rather than spelling; see mediaFormLayout.
+func spellingKey(parent string, parentLevel int, tag string) string {
+	switch {
+	case tag == "_UID":
+		return "UID"
+	case tag == "RELA" && parent == "ASSO":
+		return "ROLE"
+	case tag == "SNOTE" && (parentLevel > 0 || (parent != "SUBN" && parent != "OBJE")):
+		return "NOTE"
+	}
+	return tag
+}
+
+// groupIndexes returns, for each group key, the indexes of nodes, children of
+// a structure tagged parent at parentLevel, in that group in order.
+func groupIndexes(parent string, parentLevel int, nodes []*tagNode) map[string][]int {
 	groups := make(map[string][]int)
 	for i, n := range nodes {
-		key := groupKey(n)
+		key := groupKey(parent, parentLevel, n)
 		groups[key] = append(groups[key], i)
 	}
 	return groups
@@ -406,27 +445,30 @@ type slot struct {
 	before, self, after []*gedcom.Tag
 }
 
-// mergeChildren returns the lines of the raw children raw, a parent at level
-// parentLevel, with the change from was to now applied, where was and now are
-// the same parent's children as derived from the baseline and the current
-// typed fields. valueChanged says whether the parent's own value changed,
-// which decides its CONT and CONC lines.
+// mergeChildren returns the lines of the raw children raw, a parent tagged
+// parent at level parentLevel, with the change from was to now applied, where
+// was and now are the same parent's children as derived from the baseline and
+// the current typed fields. valueChanged says whether the parent's own value
+// changed, which decides its CONT and CONC lines.
 //
-// Children are compared in groups of one tag. A group that derives the same
-// before and after keeps its raw lines; otherwise its structures are paired
-// raw to baseline, then aligned baseline to current (see mergeGroup), or
-// laid out in their new order when the change reordered them (see
-// reorderGroup).
-func mergeChildren(raw, was, now []*tagNode, valueChanged bool, parentLevel int) []*gedcom.Tag {
+// Children are compared in groups of one tag, alternate spellings of a field
+// grouped as one (see groupKey). A group that derives the same before and
+// after keeps its raw lines; otherwise its structures are paired raw to
+// baseline, then aligned baseline to current (see mergeGroup), or laid out in
+// their new order when the change reordered them (see reorderGroup).
+func mergeChildren(parent string, raw, was, now []*tagNode, valueChanged bool, parentLevel int) []*gedcom.Tag {
+	if parent == "OBJE" && parentLevel > 0 {
+		raw = mediaFormLayout(raw, was, now)
+	}
 	m := &childMerge{raw: raw, was: was, now: now, parentLevel: parentLevel, slots: make([]slot, len(raw))}
 	for i, n := range raw {
 		m.slots[i].self = flatten(n, 0)
 	}
-	m.rawGroups = groupIndexes(raw)
-	wasGroups, nowGroups := groupIndexes(was), groupIndexes(now)
+	m.rawGroups = groupIndexes(parent, parentLevel, raw)
+	wasGroups, nowGroups := groupIndexes(parent, parentLevel, was), groupIndexes(parent, parentLevel, now)
 	pairsBy, byNowBy := m.pairAll(wasGroups, nowGroups)
 
-	for _, key := range unionKeys(raw, now, was) {
+	for _, key := range unionKeys(parent, parentLevel, raw, now, was) {
 		r, b, c := m.rawGroups[key], wasGroups[key], nowGroups[key]
 		switch {
 		case key == continuationKey:
@@ -653,13 +695,13 @@ func reordered(byNow []int) bool {
 }
 
 // crossTagReorder returns ErrSyncReorder when the structures of the children
-// was and now that pairGroup pairs, tag by tag, run through their tags in a
-// different order in was than in now. Structures reordered within their tag
+// was and now of a record tagged parent that pairGroup pairs, tag by tag, run
+// through their tags in a different order in was than in now. Structures reordered within their tag
 // keep that run, since reorderGroup fills the tag's places in the new order;
 // one moved past a structure of another tag changes it, and has no place to
 // go.
-func crossTagReorder(was, now []*tagNode) error {
-	wasGroups, nowGroups := groupIndexes(was), groupIndexes(now)
+func crossTagReorder(parent string, was, now []*tagNode) error {
+	wasGroups, nowGroups := groupIndexes(parent, 0, was), groupIndexes(parent, 0, now)
 	wasPaired, nowPaired := make([]bool, len(was)), make([]bool, len(now))
 	for key, c := range nowGroups {
 		b := wasGroups[key]
@@ -672,7 +714,7 @@ func crossTagReorder(was, now []*tagNode) error {
 			}
 		}
 	}
-	wasKeys, nowKeys := pairedKeys(was, wasPaired), pairedKeys(now, nowPaired)
+	wasKeys, nowKeys := pairedKeys(parent, was, wasPaired), pairedKeys(parent, now, nowPaired)
 	for i := range nowKeys {
 		if nowKeys[i] != wasKeys[i] {
 			return fmt.Errorf("%w: %s now where %s was", ErrSyncReorder, nowKeys[i], wasKeys[i])
@@ -681,12 +723,13 @@ func crossTagReorder(was, now []*tagNode) error {
 	return nil
 }
 
-// pairedKeys returns the group keys of the nodes marked paired, in order.
-func pairedKeys(nodes []*tagNode, paired []bool) []string {
+// pairedKeys returns the group keys of the nodes, children of a record tagged
+// parent, marked paired, in order.
+func pairedKeys(parent string, nodes []*tagNode, paired []bool) []string {
 	var keys []string
 	for i, n := range nodes {
 		if paired[i] {
-			keys = append(keys, groupKey(n))
+			keys = append(keys, groupKey(parent, 0, n))
 		}
 	}
 	return keys
@@ -694,16 +737,129 @@ func pairedKeys(nodes []*tagNode, paired []bool) []string {
 
 // mergeNode returns the lines of raw structure rn with the change from its
 // baseline wn to its current nn applied: nn's value if that changed, and its
-// children merged one level down.
+// children merged one level down. A changed line takes nn's tag as well, so
+// one read under an alternate spelling (see spellingKey) is rewritten in
+// place under the spelling the writer uses.
 func mergeNode(rn, wn, nn *tagNode) []*gedcom.Tag {
 	changed := foldedValue(wn) != foldedValue(nn)
 	head := rn.tag
 	if changed {
 		copied := *rn.tag
-		copied.Value = nn.tag.Value
+		copied.Tag, copied.Value = nn.tag.Tag, nn.tag.Value
 		head = &copied
 	}
-	return append([]*gedcom.Tag{head}, mergeChildren(rn.kids, wn.kids, nn.kids, changed, rn.tag.Level)...)
+	return append([]*gedcom.Tag{head}, mergeChildren(rn.tag.Tag, rn.kids, wn.kids, nn.kids, changed, rn.tag.Level)...)
+}
+
+// mediaFormLayout returns the raw children of an inline OBJE link laid out
+// the way the writer lays out FORM, when the forms of its files changed from
+// was to now, and raw unchanged otherwise (#1016).
+//
+// The decoder reads a FORM beside FILE (the 5.5 layout) into the Form of every
+// file without its own FORM beneath it (the 5.5.1 layout), and the writer uses
+// one layout or the other by output version. Edited in the other layout, the
+// FORM the decoder read would stay beside the one written and could still be
+// the one read back. So when was or now has a FORM beside FILE, FORMs beneath
+// FILE move beside it (see formBesideFiles); otherwise a FORM beside FILE
+// moves beneath each FILE without one (see formUnderFiles). The forms then
+// merge as any other line does.
+func mediaFormLayout(raw, was, now []*tagNode) []*tagNode {
+	if slices.Equal(linkForms(was), linkForms(now)) {
+		return raw
+	}
+	if formIndex(was) >= 0 || formIndex(now) >= 0 {
+		return formBesideFiles(raw)
+	}
+	return formUnderFiles(raw)
+}
+
+// linkForms returns the forms an inline link's children nodes hold, in order:
+// each FORM beside FILE, and the FORM beneath each FILE, "" for none.
+func linkForms(nodes []*tagNode) []string {
+	var forms []string
+	for _, n := range nodes {
+		switch n.tag.Tag {
+		case "FORM":
+			forms = append(forms, "FORM "+n.tag.Value)
+		case "FILE":
+			form := ""
+			if i := formIndex(n.kids); i >= 0 {
+				form = n.kids[i].tag.Value
+			}
+			forms = append(forms, "FILE "+form)
+		}
+	}
+	return forms
+}
+
+// formIndex returns the index of the first of nodes tagged FORM, or -1.
+func formIndex(nodes []*tagNode) int {
+	return slices.IndexFunc(nodes, func(n *tagNode) bool { return n.tag.Tag == "FORM" })
+}
+
+// formUnderFiles returns raw with its first FORM beside FILE, the one the
+// decoder reads, written beneath each FILE that has no FORM of its own, as
+// the 5.5.1 writer does, and every FORM beside FILE removed. With no FILE to
+// move it under, the FORM was read into a file with no FileRef, which the
+// writer writes as an empty FILE with the FORM beneath it. raw is returned
+// unchanged when it has no FORM beside FILE.
+func formUnderFiles(raw []*tagNode) []*tagNode {
+	at := formIndex(raw)
+	if at < 0 {
+		return raw
+	}
+	form := raw[at].tag
+	var out []*tagNode
+	for _, n := range raw {
+		switch {
+		case n.tag.Tag == "FORM":
+			continue
+		case n.tag.Tag == "FILE" && formIndex(n.kids) < 0:
+			moved := &tagNode{tag: &gedcom.Tag{Level: n.tag.Level + 1, Tag: "FORM", Value: form.Value}}
+			// After the FILE value's own CONT and CONC, which continue it.
+			k := 0
+			for k < len(n.kids) && isContinuation(n.kids[k].tag.Tag) {
+				k++
+			}
+			n = &tagNode{tag: n.tag, kids: slices.Insert(slices.Clone(n.kids), k, moved)}
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// formBesideFiles returns raw with each FORM beneath a FILE removed, and,
+// when raw has no FORM beside FILE, the first of them written beside and
+// before the first FILE, as the 5.5 writer does: 5.5 has one FORM per link.
+// raw is returned unchanged when no FILE has a FORM beneath it.
+func formBesideFiles(raw []*tagNode) []*tagNode {
+	var first *gedcom.Tag
+	for _, n := range raw {
+		if n.tag.Tag == "FILE" {
+			if i := formIndex(n.kids); i >= 0 {
+				first = n.kids[i].tag
+				break
+			}
+		}
+	}
+	if first == nil {
+		return raw
+	}
+	beside := formIndex(raw) >= 0
+	var out []*tagNode
+	for _, n := range raw {
+		if n.tag.Tag == "FILE" {
+			if !beside {
+				out = append(out, &tagNode{tag: &gedcom.Tag{Level: n.tag.Level, Tag: "FORM", Value: first.Value}})
+				beside = true
+			}
+			n = &tagNode{tag: n.tag, kids: slices.DeleteFunc(slices.Clone(n.kids), func(k *tagNode) bool {
+				return k.tag.Tag == "FORM"
+			})}
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 // maxAlignCells caps the LCS table alignTrees builds for the part of a group
@@ -815,14 +971,14 @@ func pairRaw(raw []*tagNode, r []int, was []*tagNode, b []int) []int {
 	return pairs
 }
 
-// unionKeys returns every group key present in raw, now or was, in that order
-// of first appearance.
-func unionKeys(raw, now, was []*tagNode) []string {
+// unionKeys returns every group key present in raw, now or was, children of
+// a structure tagged parent at parentLevel, in that order of first appearance.
+func unionKeys(parent string, parentLevel int, raw, now, was []*tagNode) []string {
 	seen := make(map[string]bool)
 	var keys []string
 	for _, nodes := range [][]*tagNode{raw, now, was} {
 		for _, n := range nodes {
-			if key := groupKey(n); !seen[key] {
+			if key := groupKey(parent, parentLevel, n); !seen[key] {
 				seen[key] = true
 				keys = append(keys, key)
 			}

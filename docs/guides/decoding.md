@@ -379,6 +379,13 @@ decode and encode to, and applies the difference:
   typed ones tag by tag: `SyncTags` returns `encoder.ErrSyncReorder` and
   changes nothing. Move the lines with `Record.MoveSubstructure` instead (see
   [editing lines within a record](editing-and-merging.md#editing-lines-within-a-record)).
+- A line the decoder read under a spelling the writer does not use for the
+  output version (`_UID` in a 7.0 file, `UID` in a 5.5.1 one, `RELA` under a
+  7.0 `ASSO`, a `SNOTE` pointer naming no shared note record) is edited in
+  place, under the writer's spelling, and removed with its field, rather than
+  left beside the line written for the edit. A `FORM` beside an inline
+  `OBJE` link's `FILE` (the 5.5 layout) or beneath it (5.5.1) is moved to the
+  output version's layout when the files' forms change.
 - Afterwards the tags read back as the typed fields. The decoder fills
   `PersonalName.Given`, `Surname` and `Suffix` from the `NAME` value when
   there is no `GIVN`, `SURN` or `NSFX`, so editing `Full` alone writes the old
