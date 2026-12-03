@@ -763,7 +763,7 @@ func parseExternalID(tags []*gedcom.Tag, exidIdx int, collector *diagnosticColle
 // parseSourceCitation extracts a source citation from tags starting at sourIdx.
 func parseSourceCitation(tags []*gedcom.Tag, sourIdx, baseLevel int, collector *diagnosticCollector) *gedcom.SourceCitation {
 	cite := &gedcom.SourceCitation{}
-	cite.SourceXRef, cite.InlineText = citationPayload(tags, sourIdx, collector)
+	cite.SourceXRef, cite.InlineText = pointerOrText(tags, sourIdx, collector)
 	inline := cite.SourceXRef == ""
 
 	// Look for subordinate tags at baseLevel+1
@@ -811,17 +811,6 @@ func parseSourceCitation(tags []*gedcom.Tag, sourIdx, baseLevel int, collector *
 	}
 
 	return cite
-}
-
-// citationPayload splits a SOUR citation's payload into its source pointer or
-// its 5.5/5.5.1 inline source description, as pointerOrText does for NOTE.
-// "@VOID@", the GEDCOM 7.0 null pointer, fails the pointer test but is a
-// pointer here, not a description.
-func citationPayload(tags []*gedcom.Tag, sourIdx int, collector *diagnosticCollector) (xref, text string) {
-	if v := tagToken(tags[sourIdx].Value); v == voidXRef {
-		return v, ""
-	}
-	return pointerOrText(tags, sourIdx, collector)
 }
 
 // parseQuality parses a citation's QUAY value as an integer 0-3, reporting any
@@ -2092,8 +2081,12 @@ const voidXRef = "@VOID@"
 // text, silently dropping the link. Text keeps its raw value, because there a
 // leading space is payload, with its CONT/CONC lines folded in; a pointer
 // takes no continuation lines, so there is nothing to fold.
+//
+// "@VOID@", the GEDCOM 7.0 null pointer, fails the pointer test but is a
+// pointer here, not text: "SNOTE @VOID@" and "SOUR @VOID@" are void links,
+// and are written back as such.
 func pointerOrText(tags []*gedcom.Tag, idx int, collector *diagnosticCollector) (ptr, text string) {
-	if p := tagToken(tags[idx].Value); collector.isPointer(p) {
+	if p := tagToken(tags[idx].Value); p == voidXRef || collector.isPointer(p) {
 		return p, ""
 	}
 	return "", collector.text(foldedValue(tags, idx))
@@ -2388,7 +2381,7 @@ func parseMediaObject(record *gedcom.Record, collector *diagnosticCollector) *ge
 			// (see allNotes in gedcom/notes.go). Route a non-pointer value
 			// through appendRecordNote instead, which files it as inline text
 			// with its CONT/CONC continuations folded in.
-			if ptr := tagToken(tag.Value); collector.isPointer(ptr) {
+			if ptr := tagToken(tag.Value); ptr == voidXRef || collector.isPointer(ptr) {
 				media.SharedNoteXRefs = append(media.SharedNoteXRefs, ptr)
 			} else {
 				media.NoteXRefs, media.InlineNotes = appendRecordNote(record.Tags, i, media.NoteXRefs, media.InlineNotes, collector)
