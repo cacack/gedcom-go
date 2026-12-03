@@ -919,7 +919,12 @@ doc2 XRef, colliding or not, so a record's XRef shows which document it came
 from; `CombineReport.RemappedXRefs` then lists every doc2 record with a
 pointer-shaped XRef. An XRef doc2 points at but does not define is prefixed
 too, so a broken pointer in doc2 stays broken instead of resolving to the doc1
-record of that XRef.
+record of that XRef. A broken pointer in doc1 stays broken as well:
+`PrefixDoc2` and `RenumberDoc2` rename a doc2 record whose XRef doc1 points at
+but does not define, and `RenumberDoc2` never renumbers a record onto such an
+XRef. Where a strategy leaves one document's broken pointer resolving to the
+other's record (`ErrorOnCollision` always, a prefixed XRef doc1 already points
+at otherwise), `CombineReport.BoundDanglingXRefs` lists the XRef.
 
 `ZipSharedXRefs` is for documents cut from one master, such as bounded
 subsets: a shared XRef is one record. Identical records collapse to one;

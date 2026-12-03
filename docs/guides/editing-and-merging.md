@@ -404,6 +404,12 @@ What to expect:
   validator still reports it. `RemapXRefs` renames such XRefs too, so
   prefixing doc2 with it before an `ErrorOnCollision` combine is just as safe.
   `ErrorOnCollision` alone leaves them as they are.
+- **A broken pointer in doc1 stays broken too.** `PrefixDoc2` and
+  `RenumberDoc2` rename a doc2 record whose XRef doc1 points at but does not
+  define (a family a privacy filter left out, say), and `RenumberDoc2` never
+  renumbers a record onto such an XRef. When the result does bind one
+  document's broken pointer to the other's record, as `ErrorOnCollision` does,
+  `report.BoundDanglingXRefs` lists the XRef.
 - **Records are doc1's, then doc2's.** Nothing is deduplicated: a person in
   both files is in the result twice. Find candidates with the validator's
   `DuplicateDetector.FindDuplicatesBetween` and
