@@ -429,7 +429,9 @@ finds a record by XRef in O(1); iteration holds one record at a time. The
 index is built from. The index is held in memory whole and can be saved and
 loaded to skip the scan; [Large-File Measurements](#large-file-measurements)
 has its size on a 1.5 M-record file. Records the index finds are raw: decode
-them with `decoder.DecodeRecord` for typed access.
+them with `decoder.DecodeRecord` for typed access. `LazyParser` does not transcode:
+it reads UTF-8 and ASCII files, and a record line in any other encoding
+(ANSEL, UTF-16, a code page) fails with `parser.ErrNotUTF8`.
 
 ### Large-File Measurements
 

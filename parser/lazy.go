@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"unicode/utf8"
 )
 
 // ErrNoIndex is returned when attempting to use indexed operations without an index.
@@ -13,6 +14,20 @@ var ErrNoIndex = errors.New("no index available: call BuildIndex or LoadIndex fi
 
 // ErrRecordNotFound is returned when a record cannot be found.
 var ErrRecordNotFound = errors.New("record not found")
+
+// ErrNotUTF8 is wrapped by the error a [LazyParser] returns for a record line
+// that is not valid UTF-8: the file is in another encoding, such as ANSEL,
+// UTF-16 or a code page, which LazyParser does not decode.
+var ErrNotUTF8 = errors.New("line is not valid UTF-8")
+
+// checkUTF8 returns an error wrapping ErrNotUTF8 unless text, the line
+// starting at byte offset start, is valid UTF-8.
+func checkUTF8(text string, start int64) error {
+	if utf8.ValidString(text) {
+		return nil
+	}
+	return fmt.Errorf("line at byte offset %d: %w; LazyParser reads UTF-8 (and ASCII) files only: decode an ANSEL, UTF-16 or code-page file with the decoder package", start, ErrNotUTF8)
+}
 
 // LazyParser provides lazy/incremental parsing of GEDCOM files.
 // It combines streaming iteration with indexed random access for efficient
@@ -30,7 +45,13 @@ type LazyParser struct {
 //
 // LazyParser reads the file's bytes directly, so it cannot sit behind
 // charset.NewReader; it skips a UTF-8 BOM at offset 0 itself, and record
-// offsets still count it.
+// offsets still count it. It reads UTF-8 only, ASCII included, and does not
+// transcode: the methods that return records (FindRecord, FindRecordByType
+// and every iterator) fail with an error wrapping [ErrNotUTF8] at the first
+// line that is not valid UTF-8, so a file in ANSEL, UTF-16 or a code page
+// fails rather than yield undecoded bytes. One of those whose lines are all
+// ASCII reads as it decodes. Use the decoder package for any other encoding.
+// BuildIndex records only offsets, XRefs and types and does not check.
 func NewLazyParser(rs io.ReadSeeker) *LazyParser {
 	return &LazyParser{
 		rs: rs,
@@ -154,6 +175,7 @@ func (p *LazyParser) readRecordAt(entry IndexEntry) (*RawRecord, error) {
 
 	parser := NewParser()
 	scanner := newLineScanner(limitedReader)
+	lineStart := entry.ByteOffset
 
 	for scanner.Scan() {
 		if scanner.Truncated() {
@@ -161,6 +183,10 @@ func (p *LazyParser) readRecordAt(entry IndexEntry) (*RawRecord, error) {
 			// let the reader error below be the failure that is reported.
 			break
 		}
+		if err := checkUTF8(scanner.Text(), lineStart); err != nil {
+			return nil, err
+		}
+		lineStart += int64(scanner.Consumed())
 		line, err := parser.ParseLine(scanner.Text())
 		if err != nil {
 			return nil, fmt.Errorf("parsing line: %w", err)
@@ -190,7 +216,9 @@ func (p *LazyParser) readRecordAt(entry IndexEntry) (*RawRecord, error) {
 // example with FindRecord) before iteration finishes. If the reader cannot
 // report its position, offsets are relative to where reading starts.
 func (p *LazyParser) Iterate() *RecordIterator {
-	return newRecordIteratorAt(p.rs, p.streamBase())
+	it := newRecordIteratorAt(p.rs, p.streamBase())
+	it.utf8Only = true
+	return it
 }
 
 // streamBase returns the reader's current position as the base for absolute
@@ -213,7 +241,9 @@ func (p *LazyParser) IterateFrom(offset int64) (*RecordIterator, error) {
 		return nil, fmt.Errorf("seeking to offset: %w", err)
 	}
 
-	return newRecordIteratorAt(p.rs, pos), nil
+	it := newRecordIteratorAt(p.rs, pos)
+	it.utf8Only = true
+	return it, nil
 }
 
 // IterateAll seeks to the beginning and returns an iterator for all records.
@@ -239,7 +269,7 @@ func (p *LazyParser) IterateAll() (*RecordIterator, error) {
 //	}
 func (p *LazyParser) Records() iter.Seq2[*RawRecord, error] {
 	return func(yield func(*RawRecord, error) bool) {
-		recordsAt(p.rs, p.streamBase())(yield)
+		recordsAt(p.rs, p.streamBase(), true)(yield)
 	}
 }
 
@@ -265,7 +295,7 @@ func (p *LazyParser) RecordsFrom(offset int64) iter.Seq2[*RawRecord, error] {
 			yield(nil, fmt.Errorf("seeking to offset: %w", err))
 			return
 		}
-		recordsAt(p.rs, pos)(yield)
+		recordsAt(p.rs, pos, true)(yield)
 	}
 }
 

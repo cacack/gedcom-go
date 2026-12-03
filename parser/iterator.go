@@ -63,6 +63,7 @@ type RecordIterator struct {
 	pendingPos int64 // Byte offset where the pending line starts
 	err        error
 	byteOffset int64 // Bytes consumed so far, including any pending line
+	utf8Only   bool  // Fail on a line that is not valid UTF-8 (LazyParser)
 }
 
 // NewRecordIterator creates a new RecordIterator that reads from the given reader.
@@ -136,7 +137,7 @@ func (it *RecordIterator) Next() bool {
 		lineStart := it.byteOffset
 		it.byteOffset += int64(it.scanner.Consumed())
 
-		line, err := it.parser.ParseLine(text)
+		line, err := it.parseLine(text, lineStart)
 		if err != nil {
 			it.err = err
 			return false
@@ -191,9 +192,10 @@ func (it *RecordIterator) scanNextLine(record *RawRecord) bool {
 	}
 
 	text := it.scanner.Text()
+	lineStart := it.byteOffset
 	it.byteOffset += int64(it.scanner.Consumed())
 
-	line, err := it.parser.ParseLine(text)
+	line, err := it.parseLine(text, lineStart)
 	if err != nil {
 		it.err = err
 		return false
@@ -204,6 +206,17 @@ func (it *RecordIterator) scanNextLine(record *RawRecord) bool {
 	record.Lines = append(record.Lines, line)
 
 	return true
+}
+
+// parseLine parses text, the line starting at byte offset start, first
+// checking that it is UTF-8 when the iterator is a LazyParser's.
+func (it *RecordIterator) parseLine(text string, start int64) (*Line, error) {
+	if it.utf8Only {
+		if err := checkUTF8(text, start); err != nil {
+			return nil, err
+		}
+	}
+	return it.parser.ParseLine(text)
 }
 
 // Record returns the current record.
@@ -478,14 +491,16 @@ func (it *RecordIteratorWithOffset) Err() error {
 //	    }
 //	}
 func Records(r io.Reader) iter.Seq2[*RawRecord, error] {
-	return recordsAt(r, 0)
+	return recordsAt(r, 0, false)
 }
 
 // recordsAt is [Records] for a reader positioned base bytes into the file,
-// so ByteOffset values stay file-relative.
-func recordsAt(r io.Reader, base int64) iter.Seq2[*RawRecord, error] {
+// so ByteOffset values stay file-relative. utf8Only is as for
+// RecordIterator: true for a LazyParser's records.
+func recordsAt(r io.Reader, base int64, utf8Only bool) iter.Seq2[*RawRecord, error] {
 	return func(yield func(*RawRecord, error) bool) {
 		it := newRecordIteratorAt(r, base)
+		it.utf8Only = utf8Only
 		for it.Next() {
 			if !yield(it.Record(), nil) {
 				return // consumer broke out of loop
