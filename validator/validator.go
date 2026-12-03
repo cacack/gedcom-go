@@ -103,8 +103,8 @@ type ValidatorConfig struct {
 
 	// StyleChecks turns on the personal-name style checks whose codes it
 	// lists, such as []string{CodeNameAllCaps, CodeNameSpacing}; see
-	// [CodeNameAllCaps] for what they read and report, and [AllStyleChecks]
-	// for every code. They report habits that are valid GEDCOM, so each is
+	// [CodeNameAllCaps] for what they read and report, and the Code of each
+	// [AllStyleChecks] entry for every code. They report habits that are valid GEDCOM, so each is
 	// off until listed. A code that names no style check is ignored, as
 	// SkipRules ignores codes it never sees. They run in
 	// [Validator.ValidateAll] and [Validator.Validate] only;

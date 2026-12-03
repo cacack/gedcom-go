@@ -192,6 +192,32 @@ func ExampleNewWithOptions_styleChecks() {
 	// NAME_QUOTES_OR_PARENS @I1@ line 5
 }
 
+// ExampleAllStyleChecks turns on every personal-name style check by listing
+// the Code of each check AllStyleChecks returns.
+func ExampleAllStyleChecks() {
+	var codes []string
+	for _, check := range validator.AllStyleChecks() {
+		codes = append(codes, check.Code)
+	}
+	v := validator.NewWithOptions(&validator.ValidateOptions{StyleChecks: codes})
+
+	gedcomData := `0 HEAD
+1 GEDC
+2 VERS 7.0
+0 @I1@ INDI
+1 NAME John /SMITH/
+0 TRLR`
+
+	doc, _ := decoder.Decode(strings.NewReader(gedcomData))
+
+	for _, issue := range v.ValidateAll(doc) {
+		fmt.Printf("%s %s line %d\n", issue.Code, issue.RecordXRef, issue.LineNumber)
+	}
+
+	// Output:
+	// NAME_ALL_CAPS @I1@ line 5
+}
+
 // ExampleValidator_QualityReport shows generating a data quality report.
 func ExampleValidator_QualityReport() {
 	gedcomData := `0 HEAD

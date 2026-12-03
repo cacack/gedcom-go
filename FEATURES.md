@@ -2121,7 +2121,7 @@ malformed `AGE`. Design: [ADR 0011](docs/decisions/0011-grammar-conformance-chec
 
 `ValidateOptions.StyleChecks` turns on, by code, checks for habits in an
 individual's NAME that are valid GEDCOM but usually worth tidying.
-`validator.AllStyleChecks()` lists every code with its severity and
+`validator.AllStyleChecks()` lists every check with its code, severity and
 description; a listed code that names no style check is ignored. Each check
 reads the raw level-1 NAME lines of INDI records, splitting the value with
 `gedcom.SplitPersonalName`, so `GIVN`/`SURN`/`NSFX` never mask what the value
