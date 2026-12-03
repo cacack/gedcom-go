@@ -228,6 +228,8 @@ type CombineReport struct {
 	// already dangles to; ErrorOnCollision renames nothing and lists every
 	// one; PrefixAllDoc2 lists a prefixed XRef doc1 already dangles to.
 	// Always empty under ZipSharedXRefs, which binds a shared XRef by design.
+	// A listed XRef that doc1 defines is one doc2 points at; any other is
+	// one doc1 points at, now resolving to a record from doc2.
 	BoundDanglingXRefs []string
 	// HeaderConflicts records header fields where doc2 had a
 	// different non-empty value that was dropped in favor of doc1.
@@ -280,8 +282,9 @@ type HeaderConflict struct {
 // it stays dangling rather than resolving to a doc1 record, and validating
 // the result still reports it. A doc1 pointer to an XRef doc1 does not define
 // is kept dangling the same way: PrefixDoc2 and RenumberDoc2 rename the doc2
-// record that defines that XRef. ErrorOnCollision renames neither, and lists
-// each XRef bound this way in CombineReport.BoundDanglingXRefs. ZipSharedXRefs,
+// record that defines that XRef. ErrorOnCollision renames neither, and
+// PrefixAllDoc2 does not rename around doc1's pointers; both list each XRef
+// bound this way in CombineReport.BoundDanglingXRefs. ZipSharedXRefs,
 // which treats a shared XRef as one record, binds both to the other
 // document's record by design.
 //
