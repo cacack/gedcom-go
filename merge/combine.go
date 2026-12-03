@@ -264,7 +264,9 @@ type CombineReport struct {
 //
 // The default policy merges doc2's SCHMA into doc1's instead of dropping it,
 // and lists each tag the two map to different URIs as "Schema.<TAG>", with
-// doc1's URI (kept) as Doc1 and doc2's as Doc2.
+// doc1's URI (kept) as Doc1 and doc2's as Doc2. The two schema entries are
+// exclusive: "Schema.<TAG>" comes only from the default policy, and "Schema"
+// (doc2's whole schema dropped) only from KeepFirstHeader.
 type HeaderConflict struct {
 	// Field is the typed field name, e.g. "SourceSystem", "Language",
 	// "Copyright", "Schema", "Vendor", "Schema.<TAG>" for a tag mapped to

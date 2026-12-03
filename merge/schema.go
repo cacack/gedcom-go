@@ -43,22 +43,32 @@ func sortedSchemaTags(s *gedcom.SchemaDefinition) []string {
 	return names
 }
 
-// declareSchemaTags adds to the raw SCHMA structure of out a TAG line for each
-// mapping of schema that the structure does not declare, so the encoded header
-// says what the combined Document.Schema says: the encoder writes a header
-// from its Tags whenever it has any. Each line is doc2's own TAG line, with
+// declareSchemaTags makes the raw SCHMA structure of out say what schema, the
+// combined Document.Schema, says: the encoder writes a header from its Tags
+// whenever it has any, and then never reads Schema.
+//
+// A TAG line that maps a tag to a URI other than schema's is rewritten to
+// schema's, which happens when the raw SCHMA is doc2's adopted whole and doc1's
+// schema has no raw lines behind it. Each mapping the structure does not
+// declare is added after its last line, in tag order: doc2's own TAG line, with
 // any lines beneath it, when h2's SCHMA declares the tag, and "2 TAG <tag>
-// <uri>" otherwise, in tag order after the structure's last line. A header
-// with no raw SCHMA is left alone: the encoder writes Schema itself for a
-// header with no Tags.
+// <uri>" otherwise. A 7.0 header with Tags but no SCHMA is given one after its
+// GEDC structure, where the grammar puts it. A header with no Tags is left
+// alone: the encoder writes Schema itself for it.
 func declareSchemaTags(out, h2 *gedcom.Header, schema *gedcom.SchemaDefinition) {
-	if out == nil {
+	if out == nil || len(out.Tags) == 0 || len(schema.TagMappings) == 0 {
 		return
 	}
 	start, end := schemaSubtree(out.Tags)
 	if start < 0 {
-		return
+		if out.Version != gedcom.Version70 {
+			return
+		}
+		start = level1End(out.Tags, "GEDC")
+		out.Tags = slices.Insert(out.Tags, start, &gedcom.Tag{Level: 1, Tag: "SCHMA"})
+		end = start + 1
 	}
+	rewriteSchemaURIs(out.Tags[start+1:end], schema)
 	declared := schemaTagLines(out.Tags[start+1 : end])
 	var doc2Lines map[string][]*gedcom.Tag
 	if h2 != nil {
@@ -71,7 +81,7 @@ func declareSchemaTags(out, h2 *gedcom.Header, schema *gedcom.SchemaDefinition) 
 		if _, ok := declared[name]; ok {
 			continue
 		}
-		if lines, ok := doc2Lines[name]; ok {
+		if lines, ok := doc2Lines[name]; ok && lineURI(lines[0]) == schema.TagMappings[name] {
 			for _, t := range lines {
 				added = append(added, t.Clone())
 			}
@@ -82,6 +92,45 @@ func declareSchemaTags(out, h2 *gedcom.Header, schema *gedcom.SchemaDefinition) 
 	if len(added) > 0 {
 		out.Tags = slices.Insert(out.Tags, end, added...)
 	}
+}
+
+// rewriteSchemaURIs replaces each level-2 TAG line in sub that maps its tag to
+// a URI other than schema's with a copy mapping it to schema's.
+func rewriteSchemaURIs(sub []*gedcom.Tag, schema *gedcom.SchemaDefinition) {
+	for i, t := range sub {
+		if t == nil || t.Level != 2 || t.Tag != "TAG" {
+			continue
+		}
+		name, uri, ok := strings.Cut(t.Value, " ")
+		name = strings.TrimSpace(name)
+		if want, mapped := schema.TagMappings[name]; ok && mapped && strings.TrimSpace(uri) != want {
+			rewritten := t.Clone()
+			rewritten.Value = name + " " + want
+			sub[i] = rewritten
+		}
+	}
+}
+
+// lineURI returns the URI a SCHMA TAG line maps its tag to.
+func lineURI(t *gedcom.Tag) string {
+	_, uri, _ := strings.Cut(t.Value, " ")
+	return strings.TrimSpace(uri)
+}
+
+// level1End returns the index just past the last line of the first level-1
+// structure named tag, or 0 when tags has none.
+func level1End(tags []*gedcom.Tag, tag string) int {
+	for i, t := range tags {
+		if t == nil || t.Level != 1 || t.Tag != tag {
+			continue
+		}
+		end := i + 1
+		for end < len(tags) && (tags[end] == nil || tags[end].Level > 1) {
+			end++
+		}
+		return end
+	}
+	return 0
 }
 
 // schemaSubtree returns the bounds of the last level-1 SCHMA structure in

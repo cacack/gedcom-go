@@ -236,8 +236,8 @@ func TestCombine_PromotesDoc2HeaderFieldsWhenDoc1Empty(t *testing.T) {
 	}
 }
 
-// TestCombine_AdoptsDoc2SchemaWhenDoc1HasNone covers cloneSchema's
-// deep-copy of TagMappings when doc1 has no schema.
+// TestCombine_AdoptsDoc2SchemaWhenDoc1HasNone pins that a doc1 with no
+// schema takes doc2's mappings.
 func TestCombine_AdoptsDoc2SchemaWhenDoc1HasNone(t *testing.T) {
 	doc1 := docWith(indRec("@I1@"))
 	doc2 := docWith(indRec("@I2@"))
@@ -252,11 +252,11 @@ func TestCombine_AdoptsDoc2SchemaWhenDoc1HasNone(t *testing.T) {
 	}
 }
 
-// TestCombine_SchemaConflictRecorded covers schemasEqual's
+// TestCombine_KeepFirstHeaderSchemaConflictRecorded covers schemasEqual's
 // length-mismatch branch and describeSchema's empty-schema result:
 // doc1 has an empty schema, doc2 a populated one, and KeepFirstHeader
 // drops doc2's whole (the default policy unions them).
-func TestCombine_SchemaConflictRecorded(t *testing.T) {
+func TestCombine_KeepFirstHeaderSchemaConflictRecorded(t *testing.T) {
 	doc1 := docWith(indRec("@I1@"))
 	doc1.Schema = &gedcom.SchemaDefinition{} // non-nil but empty
 	doc2 := docWith(indRec("@I2@"))

@@ -136,15 +136,15 @@ func TestCombine_SchemaUnion(t *testing.T) {
 // file, failing the comparison with an extra marker when there are two.
 func schemaLines(text string) []string {
 	var lines []string
-	in := false
+	in, seen := false, false
 	for _, line := range strings.Split(strings.TrimSpace(text), "\n") {
 		line = strings.TrimRight(line, "\r")
 		switch {
 		case line == "1 SCHMA":
-			if lines != nil {
+			if seen {
 				lines = append(lines, "<second SCHMA>")
 			}
-			in = true
+			in, seen = true, true
 		case in && !strings.HasPrefix(line, "0 ") && !strings.HasPrefix(line, "1 "):
 			lines = append(lines, line)
 		default:
@@ -211,5 +211,69 @@ func TestCombine_SchemaUnionIntoDecodedHeader(t *testing.T) {
 	want := []string{"2 TAG _FOO http://a/foo", "2 TAG _BAR http://b/bar"}
 	if got := schemaLines(buf.String()); !reflect.DeepEqual(got, want) {
 		t.Errorf("encoded SCHMA lines = %q, want %q", got, want)
+	}
+}
+
+// TestCombine_SchemaUnionRawAgreesWithTyped pins that the encoded SCHMA says
+// what the combined Schema says when only one side's schema has raw lines
+// behind it: a hand-built doc1's URI wins over the TAG line of the SCHMA
+// adopted from doc2, and a decoded 7.0 doc1 with no SCHMA is given one for a
+// hand-built doc2's mappings.
+func TestCombine_SchemaUnionRawAgreesWithTyped(t *testing.T) {
+	tests := []struct {
+		name       string
+		doc1, doc2 func(t *testing.T) *gedcom.Document
+		want       map[string]string
+		tagLines   []string
+	}{
+		{
+			name: "hand-built doc1, decoded doc2",
+			doc1: func(t *testing.T) *gedcom.Document {
+				d := docWith(indRec("@I1@"))
+				d.Schema = &gedcom.SchemaDefinition{TagMappings: map[string]string{"_FOO": "http://a/foo", "_ZED": "http://a/zed"}}
+				return d
+			},
+			doc2: func(t *testing.T) *gedcom.Document {
+				return decodeSchemaDoc(t, "1 SCHMA\n2 TAG _BAR http://b/bar\n2 TAG _FOO http://b/other\n", "I2")
+			},
+			want:     map[string]string{"_FOO": "http://a/foo", "_BAR": "http://b/bar", "_ZED": "http://a/zed"},
+			tagLines: []string{"2 TAG _BAR http://b/bar", "2 TAG _FOO http://a/foo", "2 TAG _ZED http://a/zed"},
+		},
+		{
+			name: "decoded doc1 without SCHMA, hand-built doc2",
+			doc1: func(t *testing.T) *gedcom.Document { return decodeSchemaDoc(t, "", "I1") },
+			doc2: func(t *testing.T) *gedcom.Document {
+				d := docWith(indRec("@I2@"))
+				d.Schema = &gedcom.SchemaDefinition{TagMappings: map[string]string{"_BAR": "http://b/bar"}}
+				return d
+			},
+			want:     map[string]string{"_BAR": "http://b/bar"},
+			tagLines: []string{"2 TAG _BAR http://b/bar"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, _, err := merge.Combine(tt.doc1(t), tt.doc2(t), merge.CombineOptions{})
+			if err != nil {
+				t.Fatalf("Combine: %v", err)
+			}
+			if !reflect.DeepEqual(out.Schema.TagMappings, tt.want) {
+				t.Errorf("Schema = %v, want %v", out.Schema.TagMappings, tt.want)
+			}
+			var buf bytes.Buffer
+			if err := encoder.Encode(&buf, out); err != nil {
+				t.Fatalf("Encode: %v", err)
+			}
+			if got := schemaLines(buf.String()); !reflect.DeepEqual(got, tt.tagLines) {
+				t.Errorf("encoded SCHMA lines = %q, want %q", got, tt.tagLines)
+			}
+			back, err := decoder.Decode(&buf)
+			if err != nil {
+				t.Fatalf("decode output: %v", err)
+			}
+			if back.Schema == nil || !reflect.DeepEqual(back.Schema.TagMappings, tt.want) {
+				t.Errorf("Schema read back = %+v, want %v", back.Schema, tt.want)
+			}
+		})
 	}
 }
