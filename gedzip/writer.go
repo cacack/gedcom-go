@@ -106,9 +106,12 @@ var deflatedExtensions = map[string]bool{
 // published: give Write a media source that holds nothing else. os.DirFS
 // follows symbolic links, including ones that lead outside its directory.
 //
-// Write applies no size limit. An archive with more or larger media than the
-// [ReadOptions] defaults allow is written as asked, and [NewReader] then
-// refuses it until those limits are raised.
+// Write applies no size limit. An archive with more or larger media, or a
+// longer media path, than the [ReadOptions] defaults allow (MaxEntries,
+// MaxEntryBytes, MaxTotalBytes, MaxNameBytes and the rest) is written as
+// asked, and [NewReader] then refuses it until those limits are raised. A
+// path over MaxNameBytes (4096 bytes by default) can come from a media
+// source such as fstest.MapFS or a custom fs.FS.
 func Write(w io.Writer, doc *gedcom.Document, media fs.FS, opts *WriteOptions) error {
 	var enc *encoder.EncodeOptions
 	if opts != nil {

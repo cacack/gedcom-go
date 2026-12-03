@@ -227,6 +227,19 @@ func TestWriteRoundTrip(t *testing.T) {
 	}
 }
 
+// TestWriteLongMediaPathOverReadLimit pins what Write's doc says (#1072): a
+// media path longer than ReadOptions.MaxNameBytes is written as asked, and
+// NewReader refuses the archive until the limit is raised.
+func TestWriteLongMediaPathOverReadLimit(t *testing.T) {
+	name := strings.Repeat("d/", DefaultMaxNameBytes/2) + "a.jpg"
+	doc := decodeGED(t, "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @O1@ OBJE\n1 FILE "+name+"\n2 FORM image/jpeg\n0 TRLR\n")
+	archive := mustWrite(t, doc, fstest.MapFS{name: {Data: []byte("x")}}, nil)
+	if _, err := NewReader(bytes.NewReader(archive), int64(len(archive)), nil); !errors.Is(err, ErrLimitExceeded) || !strings.Contains(err.Error(), "MaxNameBytes") {
+		t.Errorf("NewReader error = %v, want ErrLimitExceeded naming MaxNameBytes", err)
+	}
+	mustReader(t, archive, &ReadOptions{MaxNameBytes: -1})
+}
+
 func TestWriteIsDeterministic(t *testing.T) {
 	first := mustWrite(t, decodeGED(t, writeGED), writeMediaFS(), nil)
 	second := mustWrite(t, decodeGED(t, writeGED), writeMediaFS(), &WriteOptions{})
