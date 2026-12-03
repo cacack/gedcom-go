@@ -172,7 +172,7 @@ order. Unrecognized sources return `VendorUnknown` — never an error.
 | `_TREE` | header (`HEAD.SOUR`) | **typed:** `Header.AncestryTreeID` |
 | `_FREL`, `_MREL` | family `CHIL` | **typed:** `Family.ChildLinks` (see [`_FREL` / `_MREL`](#_frel--_mrel--child-relationships)) |
 | `_MILT` | individual | raw `Tags` (validated by registry) |
-| `_DEST` | emigration/immigration event | raw `Tags` (validated by registry) |
+| `_DEST` | individual, emigration/immigration event | raw `Tags` (validated by registry) |
 | `_PRIM` | media object | raw `Tags` (validated by registry, Y/N) |
 | `_PHOTO` | individual | raw `Tags` (validated by registry) |
 

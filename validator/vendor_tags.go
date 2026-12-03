@@ -59,11 +59,12 @@ func AncestryRegistry() *TagRegistry {
 	})
 
 	// _DEST - Destination
-	// Used as a subordinate to emigration/immigration events
+	// Used as a subordinate to emigration/immigration events; Family Tree
+	// Maker also writes it directly under INDI (#1077)
 	_ = r.Register("_DEST", TagDefinition{
 		Tag:            "_DEST",
-		AllowedParents: []string{"EMIG", "IMMI"},
-		Description:    "Destination location for emigration/immigration events",
+		AllowedParents: []string{"INDI", "EMIG", "IMMI"},
+		Description:    "Destination location for an individual or an emigration/immigration event",
 	})
 
 	// _PRIM - Primary flag
