@@ -943,7 +943,8 @@ order when doc2 holds every level-1 pointer line of doc1's. Any other
 difference is a `RecordConflict`: `Combine` fails with `ErrRecordConflict`
 and no output, or keeps doc1's record and reports the conflict in
 `CombineReport.RecordConflicts` when `CombineOptions.KeepFirstOnConflict`
-is set.
+is set. A record without an XRef that doc1 also holds, with the same type,
+value and lines, is held once.
 
 `Combine` returns a `CombineReport` describing the XRefs that were
 remapped on doc2 and any header fields where doc1's value was kept

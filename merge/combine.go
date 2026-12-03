@@ -92,6 +92,10 @@ const (
 	// its Entity rebuilt from them (decoder.SyncEntities).
 	//
 	// Records keep doc1's order, followed by doc2's records doc1 lacks.
+	// A record without an XRef (such as an extension's level-0 definition)
+	// is one doc1 lacks unless doc1 holds a record without an XRef of the
+	// same type, value and lines that no earlier doc2 record matched, so
+	// a record both documents hold is held once.
 	// Records without raw Tags are compared in full and never unioned,
 	// except one with no Entity, or one whose typed Entity writes no lines
 	// either, such as a family a bounded subset dropped every line from:

@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 
 	"github.com/cacack/gedcom-go/v3/decoder"
@@ -277,7 +278,10 @@ func (z zipper) zipHeaders(h1, h2 *gedcom.Header) (*gedcom.Header, []HeaderConfl
 }
 
 // zipInto adds records to out, in place: one whose XRef out lacks is
-// appended, and one whose XRef out holds is zipped into out's record. It
+// appended, and one whose XRef out holds is zipped into out's record. A
+// record without an XRef is matched with one of out's records without an
+// XRef that writes the same lines and is not yet matched, and is appended
+// only when there is none, so a record both documents hold is held once. It
 // returns the records it replaced with a union, and the conflicts.
 func (z zipper) zipInto(ctx context.Context, out *gedcom.Document, records []*gedcom.Record) (unioned []*gedcom.Record, conflicts []RecordConflict, err error) {
 	byXRef := make(map[string]int, len(out.Records))
@@ -288,12 +292,21 @@ func (z zipper) zipInto(ctx context.Context, out *gedcom.Document, records []*ge
 			}
 		}
 	}
-	for i := range out.Records {
+	// unmatched counts out's records without an XRef by their lines.
+	unmatched := make(map[string]int)
+	for i, r := range out.Records {
 		index(i)
+		if k, ok := xrefLessKey(r); ok {
+			unmatched[k]++
+		}
 	}
 	for _, r2 := range records {
 		if err := cancelled(ctx); err != nil {
 			return nil, nil, err
+		}
+		if k, ok := xrefLessKey(r2); ok && unmatched[k] > 0 {
+			unmatched[k]--
+			continue
 		}
 		i, shared := -1, false
 		if r2 != nil && r2.XRef != "" {
@@ -314,6 +327,23 @@ func (z zipper) zipInto(ctx context.Context, out *gedcom.Document, records []*ge
 		}
 	}
 	return unioned, conflicts, nil
+}
+
+// xrefLessKey returns what two records without an XRef must share to be the
+// same record: their type, value and lines. It reports false for a record
+// with an XRef, and for one compared in full as typedOnly says, which is
+// never matched.
+func xrefLessKey(r *gedcom.Record) (string, bool) {
+	if r == nil || r.XRef != "" || typedOnly(r) {
+		return "", false
+	}
+	b := fmt.Appendf(nil, "%q %q", r.Type, r.Value)
+	for _, t := range r.Tags {
+		if t != nil {
+			b = fmt.Appendf(b, "\n%d %q %q %q", t.Level, t.XRef, t.Tag, t.Value)
+		}
+	}
+	return string(b), true
 }
 
 // zipRecord returns the union of r1 and r2. It returns a nil record when r1

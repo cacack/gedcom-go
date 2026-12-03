@@ -777,6 +777,9 @@ Caveats:
   order, then the records only doc2 has. `Diff` ignores record order, so
   `gedcom.Diff(master, whole, nil)` is a direct check that the zip changed
   only what was edited.
+- **Records without an XRef** (such as a vendor's level-0 `_EVDEF`
+  definitions) are matched by their lines: a doc2 copy of one doc1 holds is
+  held once, and only the ones doc1 lacks are added.
 - **A record added in the branch needs an XRef the master does not use.** If
   it reuses one that the rest holds, it is taken for that record.
 - **Seeds must be individuals** (`gedcom.ErrNotIndividual` otherwise) that
