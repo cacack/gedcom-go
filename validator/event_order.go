@@ -17,7 +17,9 @@ import (
 
 // posthumousBirthDays is how many days after a father's death his child may
 // be born before CodeBirthAfterParentDeath reports it: about ten months of
-// gestation. A mother's death allows none.
+// gestation. A mother's death allows none. The margin is added to the latest
+// bound of the death date and compared with the earliest bound of the birth
+// date, so a birth exactly posthumousBirthDays after the death is not reported.
 const posthumousBirthDays = 300
 
 // provenOrderSeverity reports whether Bounds proves that date a ends more

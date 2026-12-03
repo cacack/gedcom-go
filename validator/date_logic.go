@@ -111,8 +111,8 @@ func (v *DateLogicValidator) validate(ctx context.Context, doc *gedcom.Document)
 	return issues
 }
 
-// ValidateIndividual runs all date logic validations on a single individual.
-// The ancestry cycle check (CodeAncestryCycle) needs the whole document and is
+// ValidateIndividual runs the per-individual date logic checks on a single
+// individual. The ancestry cycle check (CodeAncestryCycle) needs the whole document and is
 // run only by Validate.
 func (v *DateLogicValidator) ValidateIndividual(doc *gedcom.Document, ind *gedcom.Individual) []Issue {
 	if ind == nil {
