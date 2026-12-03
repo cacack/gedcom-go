@@ -155,9 +155,10 @@ func TestDecodeRecordNoteSplit(t *testing.T) {
 // fields by issue #472, and both FamilyLink sites -- FAMC and, since #534,
 // FAMS.
 //
-// The MediaLink case uses a padded pointer ("NOTE  @N1@"), which is the shape
+// The MediaLink case uses a padded pointer ("SNOTE  @N1@"), which is the shape
 // #426 preserves and which a naive pointer test on the raw value would
-// misclassify as inline text.
+// misclassify as inline text. It is an SNOTE because a 7.0 NOTE with leading
+// padding is text (#1022).
 func TestDecodeSubstructureNoteSplit(t *testing.T) {
 	const input = `0 HEAD
 1 GEDC
@@ -178,7 +179,7 @@ func TestDecodeSubstructureNoteSplit(t *testing.T) {
 2 NOTE @N1@
 2 NOTE Association note
 1 OBJE @O1@
-2 NOTE  @N1@
+2 SNOTE  @N1@
 2 NOTE Media link note
 3 CONT second line
 1 BIRT
@@ -457,5 +458,36 @@ func TestMediaObjectNonPointerSNOTEKeepsItsText(t *testing.T) {
 	all := media.AllNotes(doc)
 	if len(all) != 1 || all[0] != want {
 		t.Errorf("AllNotes() = %q, want [%q] -- the note text was lost", all, want)
+	}
+}
+
+// TestPaddedNote70 covers #1022: in GEDCOM 7.0 a NOTE value that does not
+// begin with "@" is text, so leading padding keeps it text, while trailing
+// padding on a pointer and any padding on SNOTE (a pointer-only payload)
+// keep the #426 reading as a pointer. 5.5.1 keeps the full trim.
+func TestPaddedNote70(t *testing.T) {
+	tests := []struct {
+		name, version, line string
+		xrefs, inline       []string
+	}{
+		{"7.0 NOTE leading space is text", "7.0", "1 NOTE  @N1@ ", nil, []string{" @N1@ "}},
+		{"7.0 NOTE trailing space is a pointer", "7.0", "1 NOTE @N1@ ", []string{"@N1@"}, nil},
+		{"7.0 SNOTE leading space is a pointer", "7.0", "1 SNOTE  @N1@", []string{"@N1@"}, nil},
+		{"5.5.1 NOTE leading space is a pointer", "5.5.1", "1 NOTE  @N1@ ", []string{"@N1@"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src := "0 HEAD\n1 GEDC\n2 VERS " + tt.version + "\n1 CHAR UTF-8\n" +
+				"0 @I1@ INDI\n" + tt.line + "\n0 @N1@ NOTE Shared\n0 TRLR\n"
+			doc, err := Decode(strings.NewReader(src))
+			if err != nil {
+				t.Fatalf("Decode failed: %v", err)
+			}
+			indi := doc.GetIndividual("@I1@")
+			if !reflect.DeepEqual(indi.NoteXRefs, tt.xrefs) || !reflect.DeepEqual(indi.InlineNotes, tt.inline) {
+				t.Errorf("NoteXRefs = %q, InlineNotes = %q, want %q and %q",
+					indi.NoteXRefs, indi.InlineNotes, tt.xrefs, tt.inline)
+			}
+		})
 	}
 }

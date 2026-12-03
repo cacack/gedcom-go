@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
 	"github.com/cacack/gedcom-go/v3/internal/atsign"
@@ -2157,8 +2158,19 @@ const voidXRef = "@VOID@"
 // "SOUR @VOID@" are void links, written back as such; 5.5 and 5.5.1 do not
 // reserve it, so there it is an ordinary identifier, whose pointer
 // Document.IsRecordPointer resolves against a record named @VOID@.
+//
+// A GEDCOM 7.0 NOTE is the exception to the trim: its payload is text, and
+// in the 7.0 grammar a value that does not begin with "@" is text, which the
+// 7.0 escape rule (a leading "@" doubled) cannot otherwise protect. So a
+// 7.0 NOTE drops only trailing whitespace before the pointer test, and
+// "1 NOTE  @I1@ " reads back as the text " @I1@ " (#1022). SNOTE, whose 7.0
+// payload is only a pointer, keeps the full trim.
 func pointerOrText(tags []*gedcom.Tag, idx int, collector *diagnosticCollector) (ptr, text string) {
-	if p := tagToken(tags[idx].Value); p == voidXRef || collector.isPointer(p) {
+	p := tagToken(tags[idx].Value)
+	if tags[idx].Tag == "NOTE" && collector != nil && collector.textVersion == gedcom.Version70 {
+		p = strings.TrimRightFunc(tags[idx].Value, unicode.IsSpace)
+	}
+	if p == voidXRef || collector.isPointer(p) {
 		return p, ""
 	}
 	return "", collector.text(foldedValue(tags, idx))
