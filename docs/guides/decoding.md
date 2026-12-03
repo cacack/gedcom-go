@@ -225,11 +225,13 @@ with `errors.Is`.
 
 `DecodeRecords` and `DecodeHeader` read a fragment for a document whose
 encoding is single-byte (ANSEL or a code page) into memory first, to choose
-between UTF-8 and that encoding. That read stops, with an error wrapping
-`bufio.ErrTooLong`, at a line longer than 2 MiB — the most bytes a line within
-the limit takes in any encoding, UTF-16 included — so an endless line is
-abandoned rather than read whole; the decoded lines are then held to
-`MaxLineBytes` as above. A fragment for any other document is streamed.
+between UTF-8 and that encoding. That read stops at a line longer than twice
+`MaxLineBytes` — the most bytes a line within the limit takes in any encoding,
+UTF-16 included — so an endless line is abandoned rather than read whole. The
+line is reported as any line over the limit is, and a lenient decode returns
+the records or header before it; the decoded lines are held to `MaxLineBytes`
+as above. Only one line's length is bounded: the fragment as a whole is still
+held in memory. A fragment for any other document is streamed.
 
 One bound sits below the line scanner. ANSEL writes a combining mark before
 its base character and Unicode after, so the ANSEL reader holds marks until

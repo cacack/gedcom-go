@@ -11,7 +11,7 @@ import (
 	"github.com/cacack/gedcom-go/v3/parser"
 )
 
-// endlessLine yields "0 @N1@ SNOTE " and then 'x' forever, counting the
+// endlessLine yields its prefix and then 'x' forever, counting the
 // bytes read from it.
 type endlessLine struct {
 	prefix string
@@ -52,12 +52,12 @@ func TestFragment_EndlessLine(t *testing.T) {
 			return err
 		},
 	}
-	// The most read past the limit: one buffer of the charset reader or of
-	// readFragment.
-	const slack = 128 << 10
+	// The most read past the limit: one read of readFragment, or one buffer
+	// of the charset reader and the parser's scanner (well under 128 KiB).
+	const slack = max(fragmentReadBytes, 128<<10)
 	for tname, target := range targets {
 		for dname, decode := range decoders {
-			r := &endlessLine{prefix: "0 @N1@ SNOTE "}
+			r := &endlessLine{prefix: "0 @N1@ NOTE "}
 			err := decode(r, target)
 			if !errors.Is(err, bufio.ErrTooLong) {
 				t.Errorf("%s, %s: error = %v, want bufio.ErrTooLong", dname, tname, err)
@@ -129,5 +129,40 @@ func TestFragment_ReadErrorAfterRecords(t *testing.T) {
 	}
 	if len(records) == 0 || records[0].XRef != "@I1@" {
 		t.Errorf("records = %v, want those read before the error", records)
+	}
+}
+
+// TestFragment_EndlessLineAfterRecords pins that a line too long for a
+// fragment of a single-byte document is reported as for a streamed one, a
+// *parser.ParseError at the same line, and that a lenient decode keeps
+// the records before it, as it does for a streamed fragment.
+func TestFragment_EndlessLineAfterRecords(t *testing.T) {
+	ansel, err := Decode(strings.NewReader(wholeFile("5.5", "ANSEL", "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := map[string]*gedcom.Document{
+		"UTF-8": gedcom.NewDocument(gedcom.Version70),
+		"ANSEL": ansel,
+	}
+	lines := map[string]int{}
+	for name, target := range targets {
+		r := &endlessLine{prefix: "0 @I1@ INDI\n1 NAME Ann /Example/\n0 @N1@ NOTE "}
+		records, _, err := DecodeRecords(r, target, nil)
+		if !errors.Is(err, bufio.ErrTooLong) {
+			t.Errorf("%s: error = %v, want bufio.ErrTooLong", name, err)
+		}
+		var pe *parser.ParseError
+		if !errors.As(err, &pe) {
+			t.Errorf("%s: error = %v, want a *parser.ParseError", name, err)
+		} else {
+			lines[name] = pe.Line
+		}
+		if len(records) != 1 || records[0].XRef != "@I1@" {
+			t.Errorf("%s: records = %v, want the one before the long line", name, records)
+		}
+	}
+	if lines["ANSEL"] != lines["UTF-8"] {
+		t.Errorf("error line = %d for ANSEL, %d for UTF-8; want the same", lines["ANSEL"], lines["UTF-8"])
 	}
 }
