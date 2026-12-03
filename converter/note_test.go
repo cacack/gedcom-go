@@ -105,6 +105,30 @@ func TestConvertNoteRecordsTo70(t *testing.T) {
 	}
 }
 
+// TestConvertPaddedNotePointerTo70 pins that a 5.x NOTE pointer with leading
+// whitespace, which the 5.x decoder reads as a pointer (#426), is written as a
+// plain SNOTE pointer: 7.0 reads a NOTE with leading whitespace as text
+// (#1022), so the padded pointer kept as written would lose its link.
+func TestConvertPaddedNotePointerTo70(t *testing.T) {
+	input := "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n" +
+		"0 @I1@ INDI\n1 NOTE  @N1@\n1 NOTE @N1@\n0 @N1@ NOTE hi\n0 TRLR\n"
+	_, report, out := convertTo70(t, input)
+	if !strings.Contains(out, "0 @I1@ INDI\n1 SNOTE @N1@\n1 SNOTE @N1@\n") {
+		t.Errorf("output lacks two SNOTE pointers:\n%s", out)
+	}
+	if got := transformationCount(report, "NOTE_POINTER_TO_SNOTE"); got != 2 {
+		t.Errorf("NOTE_POINTER_TO_SNOTE count = %d, want 2", got)
+	}
+	got, err := decoder.Decode(strings.NewReader(out))
+	if err != nil {
+		t.Fatalf("re-decode: %v", err)
+	}
+	indi := got.GetIndividual("@I1@")
+	if want := []string{"@N1@", "@N1@"}; !slices.Equal(indi.NoteXRefs, want) || len(indi.InlineNotes) != 0 {
+		t.Errorf("re-decoded NoteXRefs %q InlineNotes %q, want %q and none", indi.NoteXRefs, indi.InlineNotes, want)
+	}
+}
+
 // TestConvertNoteRecordWithoutContinuations covers a NOTE record whose text
 // has no continuation lines and no pointer to it: it is still upgraded, and
 // no pointer transformation is reported.

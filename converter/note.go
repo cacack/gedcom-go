@@ -1,6 +1,10 @@
 package converter
 
-import "github.com/cacack/gedcom-go/v3/gedcom"
+import (
+	"strings"
+
+	"github.com/cacack/gedcom-go/v3/gedcom"
+)
 
 // upgradeNoteRecordsForV7 turns every GEDCOM 5.5/5.5.1 NOTE record into a
 // GEDCOM 7.0 SNOTE record, and every NOTE pointer to one of them into an SNOTE
@@ -82,12 +86,18 @@ func upgradeNoteRecordsForV7(doc *gedcom.Document, report *gedcom.ConversionRepo
 }
 
 // retagNotePointers renames each NOTE tag whose value names one of notes to
-// SNOTE, and returns how many it renamed.
+// SNOTE, and returns how many it renamed. The value is matched and written
+// trimmed: a 5.x decoder reads "1 NOTE  @N1@" as a pointer (#426), but 7.0
+// reads a NOTE value with leading whitespace as text (#1022), so a padded
+// pointer kept as written would lose its link.
 func retagNotePointers(tags []*gedcom.Tag, notes map[string]bool) int {
 	count := 0
 	for _, tag := range tags {
-		if tag != nil && tag.Tag == "NOTE" && notes[tag.Value] {
-			tag.Tag = "SNOTE"
+		if tag == nil || tag.Tag != "NOTE" {
+			continue
+		}
+		if ref := strings.TrimSpace(tag.Value); notes[ref] {
+			tag.Tag, tag.Value = "SNOTE", ref
 			count++
 		}
 	}
