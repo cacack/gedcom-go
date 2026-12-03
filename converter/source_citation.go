@@ -46,47 +46,10 @@ func promoteInlineSourceCitations(doc *gedcom.Document, report *gedcom.Conversio
 			records = append(records, record)
 			continue
 		}
-		for i := 0; i < len(record.Tags); i++ {
-			tag := record.Tags[i]
-			if tag != nil && isExtension(tag.Tag) {
-				i = blockEnd(record.Tags, i) - 1
-				continue
-			}
-			if tag == nil || tag.Tag != "SOUR" || tag.Level < 1 || isSourcePointer(doc, tag.Value) {
-				continue
-			}
-			end := blockEnd(record.Tags, i)
-			block := citationTextToData(record.Tags[i+1:end], tag.Level)
-			original, reason := "SOUR (inline source citation)",
-				"GEDCOM 7.0 has no inline source citation; its description moved to a new SOUR record"
-			xref := v7NullXRef
-			if strings.TrimSpace(tag.Value) == "" {
-				original, reason = "SOUR (empty)",
-					"GEDCOM 7.0 requires a pointer; a citation of no source record points to @VOID@"
-				voided++
-			} else {
-				xref = xrefs.Next("S")
-				promoted := &gedcom.Record{
-					XRef: xref,
-					Type: gedcom.RecordTypeSource,
-					Tags: []*gedcom.Tag{{Level: 1, Tag: "NOTE", Value: tag.Value}},
-				}
-				records = append(records, promoted)
-				added++
-				if doc.XRefMap == nil {
-					doc.XRefMap = map[string]*gedcom.Record{}
-				}
-				doc.XRefMap[xref] = promoted
-			}
-			tag.Value = xref
-			record.Tags = slices.Concat(record.Tags[:i+1], block, record.Tags[end:])
-			report.AddNormalized(gedcom.ConversionNote{
-				Path:     BuildNestedPath(string(record.Type), record.XRef, tagPath(record.Tags, i)...),
-				Original: original,
-				Result:   "SOUR " + xref,
-				Reason:   reason,
-			})
-		}
+		promoted, v := promoteRecordCitations(doc, xrefs, record, report)
+		records = append(records, promoted...)
+		added += len(promoted)
+		voided += v
 		records = append(records, record)
 	}
 	if voided > 0 {
@@ -105,6 +68,85 @@ func promoteInlineSourceCitations(doc *gedcom.Document, report *gedcom.Conversio
 		Description: "Converted inline source citations to SOUR records",
 		Count:       added,
 	})
+}
+
+// promoteRecordCitations rewrites each inline citation in record, as
+// promoteInlineSourceCitations describes, returning the SOUR records it made,
+// in order, and the number of citations it pointed at @VOID@.
+//
+// The record's lines are copied to out, each citation followed by its
+// rewritten block, so the pass stays linear in the record's size. pending
+// holds the lines still to copy: the rest of the record and, above it, the
+// rest of each rewritten block, which is copied (and its own inline
+// citations rewritten) before the lines that follow it.
+func promoteRecordCitations(doc *gedcom.Document, xrefs *gedcom.XRefAllocator, record *gedcom.Record, report *gedcom.ConversionReport) (promoted []*gedcom.Record, voided int) {
+	var out tagTrail
+	rewritten := false
+	pending := [][]*gedcom.Tag{record.Tags}
+	for len(pending) > 0 {
+		top := len(pending) - 1
+		tags := pending[top]
+		if len(tags) == 0 {
+			pending = pending[:top]
+			continue
+		}
+		tag := tags[0]
+		if tag != nil && isExtension(tag.Tag) {
+			end := blockEnd(tags, 0)
+			out.add(tags[:end]...)
+			pending[top] = tags[end:]
+			continue
+		}
+		out.add(tag)
+		if tag == nil || tag.Tag != "SOUR" || tag.Level < 1 || isSourcePointer(doc, tag.Value) {
+			pending[top] = tags[1:]
+			continue
+		}
+		end := blockEnd(tags, 0)
+		pending[top] = tags[end:]
+		pending = append(pending, citationTextToData(tags[1:end], tag.Level))
+		rewritten = true
+		note := gedcom.ConversionNote{
+			Path:     BuildNestedPath(string(record.Type), record.XRef, out.path(tag)...),
+			Original: "SOUR (empty)",
+			Reason:   "GEDCOM 7.0 requires a pointer; a citation of no source record points to @VOID@",
+		}
+		if p := pointCitation(doc, xrefs, tag); p != nil {
+			promoted = append(promoted, p)
+			note.Original = "SOUR (inline source citation)"
+			note.Reason = "GEDCOM 7.0 has no inline source citation; its description moved to a new SOUR record"
+		} else {
+			voided++
+		}
+		note.Result = "SOUR " + tag.Value
+		report.AddNormalized(note)
+	}
+	if rewritten {
+		record.Tags = out.tags
+	}
+	return promoted, voided
+}
+
+// pointCitation points the inline citation tag at a new SOUR record holding
+// its description, added to doc.XRefMap and returned, or at @VOID@ when its
+// payload is empty, returning nil.
+func pointCitation(doc *gedcom.Document, xrefs *gedcom.XRefAllocator, tag *gedcom.Tag) *gedcom.Record {
+	if strings.TrimSpace(tag.Value) == "" {
+		tag.Value = v7NullXRef
+		return nil
+	}
+	xref := xrefs.Next("S")
+	promoted := &gedcom.Record{
+		XRef: xref,
+		Type: gedcom.RecordTypeSource,
+		Tags: []*gedcom.Tag{{Level: 1, Tag: "NOTE", Value: tag.Value}},
+	}
+	if doc.XRefMap == nil {
+		doc.XRefMap = map[string]*gedcom.Record{}
+	}
+	doc.XRefMap[xref] = promoted
+	tag.Value = xref
+	return promoted
 }
 
 // isSourcePointer reports whether a SOUR citation's value is a pointer: one

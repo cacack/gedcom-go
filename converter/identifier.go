@@ -57,8 +57,14 @@ func transformIdentifiersToEXID(doc *gedcom.Document, report *gedcom.ConversionR
 		if record == nil || !exidRecordTypes[record.Type] {
 			continue
 		}
-		for i := 0; i < len(record.Tags); i++ {
-			tag := record.Tags[i]
+		// The record's lines are copied to out, each TYPE added after its
+		// EXID, so the pass stays linear in the record's size. out is made
+		// at the first rewrite; a record with none keeps its Tags.
+		var out []*gedcom.Tag
+		for i, tag := range record.Tags {
+			if out != nil {
+				out = append(out, tag)
+			}
 			if tag == nil || tag.Level != 1 {
 				continue
 			}
@@ -66,10 +72,12 @@ func transformIdentifiersToEXID(doc *gedcom.Document, report *gedcom.ConversionR
 			if !ok {
 				continue
 			}
+			if out == nil {
+				out = slices.Clone(record.Tags[:i+1])
+			}
 			name, original := tag.Tag, tag.Tag+" "+tag.Value
 			tag.Tag, tag.Value = "EXID", value
-			record.Tags = slices.Insert(record.Tags, i+1, &gedcom.Tag{Level: 2, Tag: "TYPE", Value: typ})
-			i++
+			out = append(out, &gedcom.Tag{Level: 2, Tag: "TYPE", Value: typ})
 			count++
 			report.AddNormalized(gedcom.ConversionNote{
 				Path:     BuildNestedPath(string(record.Type), record.XRef, name),
@@ -77,6 +85,9 @@ func transformIdentifiersToEXID(doc *gedcom.Document, report *gedcom.ConversionR
 				Result:   "EXID " + value + " (TYPE " + typ + ")",
 				Reason:   "GEDCOM 7.0 replaced AFN, RFN and RIN with EXID",
 			})
+		}
+		if out != nil {
+			record.Tags = out
 		}
 	}
 	if count > 0 {

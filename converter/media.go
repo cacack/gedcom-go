@@ -121,7 +121,9 @@ func (m *mediaTypeMapper) mapEntity(record *gedcom.Record) {
 // has no pointer value.
 func (m *mediaTypeMapper) mapInlineLinks(record *gedcom.Record) {
 	var open []*gedcom.Tag // the tag open at each level, starting at level 1
-	for i, tag := range record.Tags {
+	var trail tagTrail     // for the report path, found without walking back
+	for _, tag := range record.Tags {
+		trail.add(tag)
 		if tag == nil || tag.Level < 1 {
 			continue
 		}
@@ -135,7 +137,7 @@ func (m *mediaTypeMapper) mapInlineLinks(record *gedcom.Record) {
 			link = open[n-3]
 		}
 		if link.Tag == "OBJE" && strings.TrimSpace(link.Value) == "" {
-			tag.Value = m.mapForm(tag.Value, BuildNestedPath(string(record.Type), record.XRef, tagPath(record.Tags, i)...))
+			tag.Value = m.mapForm(tag.Value, BuildNestedPath(string(record.Type), record.XRef, trail.path(tag)...))
 		}
 	}
 }

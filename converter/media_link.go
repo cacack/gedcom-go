@@ -1,7 +1,6 @@
 package converter
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
@@ -40,12 +39,19 @@ func promoteInlineMediaLinks(doc *gedcom.Document, report *gedcom.ConversionRepo
 		if record == nil || isExtension(string(record.Type)) {
 			continue
 		}
+		// The record's lines are copied to out, leaving out each promoted
+		// link's block, so the pass stays linear in the record's size.
+		var out tagTrail
+		promotedAny := false
 		for i := 0; i < len(record.Tags); i++ {
 			tag := record.Tags[i]
 			if tag != nil && isExtension(tag.Tag) {
-				i = blockEnd(record.Tags, i) - 1
+				end := blockEnd(record.Tags, i)
+				out.add(record.Tags[i:end]...)
+				i = end - 1
 				continue
 			}
+			out.add(tag)
 			if tag == nil || tag.Tag != "OBJE" || tag.Level < 1 || strings.TrimSpace(tag.Value) != "" {
 				continue
 			}
@@ -63,13 +69,17 @@ func promoteInlineMediaLinks(doc *gedcom.Document, report *gedcom.ConversionRepo
 			doc.XRefMap[xref] = promoted
 
 			tag.Value = xref
-			record.Tags = slices.Delete(record.Tags, i+1, end)
+			i = end - 1
+			promotedAny = true
 			report.AddNormalized(gedcom.ConversionNote{
-				Path:     BuildNestedPath(string(record.Type), record.XRef, tagPath(record.Tags, i)...),
+				Path:     BuildNestedPath(string(record.Type), record.XRef, out.path(tag)...),
 				Original: "OBJE (inline multimedia link)",
 				Result:   "OBJE " + xref,
 				Reason:   "GEDCOM 7.0 has no inline multimedia link; its file moved to a new OBJE record",
 			})
+		}
+		if promotedAny {
+			record.Tags = out.tags
 		}
 	}
 	if len(added) == 0 {
@@ -124,17 +134,48 @@ func mediaRecordTags(block []*gedcom.Tag, linkLevel int) []*gedcom.Tag {
 	return append(out, rest...)
 }
 
-// tagPath returns the tags from the record's level 1 down to tags[i].
-func tagPath(tags []*gedcom.Tag, i int) []string {
-	path := []string{tags[i].Tag}
-	level := tags[i].Level
-	for j := i - 1; j >= 0 && level > 1; j-- {
-		if tags[j] != nil && tags[j].Level < level {
-			path = append([]string{tags[j].Tag}, path...)
-			level = tags[j].Level
+// tagTrail is a record's lines as a pass rewriting them copies them out,
+// with the lines open above the last one added, so that the path of each
+// line is found without walking back over its earlier siblings.
+type tagTrail struct {
+	tags []*gedcom.Tag
+	open []*gedcom.Tag // the last line added and its ancestors, outermost first
+}
+
+// add appends tags to the trail. A nil tag is kept but opens nothing.
+func (t *tagTrail) add(tags ...*gedcom.Tag) {
+	for _, tag := range tags {
+		t.tags = append(t.tags, tag)
+		if tag == nil {
+			continue
+		}
+		for len(t.open) > 0 && t.open[len(t.open)-1].Level >= tag.Level {
+			t.open = t.open[:len(t.open)-1]
+		}
+		t.open = append(t.open, tag)
+	}
+}
+
+// path returns the tags from the record's level 1 down to tag, which is the
+// next line of the trail or its last: tag's nearest earlier line of a lower
+// level, that line's, and so on up to one of level 1.
+func (t *tagTrail) path(tag *gedcom.Tag) []string {
+	open := t.open
+	for len(open) > 0 && open[len(open)-1].Level >= tag.Level {
+		open = open[:len(open)-1]
+	}
+	start := len(open)
+	for start > 0 && tag.Level > 1 {
+		start--
+		if open[start].Level <= 1 {
+			break
 		}
 	}
-	return path
+	path := make([]string, 0, len(open)-start+1)
+	for _, a := range open[start:] {
+		path = append(path, a.Tag)
+	}
+	return append(path, tag.Tag)
 }
 
 // isExtension reports whether a tag or record type is an extension (its name
@@ -308,21 +349,27 @@ func inlineMediaPointers(doc *gedcom.Document, records map[string]*mediaRecordPa
 		if record == nil || records[record.XRef] != nil {
 			continue
 		}
+		// The record's lines are copied to out, each pointer's block
+		// replaced by its inline links, so the pass stays linear in the
+		// record's size.
+		var out tagTrail
+		replaced := false
 		for i := 0; i < len(record.Tags); i++ {
 			tag := record.Tags[i]
-			if tag == nil || tag.Tag != "OBJE" || tag.Level < 1 {
+			var parts *mediaRecordParts
+			if tag != nil && tag.Tag == "OBJE" && tag.Level >= 1 {
+				parts = records[strings.TrimSpace(tag.Value)]
+			}
+			if parts == nil {
+				out.add(tag)
 				continue
 			}
 			xref := strings.TrimSpace(tag.Value)
-			parts := records[xref]
-			if parts == nil {
-				continue
-			}
-			path := BuildNestedPath(string(record.Type), record.XRef, tagPath(record.Tags, i)...)
+			path := BuildNestedPath(string(record.Type), record.XRef, out.path(tag)...)
 			end := blockEnd(record.Tags, i)
-			inline := parts.inlineLinks(tag.Level, record.Tags[i+1:end])
-			record.Tags = slices.Replace(record.Tags, i, end, inline...)
-			i += len(inline) - 1
+			out.add(parts.inlineLinks(tag.Level, record.Tags[i+1:end])...)
+			i = end - 1
+			replaced = true
 			linked[xref] = true
 			links++
 			report.AddNormalized(gedcom.ConversionNote{
@@ -331,6 +378,9 @@ func inlineMediaPointers(doc *gedcom.Document, records map[string]*mediaRecordPa
 				Result:   "OBJE (inline multimedia link)",
 				Reason:   "A GEDCOM 5.5 OBJE record cannot hold a file; the record's files moved to inline links",
 			})
+		}
+		if replaced {
+			record.Tags = out.tags
 		}
 	}
 	return linked, links
