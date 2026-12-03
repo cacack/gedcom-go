@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -198,6 +199,49 @@ func TestXRefTracker_PendingLineOutOfRange(t *testing.T) {
 		tr.orphans(func(_ string, u usageLocation) { got = append(got, u.Line) })
 		if len(got) != 1 || got[0] != tc.want {
 			t.Errorf("line %d: orphan lines = %v, want [%d]", tc.line, got, tc.want)
+		}
+	}
+}
+
+// Every typed reference type has an orphanedCodes entry: a missing one would
+// report under an empty code with no word for the target.
+func TestOrphanedCodes_CoverEveryReferenceType(t *testing.T) {
+	for _, refType := range []ReferenceType{RefTypeFAMC, RefTypeFAMS, RefTypeHUSB, RefTypeWIFE, RefTypeCHIL, RefTypeSOUR} {
+		c, ok := orphanedCodes[refType]
+		if !ok || c.code == "" || c.target == "" || c.want == kindOther {
+			t.Errorf("orphanedCodes[%s] = %+v, %v; want a code, a target word and a record kind", refType, c, ok)
+		}
+	}
+}
+
+// A family with many dangling CHIL pointers gets each its own line, in order,
+// from one walk of its tags rather than one walk per pointer.
+func TestStreamingValidator_ManyUnresolvedPointerLines(t *testing.T) {
+	const n = 20000
+	record := &gedcom.Record{XRef: "@F1@", Type: gedcom.RecordTypeFamily}
+	fam := &gedcom.Family{XRef: "@F1@"}
+	for i := range n {
+		xref := "@I" + strconv.Itoa(i) + "@"
+		fam.Children = append(fam.Children, xref)
+		record.Tags = append(record.Tags, &gedcom.Tag{Level: 1, Tag: "CHIL", Value: xref, LineNumber: i + 2})
+	}
+	record.Entity = fam
+	sv := NewStreamingValidator(StreamingOptions{})
+	sv.ValidateRecord(record)
+	issues := sv.Finalize()
+	if len(issues) != n {
+		t.Fatalf("got %d issues, want %d", len(issues), n)
+	}
+	lines := make(map[string]int, n)
+	for _, issue := range issues {
+		if issue.Code != CodeOrphanedCHIL {
+			t.Fatalf("got code %s, want %s", issue.Code, CodeOrphanedCHIL)
+		}
+		lines[issue.RelatedXRef] = issue.LineNumber
+	}
+	for i := range n {
+		if got := lines["@I"+strconv.Itoa(i)+"@"]; got != i+2 {
+			t.Fatalf("@I%d@ on line %d, want %d", i, got, i+2)
 		}
 	}
 }

@@ -274,7 +274,12 @@ func skipReference(doc *gedcom.Document, xref string) bool {
 // numbers, but the record's raw Tags do (ADR 0003, ADR 0007).
 type pointerLines struct {
 	record *gedcom.Record
-	seen   map[string]int // tag + "\x00" + xref -> occurrences already matched
+	// lines maps tag + "\x00" + trimmed value to the line numbers of the
+	// level-1 tags not yet matched, in order. It is built on the first call
+	// to next, so a record whose pointers all resolve indexes nothing, and
+	// one walk of Tags serves every pointer: a record with many unresolved
+	// pointers stays linear in its size, not quadratic.
+	lines map[string][]int
 }
 
 // newPointerLines returns a line finder over record, the record the checked
@@ -289,22 +294,23 @@ func newPointerLines(record *gedcom.Record) *pointerLines {
 // same child) each get their own line. It returns 0 when the record has no
 // such raw tag, as for an entity built in code.
 func (p *pointerLines) next(tag, xref string) int {
-	if p.seen == nil {
-		p.seen = map[string]int{}
+	if p.lines == nil {
+		p.lines = map[string][]int{}
+		for _, t := range p.record.Tags {
+			if t == nil || t.Level != 1 {
+				continue
+			}
+			key := t.Tag + "\x00" + strings.TrimSpace(t.Value)
+			p.lines[key] = append(p.lines[key], t.LineNumber)
+		}
 	}
 	key := tag + "\x00" + xref
-	skip := p.seen[key]
-	p.seen[key]++
-	for _, t := range p.record.Tags {
-		if t == nil || t.Level != 1 || t.Tag != tag || strings.TrimSpace(t.Value) != xref {
-			continue
-		}
-		if skip == 0 {
-			return t.LineNumber
-		}
-		skip--
+	found := p.lines[key]
+	if len(found) == 0 {
+		return 0
 	}
-	return 0
+	p.lines[key] = found[1:]
+	return found[0]
 }
 
 // ReferenceReport provides statistics about cross-references in a document.
