@@ -355,21 +355,18 @@ func removeDemotedMediaRecords(doc *gedcom.Document, records map[string]*mediaRe
 				Path:     BuildRecordPath(string(record.Type), record.XRef),
 				Original: "OBJE",
 				Reason:   unlinkedReason,
+				Removed:  removedStructure(recordLines(record)),
 			})
 			continue
 		}
 		parts := records[record.XRef]
 		for _, f := range parts.files {
 			if len(f.title) > 0 && !f.titleUsed {
-				parts.lost = append(parts.lost, []string{"FILE", "TITL"})
+				parts.lost = append(parts.lost, removedBlock{path: []string{"FILE", "TITL"}, lines: blockLines(f.title)})
 			}
 		}
-		for _, p := range parts.lost {
-			report.AddDropped(gedcom.ConversionNote{
-				Path:     BuildNestedPath(string(record.Type), record.XRef, p...),
-				Original: p[len(p)-1],
-				Reason:   reason,
-			})
+		for _, b := range parts.lost {
+			report.AddDropped(b.droppedNote(string(record.Type), record.XRef, b.tag(), reason))
 		}
 		if len(parts.lost) > 0 {
 			lost = append(lost, record.XRef)
@@ -389,8 +386,8 @@ func removeDemotedMediaRecords(doc *gedcom.Document, records map[string]*mediaRe
 // mediaRecordParts is what of a 7.0 OBJE record an inline 5.5 link holds.
 type mediaRecordParts struct {
 	files []mediaFileParts
-	notes []*gedcom.Tag // the record's NOTE blocks, at level 1
-	lost  [][]string    // tag paths of what no link holds
+	notes []*gedcom.Tag  // the record's NOTE blocks, at level 1
+	lost  []removedBlock // what no link holds
 }
 
 // mediaFileParts is one FILE of the record: the FILE (with what stays under
@@ -427,7 +424,7 @@ func splitMediaRecord(tags []*gedcom.Tag) *mediaRecordParts {
 		case "NOTE":
 			parts.notes = append(parts.notes, tags[i:end]...)
 		default:
-			parts.lost = append(parts.lost, []string{tag.Tag})
+			parts.lost = append(parts.lost, removedBlock{path: []string{tag.Tag}, lines: blockLines(tags[i:end])})
 		}
 		i = end - 1
 	}
@@ -438,10 +435,10 @@ func splitMediaRecord(tags []*gedcom.Tag) *mediaRecordParts {
 }
 
 // splitMediaFile sorts a FILE block (block[0] the FILE) into its parts,
-// adding the path of each substructure no inline link holds to lost. Line
+// adding each substructure no inline link holds to lost. Line
 // continuations and extensions stay under the FILE; a FORM keeps only its
 // continuations, losing its MEDI.
-func splitMediaFile(block []*gedcom.Tag, lost *[][]string) mediaFileParts {
+func splitMediaFile(block []*gedcom.Tag, lost *[]removedBlock) mediaFileParts {
 	f := mediaFileParts{file: []*gedcom.Tag{block[0]}}
 	for i := 1; i < len(block); i++ {
 		tag := block[i]
@@ -452,13 +449,14 @@ func splitMediaFile(block []*gedcom.Tag, lost *[][]string) mediaFileParts {
 		switch {
 		case tag.Tag == "FORM":
 			f.form = append(f.form, tag)
-			for _, sub := range block[i+1 : end] {
+			for j := i + 1; j < end; j++ {
+				sub := block[j]
 				switch {
 				case sub == nil:
 				case sub.Level == 3 && (sub.Tag == "CONT" || sub.Tag == "CONC"):
 					f.form = append(f.form, sub)
 				case sub.Level == 3:
-					*lost = append(*lost, []string{"FILE", "FORM", sub.Tag})
+					*lost = append(*lost, removedBlock{path: []string{"FILE", "FORM", sub.Tag}, lines: blockLines(block[j:blockEnd(block[:end], j)])})
 				}
 			}
 		case tag.Tag == "TITL":
@@ -466,7 +464,7 @@ func splitMediaFile(block []*gedcom.Tag, lost *[][]string) mediaFileParts {
 		case tag.Tag == "CONT" || tag.Tag == "CONC" || strings.HasPrefix(tag.Tag, "_"):
 			f.file = append(f.file, block[i:end]...)
 		default:
-			*lost = append(*lost, []string{"FILE", tag.Tag})
+			*lost = append(*lost, removedBlock{path: []string{"FILE", tag.Tag}, lines: blockLines(block[i:end])})
 		}
 		i = end - 1
 	}

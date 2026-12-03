@@ -2494,7 +2494,7 @@ Bidirectional conversion between GEDCOM versions with transformation tracking.
 ### Features
 
 - **Transformation tracking**: Every change recorded in `ConversionReport`
-- **Data loss reporting**: Identifies features lost during downgrades
+- **Data loss reporting**: Every structure a conversion removes is a `Dropped` note at its full path, carrying the removed lines (`ConversionNote.Removed.Lines`); `DataLoss` summarizes them by feature
 - **Post-conversion validation**: Optional validation of converted document
 - **Non-destructive**: Original document unchanged (deep copy)
 - **Strict mode**: Fail on any data loss with `StrictDataLoss` option

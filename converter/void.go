@@ -26,22 +26,17 @@ func dropVoidPointers(doc *gedcom.Document, report *gedcom.ConversionReport, tar
 	lost := false
 
 	if h := doc.Header; h != nil {
-		var removed map[string]bool
+		var removed []removedBlock
 		h.Tags, removed = dropTagBlocksIn(h.Tags, isVoidPointerTag)
 		if h.Submitter == v7NullXRef {
 			h.Submitter = ""
-			if removed == nil {
-				removed = make(map[string]bool)
+			if !slices.ContainsFunc(removed, func(b removedBlock) bool { return b.tag() == "SUBM" }) {
+				removed = append(removed, removedBlock{path: []string{"SUBM"}})
 			}
-			removed["SUBM"] = true
 		}
-		for _, tag := range sortedKeys(removed) {
+		for _, b := range removed {
 			lost = true
-			report.AddDropped(gedcom.ConversionNote{
-				Path:     BuildNestedPath("HEAD", "", tag),
-				Original: tag + " " + v7NullXRef,
-				Reason:   voidPointerReason,
-			})
+			report.AddDropped(b.droppedNote("HEAD", "", b.tag()+" "+v7NullXRef, voidPointerReason))
 		}
 	}
 
@@ -53,25 +48,23 @@ func dropVoidPointers(doc *gedcom.Document, report *gedcom.ConversionReport, tar
 		removed := dropTagBlocks(record, isVoidPointerTag)
 		entityRemoved := pruneVoidEntity(record.Entity)
 		if !hadTags && entityRemoved {
-			removed = map[string]bool{"": true}
+			// The entity names no tag, so the note is for the record.
+			lost = true
+			affected = append(affected, record.XRef)
+			report.AddDropped(gedcom.ConversionNote{
+				Path:     BuildNestedPath(string(record.Type), record.XRef),
+				Original: v7NullXRef,
+				Reason:   voidPointerReason,
+			})
+			continue
 		}
 		if len(removed) == 0 {
 			continue
 		}
 		lost = true
 		affected = append(affected, record.XRef)
-		for _, tag := range sortedKeys(removed) {
-			path := BuildNestedPath(string(record.Type), record.XRef)
-			original := v7NullXRef
-			if tag != "" {
-				path = BuildNestedPath(string(record.Type), record.XRef, tag)
-				original = tag + " " + v7NullXRef
-			}
-			report.AddDropped(gedcom.ConversionNote{
-				Path:     path,
-				Original: original,
-				Reason:   voidPointerReason,
-			})
+		for _, b := range removed {
+			report.AddDropped(b.droppedNote(string(record.Type), record.XRef, b.tag()+" "+v7NullXRef, voidPointerReason))
 		}
 	}
 
@@ -90,16 +83,6 @@ func isVoidPointerTag(tag *gedcom.Tag) bool {
 }
 
 func isVoid(s string) bool { return s == v7NullXRef }
-
-// sortedKeys returns m's keys in sorted order, so reports are deterministic.
-func sortedKeys(m map[string]bool) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
-}
 
 // voidPruner removes @VOID@ pointers from a typed entity, mirroring the
 // pointer fields gedcom's XRef walker visits, and records whether it removed

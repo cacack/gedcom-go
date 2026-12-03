@@ -41,10 +41,11 @@ func nameVariationLanguage(typ string) (string, bool) {
 // them by their new XRefs.
 type nameVariation struct {
 	record *gedcom.Record
-	tag    string   // FONE or ROMN
-	typ    string   // its TYPE
-	lang   string   // the LANG of the TRAN it became; empty when dropped
-	lost   []string // subordinate tags a TRAN does not define, dropped with it
+	tag    string         // FONE or ROMN
+	typ    string         // its TYPE
+	lang   string         // the LANG of the TRAN it became; empty when dropped
+	lines  []*gedcom.Tag  // the lines removed when dropped; nil from an entity
+	lost   []removedBlock // subordinate blocks a TRAN does not define, dropped with it
 }
 
 // nameVariations are the FONE and ROMN tags a conversion took out of a
@@ -143,6 +144,7 @@ func takeNameVariationTags(record *gedcom.Record, toTRAN bool) ([]*gedcom.Tag, n
 					out = append(out, nil)
 				}
 			}
+			v.lines = blockLines(block)
 		}
 		found = append(found, v)
 		i = end - 1
@@ -181,8 +183,8 @@ func tranStructure(record *gedcom.Record, parent string, level int) (string, boo
 // tran, in place: the tag becomes TRAN and its first TYPE becomes a LANG of
 // lang. Each other subordinate block is kept when tran defines it (the name
 // pieces under a NAME-TRAN), is an extension, or is a CONT or CONC
-// continuation of the value; the rest are dropped, and their tags returned.
-func retagAsTRAN(block []*gedcom.Tag, tran, lang string) (kept []*gedcom.Tag, lost []string) {
+// continuation of the value; the rest are dropped, and returned.
+func retagAsTRAN(block []*gedcom.Tag, tran, lang string) (kept []*gedcom.Tag, lost []removedBlock) {
 	head := block[0]
 	head.Tag = "TRAN"
 	kept = []*gedcom.Tag{head}
@@ -204,7 +206,7 @@ func retagAsTRAN(block []*gedcom.Tag, tran, lang string) (kept []*gedcom.Tag, lo
 		case defined && child.Tag != "LANG", isExtension(child.Tag), child.Tag == "CONT", child.Tag == "CONC":
 			kept = append(kept, block[k:end]...)
 		default:
-			lost = append(lost, child.Tag)
+			lost = append(lost, removedBlock{path: []string{child.Tag}, lines: blockLines(block[k:end])})
 			for _, t := range block[k+1 : end] {
 				if t == nil {
 					kept = append(kept, nil)
@@ -247,7 +249,8 @@ func (found nameVariations) reportMapped(report *gedcom.ConversionReport, target
 			Result:   "TRAN (LANG " + v.lang + ")",
 			Reason:   "GEDCOM 7.0 replaced FONE and ROMN with TRAN, which names the language of the variation",
 		})
-		for _, sub := range v.lost {
+		for _, b := range v.lost {
+			sub := b.tag()
 			feature := v.tag + "." + sub
 			if _, ok := lost[feature]; !ok {
 				lostFeatures = append(lostFeatures, feature)
@@ -257,6 +260,7 @@ func (found nameVariations) reportMapped(report *gedcom.ConversionReport, target
 				Path:     path(v, sub),
 				Original: sub,
 				Reason:   "Structure not defined under TRAN in GEDCOM " + targetVersion.String(),
+				Removed:  removedStructure(b.lines),
 			})
 		}
 	}
@@ -298,6 +302,7 @@ func (found nameVariations) reportDropped(report *gedcom.ConversionReport, targe
 				Path:     path(v),
 				Original: tag,
 				Reason:   noteReason,
+				Removed:  removedStructure(v.lines),
 			})
 		}
 		if len(xrefs) > 0 {

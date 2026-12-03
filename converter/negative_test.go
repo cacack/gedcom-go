@@ -72,9 +72,10 @@ func noDataLoss(report *gedcom.ConversionReport) *gedcom.DataLossItem {
 }
 
 // assertNegativeAssertionsDropped converts doc to target and checks the output
-// carries no NO line, re-decodes without negated events, and that the report
-// names exactly wantXRefs as losing a NO.
-func assertNegativeAssertionsDropped(t *testing.T, doc *gedcom.Document, target gedcom.Version, wantXRefs []string, allowOtherDiagnostics bool) *gedcom.Document {
+// carries no NO line, re-decodes without negated events, that the report
+// names exactly wantXRefs as losing a NO, and that it has wantNotes Dropped
+// NO notes, one per NO removed.
+func assertNegativeAssertionsDropped(t *testing.T, doc *gedcom.Document, target gedcom.Version, wantXRefs []string, wantNotes int, allowOtherDiagnostics bool) *gedcom.Document {
 	t.Helper()
 	converted, report, err := converter.Convert(doc, target)
 	if err != nil {
@@ -148,8 +149,8 @@ func assertNegativeAssertionsDropped(t *testing.T, doc *gedcom.Document, target 
 			dropped = append(dropped, note.Path)
 		}
 	}
-	if len(dropped) != len(wantXRefs) {
-		t.Errorf("Dropped NO notes = %v, want one per record in %v", dropped, wantXRefs)
+	if len(dropped) != wantNotes {
+		t.Errorf("Dropped NO notes = %v, want %d, one per NO", dropped, wantNotes)
 	}
 	return redecoded
 }
@@ -158,7 +159,7 @@ func TestConvert_DropsNegativeAssertions_TagsPath(t *testing.T) {
 	for _, target := range []gedcom.Version{gedcom.Version551, gedcom.Version55} {
 		t.Run(target.String(), func(t *testing.T) {
 			doc := decodeString(t, negativeAssertion70)
-			redecoded := assertNegativeAssertionsDropped(t, doc, target, []string{"@I1@", "@F1@"}, false)
+			redecoded := assertNegativeAssertionsDropped(t, doc, target, []string{"@I1@", "@F1@"}, 2, false)
 
 			// Everything around the NO blocks survives.
 			john := redecoded.GetIndividual("@I1@")
@@ -215,7 +216,7 @@ func TestConvert_DropsNegativeAssertions_EntityPath(t *testing.T) {
 		doc.XRefMap[r.XRef] = r
 	}
 
-	redecoded := assertNegativeAssertionsDropped(t, doc, gedcom.Version551, []string{"@I1@", "@F1@"}, false)
+	redecoded := assertNegativeAssertionsDropped(t, doc, gedcom.Version551, []string{"@I1@", "@F1@"}, 2, false)
 	if got := redecoded.GetIndividual("@I1@"); got == nil || got.BirthEvent() == nil || got.DeathEvent() != nil {
 		t.Errorf("re-decoded @I1@ = %+v, want its BIRT and no DEAT", got)
 	}
@@ -269,7 +270,7 @@ func TestConvert_DropsNegativeAssertions_Maximal70(t *testing.T) {
 	for _, target := range []gedcom.Version{gedcom.Version551, gedcom.Version55} {
 		t.Run(target.String(), func(t *testing.T) {
 			doc := decodeString(t, string(data))
-			redecoded := assertNegativeAssertionsDropped(t, doc, target, []string{"@I1@", "@F1@"}, true)
+			redecoded := assertNegativeAssertionsDropped(t, doc, target, []string{"@I1@", "@F1@"}, 4, true)
 
 			// maximal70's positive NATU and EMIG on @I1@ are unaffected.
 			var types []gedcom.EventType

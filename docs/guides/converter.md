@@ -64,8 +64,15 @@ A document already at the target version is handled as described under [Convert]
 | `ReportPreservedTags` | `true` | Itemise each preserved vendor/unknown tag in the report. Report-only — tags are preserved either way |
 | `MapEXIDToVendorTags` | `true` | On a 7.0 downgrade, map a FamilySearch ARK EXID to `_FSFTID` instead of recording it as data loss |
 
-Nothing the converter does drops a tag: preservation is unconditional, and
-`ReportPreservedTags` only controls whether the report lists what was kept.
+Vendor and unknown tags are always preserved; `ReportPreservedTags` only
+controls whether the report lists them. The converter does remove what the
+target version cannot represent: on a downgrade from 7.0, negative assertions,
+`@VOID@` pointers, 7.0-only tags and other structures the target does not
+define; on an upgrade, submission records and structures 7.0 does not define
+(see [Data Loss Reference](#data-loss-reference)). None of the options turns
+that off. Each removal is a `Dropped` note whose `Removed.Lines` holds the
+lines taken out, so a caller can show or keep them; `StrictDataLoss` refuses
+the conversion instead.
 
 `nil` and a wholly zero `&converter.ConvertOptions{}` both mean "use the
 defaults". A **partially** populated literal does not — each field you leave
@@ -483,6 +490,45 @@ type ConversionReport struct {
     Normalized   []ConversionNote // Representation changed, meaning kept
     Approximated []ConversionNote // Near, not exact, equivalents
     Preserved    []ConversionNote // Unknown tags carried through unchanged
+}
+```
+
+The report has two channels. The notes (`Dropped`, `Normalized`,
+`Approximated`, `Preserved`) are authoritative: one per occurrence, at its
+full path. `DataLoss` and `Transformations` summarize the same changes by
+feature, so a removal appears both as a `DataLoss` item and as a `Dropped`
+note. Count or recover losses from `Dropped`.
+
+### ConversionNote
+
+```go
+type ConversionNote struct {
+    Path     string            // "Individual @I1@ > BIRT > AGE > PHRASE"
+    Original string            // Value before the change
+    Result   string            // Value after the change; empty when dropped
+    Reason   string            // Why it changed
+    Removed  *RemovedStructure // On a Dropped note: what was removed
+}
+
+type RemovedStructure struct {
+    Lines []*Tag // The structure's line, then its subordinate lines
+}
+```
+
+Each removed structure is its own `Dropped` note: two `PHRASE`s in one record
+are two notes, each at its own path. `Removed.Lines` holds the structure's
+line and its subordinate lines, in document order at their original levels.
+`Removed` is nil on the other notes, and for a typed field cleared from a
+record with no `Tags` (a document built in code), which has no lines to give.
+
+```go
+for _, n := range report.Dropped {
+    if n.Removed == nil {
+        continue
+    }
+    for _, line := range n.Removed.Lines {
+        fmt.Printf("%d %s %s\n", line.Level, line.Tag, line.Value)
+    }
 }
 ```
 
