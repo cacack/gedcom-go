@@ -325,6 +325,7 @@ func TestRecord551Tags(t *testing.T) {
 		got = append(got, note.Path+": "+note.Result)
 	}
 	want := []string{
+		"Header > CHAR: UTF-8",
 		"Individual @I1@ > EMAIL: EMAIL",
 		"Individual @I1@ > FAX: FAX",
 		"Individual @I1@ > WWW: WWW",

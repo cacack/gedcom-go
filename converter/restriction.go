@@ -22,6 +22,11 @@ var restrictionPrecedence = []string{"privacy", "confidential", "locked"}
 // protective keyword (privacy, then confidential, then locked) rather than
 // risk publishing a restricted record, and reports the rest as data loss.
 //
+// GEDCOM 5.5 defines locked and privacy only. A confidential kept on a
+// conversion to 5.5 is written as is, since no 5.5 value says the same, and
+// is a Preserved note in place of the Normalized one and RESN restriction
+// values data loss, as other enumerated values with no 5.5 equivalent are.
+//
 // It reads the RESN tags when the record has them, and otherwise the typed
 // Restriction fields of the entity (record, event, attribute and media), the
 // representation the encoder writes for a record with no Tags; the typed
@@ -31,33 +36,29 @@ var restrictionPrecedence = []string{"privacy", "confidential", "locked"}
 func transformRestrictions(doc *gedcom.Document, report *gedcom.ConversionReport, targetVersion gedcom.Version) {
 	upgrade := targetVersion == gedcom.Version70
 	total := 0
-	var lossRecords []string
+	var lossRecords, undefinedRecords []string
 	for _, record := range doc.Records {
 		if record == nil {
 			continue
 		}
-		lost := false
+		lost, undefined := false, false
 		// rewrite converts one RESN payload in place and reports it under the
 		// structure path leading to it.
 		rewrite := func(payload *string, path ...string) {
 			value, dropped := restrictionFor(*payload, upgrade)
-			if value == *payload {
+			note, preserved, ok := restrictionNote(targetVersion, BuildNestedPath(string(record.Type), record.XRef, path...), *payload, value, dropped)
+			if !ok {
 				return
 			}
-			original := *payload
-			*payload = value
-			reason := "Restriction notice written in GEDCOM " + targetVersion.String() + " spelling"
-			if dropped != "" {
-				reason = "GEDCOM " + targetVersion.String() + " takes one restriction value; kept the most protective, dropped " + dropped
-				lost = true
-			}
-			report.AddNormalized(gedcom.ConversionNote{
-				Path:     BuildNestedPath(string(record.Type), record.XRef, path...),
-				Original: "RESN " + original,
-				Result:   "RESN " + value,
-				Reason:   reason,
-			})
 			total++
+			*payload = value
+			lost = lost || dropped != ""
+			if preserved {
+				undefined = true
+				report.AddPreserved(note)
+			} else {
+				report.AddNormalized(note)
+			}
 		}
 		if len(record.Tags) == 0 {
 			rewriteEntityRestrictions(record, rewrite)
@@ -78,14 +79,11 @@ func transformRestrictions(doc *gedcom.Document, report *gedcom.ConversionReport
 		if lost {
 			lossRecords = append(lossRecords, record.XRef)
 		}
+		if undefined {
+			undefinedRecords = append(undefinedRecords, record.XRef)
+		}
 	}
-	if len(lossRecords) > 0 {
-		report.AddDataLoss(gedcom.DataLossItem{
-			Feature:         "RESN restriction lists",
-			Reason:          "GEDCOM " + targetVersion.String() + " takes one restriction value; the less protective values were dropped",
-			AffectedRecords: lossRecords,
-		})
-	}
+	reportRestrictionLoss(report, targetVersion, lossRecords, undefinedRecords)
 	if total > 0 {
 		report.AddTransformation(gedcom.Transformation{
 			Type:        "RESTRICTION_VALUES_MAPPED",
@@ -93,6 +91,46 @@ func transformRestrictions(doc *gedcom.Document, report *gedcom.ConversionReport
 			Count:       total,
 		})
 	}
+}
+
+// reportRestrictionLoss reports the records that lost RESN keywords from a
+// list (lists) and those that kept a value the target does not define
+// (undefined) as data loss.
+func reportRestrictionLoss(report *gedcom.ConversionReport, targetVersion gedcom.Version, lists, undefined []string) {
+	if len(undefined) > 0 {
+		report.AddDataLoss(gedcom.DataLossItem{
+			Feature:         "RESN restriction values",
+			Reason:          "GEDCOM " + targetVersion.String() + " does not define confidential; value kept and not valid " + targetVersion.String(),
+			AffectedRecords: undefined,
+		})
+	}
+	if len(lists) > 0 {
+		report.AddDataLoss(gedcom.DataLossItem{
+			Feature:         "RESN restriction lists",
+			Reason:          "GEDCOM " + targetVersion.String() + " takes one restriction value; the less protective values were dropped",
+			AffectedRecords: lists,
+		})
+	}
+}
+
+// restrictionNote returns the note for a RESN payload at path, original
+// written as value with the keywords dropped removed from its list, and
+// reports whether it is a Preserved note, for a value the target does not
+// define (confidential in 5.5), rather than a Normalized one. ok is false
+// when there is nothing to report.
+func restrictionNote(target gedcom.Version, path, original, value, dropped string) (note gedcom.ConversionNote, preserved, ok bool) {
+	preserved = target == gedcom.Version55 && value == "confidential"
+	if value == original && !preserved {
+		return note, false, false
+	}
+	reason := "Restriction notice written in GEDCOM " + target.String() + " spelling"
+	if dropped != "" {
+		reason = "GEDCOM " + target.String() + " takes one restriction value; kept the most protective, dropped " + dropped
+	}
+	if preserved {
+		reason += "; GEDCOM 5.5 does not define confidential, so it is kept and not valid 5.5"
+	}
+	return gedcom.ConversionNote{Path: path, Original: "RESN " + original, Result: "RESN " + value, Reason: reason}, preserved, true
 }
 
 // rewriteEntityRestrictions passes each typed RESN payload of a record's

@@ -404,6 +404,24 @@ func TestConvertMediaOtherDropped(t *testing.T) {
 	}
 }
 
+// TestConvertSexU55 pins #1075: 5.5's SEX_VALUE is M or F, so a 7.0 SEX U is
+// kept on a downgrade to 5.5, a Preserved note and Enumerated values data
+// loss; 5.5.1 defines it.
+func TestConvertSexU55(t *testing.T) {
+	doc := decodeEnumInput(t, "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 SEX U\n0 TRLR\n")
+	_, report, out := convertAndEncode(t, doc, gedcom.Version55)
+	if !strings.Contains(out, "\n1 SEX U\n") {
+		t.Errorf("output lacks SEX U:\n%s", out)
+	}
+	if !hasNote(report.Preserved, "U", "U") || !hasDataLoss(report, "Enumerated values", "@I1@") {
+		t.Errorf("SEX U not reported: Preserved %+v, DataLoss %+v", report.Preserved, report.DataLoss)
+	}
+	_, report, _ = convertAndEncode(t, doc, gedcom.Version551)
+	if hasDataLoss(report, "Enumerated values", "@I1@") {
+		t.Errorf("5.5.1 SEX U reported as data loss: %+v", report.DataLoss)
+	}
+}
+
 // TestEnumTablesRoundTrip walks the vocabulary tables: every 7.0 value with a
 // 5.x spelling converts down to it and back up to itself.
 func TestEnumTablesRoundTrip(t *testing.T) {

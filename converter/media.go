@@ -23,6 +23,12 @@ var ianaToLegacy = map[string]string{
 	"text/plain":      "TXT",
 }
 
+// ianaToLegacy55 overrides ianaToLegacy for GEDCOM 5.5, whose
+// MULTIMEDIA_FORMAT spells JPEG in full where 5.5.1 has jpg.
+var ianaToLegacy55 = map[string]string{
+	"image/jpeg": "JPEG",
+}
+
 // transformMediaTypes updates media type formats in OBJE records based on target version.
 // GEDCOM 5.5/5.5.1 uses short formats (JPG, PNG), while GEDCOM 7.0 uses IANA media types.
 //
@@ -158,7 +164,7 @@ func (m *mediaTypeMapper) mapForm(form, path string) string {
 		mapped = toIANAMediaType(form)
 		reason = "GEDCOM 7.0 uses IANA media types instead of legacy format identifiers"
 	} else {
-		mapped = toLegacyMediaType(form)
+		mapped = toLegacyMediaType(form, m.target)
 		reason = "GEDCOM 5.x uses legacy format identifiers instead of IANA media types"
 	}
 	if mapped == "" {
@@ -224,11 +230,14 @@ func toIANAMediaType(legacy string) string {
 	return ""
 }
 
-// toLegacyMediaType converts an IANA media type to legacy format.
+// toLegacyMediaType converts an IANA media type to the legacy format of target.
 // Returns the legacy media type if a mapping exists, or empty string if not found.
 // If the input does not contain a slash (indicating legacy format), it is returned as-is.
-func toLegacyMediaType(iana string) string {
+func toLegacyMediaType(iana string, target gedcom.Version) string {
 	lower := strings.ToLower(strings.TrimSpace(iana))
+	if legacy, ok := ianaToLegacy55[lower]; ok && target == gedcom.Version55 {
+		return legacy
+	}
 	if legacy, ok := ianaToLegacy[lower]; ok {
 		return legacy
 	}

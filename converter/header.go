@@ -296,7 +296,12 @@ func downgradeHeaderFrom70(header *gedcom.Header, targetVersion gedcom.Version, 
 // CHAR differs from VERS in that its very presence is version-dependent -- 5.5
 // and 5.5.1 require the line, 7.0 removed it -- so conversion has to add and
 // remove it, not only rewrite its value.
-func updateEncoding(header *gedcom.Header, targetVersion gedcom.Version, _ *gedcom.ConversionReport) {
+//
+// GEDCOM 5.5's CHARACTER_SET is ANSEL, UNICODE or ASCII, but the encoder
+// writes UTF-8 and declares it, as 5.5.1 does and 5.5 readers in practice
+// accept; declaring UNICODE (read as UTF-16) or ANSEL would misdescribe the
+// file. A conversion to 5.5 reports that CHAR as a Preserved note.
+func updateEncoding(header *gedcom.Header, targetVersion gedcom.Version, report *gedcom.ConversionReport) {
 	switch targetVersion {
 	case gedcom.Version70:
 		// GEDCOM 7.0 is always UTF-8 (already handled in upgradeHeaderTo70)
@@ -311,6 +316,12 @@ func updateEncoding(header *gedcom.Header, targetVersion gedcom.Version, _ *gedc
 		if header.Encoding == "" {
 			header.Encoding = gedcom.EncodingANSEL
 		}
+		report.AddPreserved(gedcom.ConversionNote{
+			Path:     BuildPath("Header", "CHAR"),
+			Original: string(gedcom.EncodingUTF8),
+			Result:   string(gedcom.EncodingUTF8),
+			Reason:   "The output is UTF-8 and declares it; GEDCOM 5.5 defines no UTF-8 CHAR value, so this is not valid 5.5",
+		})
 	}
 
 	updateCharTag(header, targetVersion)

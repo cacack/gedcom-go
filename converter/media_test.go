@@ -27,7 +27,7 @@ func TestTransformMediaTypes(t *testing.T) {
 			name:          "image/jpeg to legacy for 5.5",
 			inputForm:     "image/jpeg",
 			targetVersion: gedcom.Version55,
-			wantForm:      "JPG",
+			wantForm:      "JPEG",
 			wantTransform: true,
 		},
 		{
@@ -290,11 +290,22 @@ func TestToLegacyMediaType(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
-			got := toLegacyMediaType(tt.input)
+			got := toLegacyMediaType(tt.input, gedcom.Version551)
 			if got != tt.want {
 				t.Errorf("toLegacyMediaType(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestToLegacyMediaType55 pins that 5.5, whose MULTIMEDIA_FORMAT spells jpeg
+// in full, takes JPEG where 5.5.1 takes JPG (#1075).
+func TestToLegacyMediaType55(t *testing.T) {
+	if got := toLegacyMediaType("image/jpeg", gedcom.Version55); got != "JPEG" {
+		t.Errorf("toLegacyMediaType(image/jpeg, 5.5) = %q, want JPEG", got)
+	}
+	if got := toLegacyMediaType("image/gif", gedcom.Version55); got != "GIF" {
+		t.Errorf("toLegacyMediaType(image/gif, 5.5) = %q, want GIF", got)
 	}
 }
 
@@ -309,7 +320,7 @@ func TestMediaTypeRoundTrip(t *testing.T) {
 				t.Fatalf("toIANAMediaType(%q) returned empty", legacy)
 			}
 
-			backToLegacy := toLegacyMediaType(iana)
+			backToLegacy := toLegacyMediaType(iana, gedcom.Version551)
 			// Note: Some mappings are not 1:1 (e.g., JPEG -> image/jpeg -> JPG)
 			// So we just verify it maps to something valid
 			if backToLegacy == "" {

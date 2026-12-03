@@ -2,6 +2,7 @@ package converter_test
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 
@@ -120,6 +121,8 @@ func TestConvertDateUnknownCalendarReported(t *testing.T) {
 			if raw != tt.value || event.Date != tt.value {
 				t.Errorf("unknown calendar rewritten: raw %q, Event.Date %q, want %q", raw, event.Date, tt.value)
 			}
+			// A 5.5 output's CHAR UTF-8 is a Preserved note of its own.
+			report.Preserved = slices.DeleteFunc(report.Preserved, func(n gedcom.ConversionNote) bool { return n.Path == "Header > CHAR" })
 			if len(report.Preserved) != 1 || report.Preserved[0].Path != "Individual @I1@ > BIRT > DATE" ||
 				!hasNote(report.Preserved, tt.value, tt.value) {
 				t.Errorf("want one Preserved note for %q at the BIRT DATE, got %+v", tt.value, report.Preserved)

@@ -108,6 +108,10 @@ var v5OrdinanceStatuses = map[gedcom.Version]map[string]map[string]bool{
 	},
 }
 
+// v55Undefined lists the 5.x spellings in v5Enums that GEDCOM 5.5 does not
+// define (testdata/spec/gedcom-5.5/primitives.tsv): its SEX_VALUE is M or F.
+var v55Undefined = map[enumKind]map[string]bool{enumSex: {"U": true}}
+
 // setOf returns the set of values.
 func setOf(values ...string) map[string]bool {
 	set := make(map[string]bool, len(values))
@@ -323,6 +327,7 @@ func (t *enumTranslator) translate(tags []*gedcom.Tag, i int, kind enumKind, pat
 	} else {
 		r = downgradeEnum(kind, tag.Tag, tag.Value, phrase)
 		t.checkOrdinanceStatus(kind, r, path, recordType, xref)
+		t.check55Value(kind, r, path, recordType, xref)
 	}
 
 	if r.dropped {
@@ -404,6 +409,18 @@ func (t *enumTranslator) checkOrdinanceStatus(kind enumKind, r enumResult, path 
 	}
 	reason := "GEDCOM " + t.target.String() + " does not define this STAT value for " + ordinance + "; written in its " + t.target.String() + " spelling"
 	t.addUnmapped(BuildNestedPath(recordType, xref, path...), value, xref, reason, false)
+}
+
+// check55Value reports a value r translated to that 5.x spells but 5.5 does
+// not define (SEX U), as reportUnmapped reports a value with no equivalent,
+// on a conversion to 5.5. The value is still written. Any other result is
+// left alone.
+func (t *enumTranslator) check55Value(kind enumKind, r enumResult, path []string, recordType, xref string) {
+	if t.target != gedcom.Version55 || r.unmapped || !v55Undefined[kind][r.value] {
+		return
+	}
+	reason := "GEDCOM 5.5 does not define this " + r.tag + " value; left unchanged"
+	t.addUnmapped(BuildNestedPath(recordType, xref, path...), r.value, xref, reason, false)
 }
 
 // addUnmapped adds the Preserved note for an unmapped value and, unless it

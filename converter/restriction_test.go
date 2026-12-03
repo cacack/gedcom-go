@@ -199,6 +199,50 @@ func TestConvertRestrictionEntityOnly(t *testing.T) {
 	})
 }
 
+// TestConvertRestrictionConfidential55 pins #1075: 5.5 defines locked and
+// privacy only, so a confidential is kept, a Preserved note (not Normalized)
+// and RESN restriction values data loss.
+func TestConvertRestrictionConfidential55(t *testing.T) {
+	doc := decodeText(t, "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 RESN CONFIDENTIAL\n0 @I2@ INDI\n1 RESN LOCKED\n0 TRLR\n")
+	converted, report, err := Convert(doc, gedcom.Version55)
+	if err != nil {
+		t.Fatalf("Convert: %v", err)
+	}
+	if got := converted.GetIndividual("@I1@").Restriction; got != "confidential" {
+		t.Errorf("@I1@ Restriction = %q, want confidential", got)
+	}
+	if !slices.ContainsFunc(report.Preserved, func(n gedcom.ConversionNote) bool {
+		return n.Path == "Individual @I1@ > RESN" && n.Original == "RESN CONFIDENTIAL" && n.Result == "RESN confidential"
+	}) {
+		t.Errorf("no Preserved note for RESN confidential: %+v", report.Preserved)
+	}
+	if hasNormalized(report, "Individual @I1@ > RESN", "RESN CONFIDENTIAL", "RESN confidential") {
+		t.Errorf("RESN confidential reported as Normalized: %+v", report.Normalized)
+	}
+	if !hasNormalized(report, "Individual @I2@ > RESN", "RESN LOCKED", "RESN locked") {
+		t.Errorf("no Normalized note for RESN locked: %+v", report.Normalized)
+	}
+	assertRestrictionTransformation(t, report, 2)
+	var affected []string
+	for _, loss := range report.DataLoss {
+		if loss.Feature == "RESN restriction values" {
+			affected = loss.AffectedRecords
+		}
+	}
+	if !slices.Equal(affected, []string{"@I1@"}) {
+		t.Errorf("DataLoss = %+v, want RESN restriction values for @I1@", report.DataLoss)
+	}
+
+	// 5.5.1 defines confidential: a Normalized note only.
+	_, report, err = Convert(decodeText(t, "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 RESN CONFIDENTIAL\n0 TRLR\n"), gedcom.Version551)
+	if err != nil {
+		t.Fatalf("Convert: %v", err)
+	}
+	if report.HasDataLoss() || !hasNormalized(report, "Individual @I1@ > RESN", "RESN CONFIDENTIAL", "RESN confidential") {
+		t.Errorf("5.5.1 confidential: DataLoss %+v, Normalized %+v", report.DataLoss, report.Normalized)
+	}
+}
+
 func TestConvertRestrictionListStrict(t *testing.T) {
 	_, _, err := ConvertWithOptions(decodeText(t, restriction70), gedcom.Version551, &ConvertOptions{StrictDataLoss: true})
 	if !errors.Is(err, ErrDataLoss) {
