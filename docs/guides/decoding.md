@@ -383,9 +383,13 @@ decode and encode to, and applies the difference:
   output version (`_UID` in a 7.0 file, `UID` in a 5.5.1 one, `RELA` under a
   7.0 `ASSO`, a `SNOTE` pointer naming no shared note record) is edited in
   place, under the writer's spelling, and removed with its field, rather than
-  left beside the line written for the edit. A `FORM` beside an inline
-  `OBJE` link's `FILE` (the 5.5 layout) or beneath it (5.5.1) is moved to the
-  output version's layout when the files' forms change.
+  left beside the line written for the edit. A line left unedited keeps the
+  spelling it was read under. `SNOTE` under a `SUBN` or `OBJE` record is not
+  paired with `NOTE`, since those records read the two differently. A `FORM`
+  beside an inline `OBJE` link's `FILE` (the 5.5 layout) or beneath it
+  (5.5.1) is moved to the output version's layout, with the lines beneath it,
+  when the files' forms change; for 5.5 output only the first `FILE`'s
+  `FORM` is kept, as the 5.5 writer keeps it.
 - Afterwards the tags read back as the typed fields. The decoder fills
   `PersonalName.Given`, `Surname` and `Suffix` from the `NAME` value when
   there is no `GIVN`, `SURN` or `NSFX`, so editing `Full` alone writes the old

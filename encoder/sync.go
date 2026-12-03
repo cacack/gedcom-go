@@ -53,11 +53,14 @@ var ErrSyncReorder = errors.New("structures of different tags reordered")
 //     ErrSyncReorder. Reorder Record.Tags for such a move.
 //   - A line the decoder read under a spelling the writer does not use for
 //     the output version (_UID for UID, RELA for ROLE beneath ASSO, SNOTE for
-//     a NOTE pointer, or the reverse) is paired with the typed field it was
-//     read into. An edit rewrites it in place under the writer's spelling, and
-//     removing the field removes it. A FORM beside an inline link's FILE (the
-//     5.5 layout) or beneath it (5.5.1) is moved to the writer's layout when
-//     the files' forms change.
+//     a NOTE pointer, or the reverse, but not SNOTE beneath a SUBN or OBJE
+//     record) is paired with the typed field it was read into. An edit
+//     rewrites it in place under the writer's spelling, and removing the
+//     field removes it; a line left unedited keeps the spelling it was read
+//     under. A FORM beside an inline link's FILE (the 5.5 layout) or beneath
+//     it (5.5.1) is moved to the writer's layout, with the lines beneath it,
+//     when the files' forms change; 5.5 output keeps only the first FILE's
+//     FORM beneath FILE, as the 5.5 writer does.
 //   - When raw and typed structures of one tag cannot be paired one to one,
 //     that tag's structures are rewritten from the typed fields, losing any
 //     untyped tags beneath them.
@@ -798,30 +801,51 @@ func formIndex(nodes []*tagNode) int {
 }
 
 // formUnderFiles returns raw with its first FORM beside FILE, the one the
-// decoder reads, written beneath each FILE that has no FORM of its own, as
-// the 5.5.1 writer does, and every FORM beside FILE removed. With no FILE to
-// move it under, the FORM was read into a file with no FileRef, which the
-// writer writes as an empty FILE with the FORM beneath it. raw is returned
-// unchanged when it has no FORM beside FILE.
+// decoder reads, moved beneath each FILE that has no FORM of its own, as the
+// 5.5.1 writer does. The FORM itself, with any lines beneath it, goes under
+// the first such FILE and a copy of its line under the rest; with no FILE at
+// all, it was read into a file with no FileRef, which the writer writes as an
+// empty FILE with the FORM beneath it, so it moves under a new empty FILE in
+// its place. Any later FORM beside FILE, which the decoder does not read, is
+// kept where it is. raw is returned unchanged when it has no FORM beside FILE,
+// or when every FILE has its own.
 func formUnderFiles(raw []*tagNode) []*tagNode {
 	at := formIndex(raw)
 	if at < 0 {
 		return raw
 	}
-	form := raw[at].tag
+	form := raw[at]
+	under := func(parent *tagNode) *tagNode {
+		return tagTree(flatten(form, parent.tag.Level+1-form.tag.Level))[0]
+	}
+	if !slices.ContainsFunc(raw, func(n *tagNode) bool { return n.tag.Tag == "FILE" }) {
+		file := &tagNode{tag: &gedcom.Tag{Level: form.tag.Level, Tag: "FILE"}}
+		file.kids = []*tagNode{under(file)}
+		out := slices.Clone(raw)
+		out[at] = file
+		return out
+	}
+	lacking := func(n *tagNode) bool { return n.tag.Tag == "FILE" && formIndex(n.kids) < 0 }
+	if !slices.ContainsFunc(raw, lacking) {
+		return raw
+	}
+	moved := false
 	var out []*tagNode
-	for _, n := range raw {
+	for i, n := range raw {
 		switch {
-		case n.tag.Tag == "FORM":
+		case i == at:
 			continue
-		case n.tag.Tag == "FILE" && formIndex(n.kids) < 0:
-			moved := &tagNode{tag: &gedcom.Tag{Level: n.tag.Level + 1, Tag: "FORM", Value: form.Value}}
+		case lacking(n):
+			kid := &tagNode{tag: &gedcom.Tag{Level: n.tag.Level + 1, Tag: "FORM", Value: form.tag.Value}}
+			if !moved {
+				kid, moved = under(n), true
+			}
 			// After the FILE value's own CONT and CONC, which continue it.
 			k := 0
 			for k < len(n.kids) && isContinuation(n.kids[k].tag.Tag) {
 				k++
 			}
-			n = &tagNode{tag: n.tag, kids: slices.Insert(slices.Clone(n.kids), k, moved)}
+			n = &tagNode{tag: n.tag, kids: slices.Insert(slices.Clone(n.kids), k, kid)}
 		}
 		out = append(out, n)
 	}
@@ -829,15 +853,16 @@ func formUnderFiles(raw []*tagNode) []*tagNode {
 }
 
 // formBesideFiles returns raw with each FORM beneath a FILE removed, and,
-// when raw has no FORM beside FILE, the first of them written beside and
-// before the first FILE, as the 5.5 writer does: 5.5 has one FORM per link.
-// raw is returned unchanged when no FILE has a FORM beneath it.
+// when raw has no FORM beside FILE, the first of them, with any lines beneath
+// it, moved beside and before the first FILE, as the 5.5 writer does: 5.5 has
+// one FORM per link. raw is returned unchanged when no FILE has a FORM
+// beneath it.
 func formBesideFiles(raw []*tagNode) []*tagNode {
-	var first *gedcom.Tag
+	var first *tagNode
 	for _, n := range raw {
 		if n.tag.Tag == "FILE" {
 			if i := formIndex(n.kids); i >= 0 {
-				first = n.kids[i].tag
+				first = n.kids[i]
 				break
 			}
 		}
@@ -850,7 +875,7 @@ func formBesideFiles(raw []*tagNode) []*tagNode {
 	for _, n := range raw {
 		if n.tag.Tag == "FILE" {
 			if !beside {
-				out = append(out, &tagNode{tag: &gedcom.Tag{Level: n.tag.Level, Tag: "FORM", Value: first.Value}})
+				out = append(out, tagTree(flatten(first, n.tag.Level-first.tag.Level))[0])
 				beside = true
 			}
 			n = &tagNode{tag: n.tag, kids: slices.DeleteFunc(slices.Clone(n.kids), func(k *tagNode) bool {

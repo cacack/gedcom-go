@@ -241,6 +241,48 @@ func TestSyncTagsSpellingScope(t *testing.T) {
 			},
 			want: "0 @I1@ INDI\n1 OBJE\n2 FORM png\n2 FILE a.jpg\n",
 		},
+		{
+			// A moved FORM takes the lines beneath it along; a later FORM
+			// beside FILE, which the decoder does not read, stays.
+			name: "5.5.1 FORM beside FILE moves with its substructure",
+			head: spellingHead551,
+			in:   "0 @I1@ INDI\n1 OBJE\n2 FILE a.jpg\n2 FORM jpg\n3 _X keep\n2 FORM gif\n2 TITL T\n",
+			edit: func(doc *gedcom.Document) {
+				doc.GetIndividual("@I1@").Media[0].Files[0].Form = "png"
+			},
+			want: "0 @I1@ INDI\n1 OBJE\n2 FILE a.jpg\n3 FORM png\n4 _X keep\n2 FORM gif\n2 TITL T\n",
+		},
+		{
+			name: "FORM with no FILE moves with its substructure",
+			head: spellingHead551,
+			in:   "0 @I1@ INDI\n1 OBJE\n2 FORM jpg\n3 _X keep\n2 TITL T\n",
+			edit: func(doc *gedcom.Document) {
+				doc.GetIndividual("@I1@").Media[0].Files[0].Form = "png"
+			},
+			want: "0 @I1@ INDI\n1 OBJE\n2 FILE\n3 FORM png\n4 _X keep\n2 TITL T\n",
+		},
+		{
+			name: "5.5 FORM beneath FILE moves with its substructure",
+			head: spellingHead55,
+			in:   "0 @I1@ INDI\n1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n4 _X keep\n2 TITL T\n",
+			edit: func(doc *gedcom.Document) {
+				doc.GetIndividual("@I1@").Media[0].Files[0].Form = "png"
+			},
+			want: "0 @I1@ INDI\n1 OBJE\n2 FORM png\n3 _X keep\n2 FILE a.jpg\n2 TITL T\n",
+		},
+		{
+			// NOTE and SNOTE share one group; interleaved, an edit to one
+			// inline note leaves the others, and their order, as they were.
+			name: "7.0 interleaved NOTE and SNOTE",
+			head: spellingHead70,
+			in: "0 @I1@ INDI\n1 NOTE first\n2 _X a\n1 SNOTE @N1@\n1 NOTE second\n2 _X b\n" +
+				"0 @N1@ SNOTE Shared\n",
+			edit: func(doc *gedcom.Document) {
+				doc.GetIndividual("@I1@").InlineNotes[1] = "changed"
+			},
+			want: "0 @I1@ INDI\n1 NOTE first\n2 _X a\n1 SNOTE @N1@\n1 NOTE changed\n2 _X b\n" +
+				"0 @N1@ SNOTE Shared\n",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
