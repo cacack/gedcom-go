@@ -227,7 +227,7 @@ Tested with real export from FamilySearch.org (2025).
 - Adds `_HASH` and `_LHASH` tags to each INDI and FAM record (MD5 checksums for change detection)
 - Adds header note: `NOTE Unified System GEDCOM Standardizer 1.0`
 - Reorders records: REPO, SOUR placed before INDI/FAM records
-- Preserves original source header (doesn't claim authorship)
+- Preserves original source header (doesn't claim authorship), so `Document.Vendor` is unknown on the fixture: FamilySearch vendor detection is tested only on `HEAD.SOUR` strings (`gedcom/vendor_test.go`), not on a header FamilySearch wrote
 - Removes root-level NOTE records
 - Removes SUBM (submitter) records
 - Nicknames preserved as NICK subrecord (standard-compliant)

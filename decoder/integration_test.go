@@ -1092,6 +1092,11 @@ func TestFamilySearchRealExport(t *testing.T) {
 	if doc.Header.SourceSystem != "GEDCOM-GO" {
 		t.Errorf("Header.SourceSystem = %q, want %q (FamilySearch preserves original SOUR)", doc.Header.SourceSystem, "GEDCOM-GO")
 	}
+	// So Vendor is unknown: this fixture does not test FamilySearch
+	// detection, which no first-party header we hold can (#1050).
+	if doc.Vendor != gedcom.VendorUnknown {
+		t.Errorf("Vendor = %v, want %v (HEAD.SOUR is the seed's)", doc.Vendor, gedcom.VendorUnknown)
+	}
 
 	if got := len(doc.Individuals()); got != 14 {
 		t.Errorf("Expected 14 individuals, got %d", got)
