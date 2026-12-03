@@ -27,7 +27,7 @@ type fileStructure struct {
 func (s *fileStructure) check(record *gedcom.Record) []Issue {
 	var issues []Issue
 	if s.sawTrlr && !s.afterReported {
-		issues = append(issues, s.afterTRLR(record.LineNumber))
+		issues = append(issues, s.afterTRLR(record.LineNumber, record.XRef))
 	}
 	if record.XRef != "" {
 		return issues
@@ -45,17 +45,19 @@ func (s *fileStructure) check(record *gedcom.Record) []Issue {
 		if !s.sawTrlr {
 			s.sawTrlr, s.trlrLine = true, record.LineNumber
 			if len(record.Tags) > 0 {
-				issues = append(issues, s.afterTRLR(record.Tags[0].LineNumber))
+				issues = append(issues, s.afterTRLR(record.Tags[0].LineNumber, ""))
 			}
 		}
 	}
 	return issues
 }
 
-func (s *fileStructure) afterTRLR(line int) Issue {
+// afterTRLR returns CodeContentAfterTRLR for line, in the record xref (empty
+// for a line subordinate to TRLR), as the decoder's diagnostic locates it.
+func (s *fileStructure) afterTRLR(line int, xref string) Issue {
 	s.afterReported = true
 	return NewIssue(SeverityError, CodeContentAfterTRLR,
-		fmt.Sprintf("line after TRLR (line %d), which ends the file", s.trlrLine), "").
+		fmt.Sprintf("line after TRLR (line %d), which ends the file", s.trlrLine), xref).
 		WithLineNumber(line)
 }
 

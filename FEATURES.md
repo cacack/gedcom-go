@@ -1847,7 +1847,7 @@ is the complementary days.
 ### Version-Specific Validation
 - Tag validity per GEDCOM version, required subordinate tags, cardinality, enumerations, payload datatypes and 7.0 deprecations: the opt-in grammar conformance check (see Grammar Conformance below)
 - XRef length validation (20-char limit for GEDCOM 5.5/5.5.1, unlimited for 7.0; `XREF_TOO_LONG`, warning)
-- Header SUBM cardinality (required for 5.5/5.5.1, optional for 7.0; `MISSING_SUBM`, warning). A decoded header is held to the version it declares (`DeclaredVersion`), so a file with no `HEAD`, no `GEDC.VERS` or an unknown version is not; a header built in memory is held to its `Version`
+- Header SUBM cardinality (required for 5.5/5.5.1, optional for 7.0; `MISSING_SUBM`, warning). A header is held to its `Version`, except a decoded one that declares no version (`DeclaredVersion` empty): a file with no `HEAD`, no `GEDC.VERS` or an unknown version, whose `Version` is only the decoder's guess
 
 ### Error Reporting
 - Line numbers for all errors

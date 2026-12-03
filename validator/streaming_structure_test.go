@@ -124,4 +124,15 @@ func TestValidateAll_NoSUBMRuleForUndeclaredVersion(t *testing.T) {
 	if len(FilterByCode(New().ValidateAll(doc), CodeMissingSUBM)) != 1 {
 		t.Error("a 5.5 header built in memory with no SUBM: want MISSING_SUBM")
 	}
+
+	// A decoded header that declares a version is held to Version, so a
+	// caller who sets it by hand gets the rule of the version it set.
+	edited, err := decoder.Decode(strings.NewReader("0 HEAD\n1 GEDC\n2 VERS 5.5.1\n0 TRLR\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited.Header.Version = gedcom.Version70
+	if n := len(FilterByCode(New().ValidateAll(edited), CodeMissingSUBM)); n != 0 {
+		t.Errorf("decoded 5.5.1 header with Version set to 7.0: got %d MISSING_SUBM, want none", n)
+	}
 }

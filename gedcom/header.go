@@ -45,8 +45,8 @@ type Header struct {
 	// ASCII or a Windows-1252 value recognized as UTF-8) is the CHARSET_MISMATCH
 	// diagnostic. It is empty for a header built in memory, and set for every
 	// decoded one, even from empty input: the validator reads a set value as
-	// a decoded header, held to the version it declares (DeclaredVersion)
-	// rather than to Version.
+	// a decoded header, and holds one that declares no version
+	// (DeclaredVersion empty) to no version's MISSING_SUBM rule.
 	//
 	// It is a read view filled by the decoder and describes the decoded
 	// input only: the encoder never writes it, and the converter and merge

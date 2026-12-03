@@ -315,15 +315,16 @@ var sharedFindingCodes = []string{
 // the one code [validator.Validator.ValidateAll] shares with them, so the two
 // lists hold one finding each for the same line. The file-structure codes
 // ([validator.CodeMissingHEAD] and the rest) are shared too, but only
-// [validator.StreamingValidator] reports them; they are treated alike. An
-// issue is dropped when its code is a shared one and a diagnostic has that
-// code on the issue's LineNumber for the issue's RecordXRef (a diagnostic
-// with no XRef, as [decoder.NewDiagnostic] builds, matches on the line
-// alone). Every other issue is kept, in order: one with no line (a
-// record built in code), one for a record given another XRef after decoding,
-// and one the decoder did not report, as when the document was never
-// decoded, was decoded in strict mode, or [DecodeOptions.MaxDiagnostics] cut
-// the diagnostic off.
+// [validator.StreamingValidator] reports them. An issue is dropped when its
+// code is a shared one and a diagnostic has that code on the issue's
+// LineNumber for the issue's RecordXRef (a diagnostic with no XRef, as
+// [decoder.NewDiagnostic] builds, matches on the line alone). MISSING_HEAD
+// and MISSING_TRLR, which concern the whole file, have no line on either
+// side and match on the code alone. Every other issue is kept, in order: one
+// with no line (a record built in code), one for a record given another XRef
+// after decoding, and one the decoder did not report, as when the document
+// was never decoded, was decoded in strict mode, or
+// [DecodeOptions.MaxDiagnostics] cut the diagnostic off.
 //
 // issues is not modified. Pass the diagnostics of the decode that produced
 // the validated document; lines from another file would match by accident.
@@ -341,7 +342,8 @@ func WithoutDiagnosed(issues []Issue, diagnostics decoder.Diagnostics) []Issue {
 	}
 	kept := make([]Issue, 0, len(issues))
 	for _, issue := range issues {
-		if issue.LineNumber > 0 &&
+		wholeFile := issue.Code == validator.CodeMissingHEAD || issue.Code == validator.CodeMissingTRLR
+		if (issue.LineNumber > 0 || wholeFile) &&
 			(diagnosed[finding{issue.Code, issue.LineNumber, issue.RecordXRef}] ||
 				diagnosed[finding{issue.Code, issue.LineNumber, ""}]) {
 			continue

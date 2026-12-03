@@ -27,11 +27,12 @@ func NewHeaderValidator() *HeaderValidator {
 //   - SUBM reference: Required for GEDCOM 5.5 and 5.5.1 (cardinality {1:1}),
 //     optional for GEDCOM 7.0.
 //
-// The version is the one the file declares (Header.DeclaredVersion) for a
-// decoded header, which has a DetectedEncoding, and Header.Version for one
-// built in memory. A decoded file that declares no version, such as one with
-// no HEAD line, is held to no version's requirements: its Version is only
-// the decoder's guess.
+// The version is Header.Version, except for a decoded header that declares
+// no version (an empty DeclaredVersion), such as one from a file with no
+// HEAD line: its Version is only the decoder's guess, so it is held to no
+// version's requirements. A header counts as decoded when it has a
+// DetectedEncoding, which the decoder sets on every header it builds and a
+// header built in memory leaves empty.
 func (h *HeaderValidator) ValidateHeader(doc *gedcom.Document) []Issue {
 	if doc == nil || doc.Header == nil {
 		return nil
@@ -42,8 +43,8 @@ func (h *HeaderValidator) ValidateHeader(doc *gedcom.Document) []Issue {
 	// SUBM is required for GEDCOM 5.5 and 5.5.1, optional for 7.0
 	// Check if version is before 7.0 (i.e., 5.5 or 5.5.1)
 	version := doc.Header.Version
-	if doc.Header.DetectedEncoding != "" {
-		version = doc.Header.DeclaredVersion
+	if doc.Header.DetectedEncoding != "" && doc.Header.DeclaredVersion == "" {
+		version = "" // decoded, declares none: Version is the decoder's guess
 	}
 	if (version == gedcom.Version55 || version == gedcom.Version551) && doc.Header.Submitter == "" {
 		issues = append(issues, NewIssue(
