@@ -262,8 +262,9 @@ func TestDroppedNotesMatchRemovedStructures_Maximal70(t *testing.T) {
 	}{
 		// A regression pin on maximal70.ged: 96 notes before #1043, which
 		// folded the repeats of a tag in a record into one note and did not
-		// report the header SCHMA.
-		{gedcom.Version551, 149},
+		// report the header SCHMA; 149 before #1044 dropped the four TITLs
+		// beneath multimedia pointers.
+		{gedcom.Version551, 153},
 		{gedcom.Version55, -1},
 	} {
 		t.Run(tt.target.String(), func(t *testing.T) {

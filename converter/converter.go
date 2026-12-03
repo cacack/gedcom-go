@@ -410,6 +410,8 @@ func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		// Last of the structural passes, so only what no pass above mapped
 		// into a 5.5 form is dropped.
 		func() { dropForeignStructures(doc, foreign70To55, report, gedcom.Version55) },
+		// After the drop, so no TIME it removes is reported here.
+		func() { stripTimeZones(doc, report, gedcom.Version55) },
 		// After the drop, which leaves each OBJE record's FILE for it and
 		// cleans the NOTEs it copies into the inline links.
 		func() { demoteMediaRecords(doc, report) },
@@ -468,6 +470,8 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		// Last of the structural passes, so only what no pass above mapped
 		// into a 5.5.1 form is dropped.
 		func() { dropForeignStructures(doc, foreign70To551, report, gedcom.Version551) },
+		// After the drop, so no TIME it removes is reported here.
+		func() { stripTimeZones(doc, report, gedcom.Version551) },
 		// After the drop, so no RESN it removes (OBJE.RESN) is reported here.
 		func() { transformRestrictions(doc, report, gedcom.Version551) },
 		func() { opts.reportPreservedTags(doc, report) },

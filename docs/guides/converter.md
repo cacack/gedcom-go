@@ -144,6 +144,7 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 | `HEAD.SUBM` | `HEAD_SUBM_ADDED`, `SUBM_RECORD_ADDED` | Added when missing (required by 5.5 and 5.5.1), pointing at the first `SUBM` record; when there is none, a `SUBM` record with `NAME Unknown` is added at the first free `@SUBM<n>@` |
 | Version-foreign structures | `FOREIGN_STRUCTURES_DROPPED` | See [Version-foreign structures](#version-foreign-structures) |
 | `OBJE` records to inline links | `OBJE_RECORD_TO_INLINE` | To 5.5 only. A 5.5 `OBJE` record has no `FILE` (it embeds a `BLOB`), so each pointer to a record with a `FILE` becomes one inline link per `FILE`, in the 5.5 order `FORM`, `TITL` (the pointer's own, else the file's), `FILE`, then the record's `NOTE`s, and the record is removed. A `Normalized` note per pointer. What no inline link holds (the record's `REFN`, `RIN`, `CHAN`, extensions; a file's `FORM.MEDI`; a file's `TITL` when every pointer has its own) is a `Dropped` note and `OBJE record structures` data loss; a record no structure points to is a `Dropped` note and `Unlinked OBJE records` data loss. A record with no `FILE`, or no `Tags`, is left as it is. So is one a record with no `Tags` points to, since that pointer is written from the entity and would dangle (`OBJE records with typed pointers` data loss), and one whose links would take the document past about a million copied tags (`Oversized OBJE records` data loss); each is a `Preserved` note, as its `FILE` is not valid 5.5 |
+| `TIME` zone | -- | 5.x has no UTC marker, so a `TIME`'s trailing `Z` (`15:43:20.48Z`) is removed from every `TIME` left in the header's and each record's `Tags` (the typed `Header.Time` of a header with no `Tags`), an `Approximated` note each |
 | Header update | `VERSION_DOWNGRADE` | Header version updated |
 | GEDC.FORM | `GEDC_FORM_ADDED` | `2 FORM LINEAGE-LINKED` added under `GEDC` when missing (required by 5.5 and 5.5.1) |
 
@@ -157,7 +158,8 @@ event date, `NOTE.LANG`/`MIME`/`SOUR`, `TEXT.LANG`/`MIME`, `PLAC.LANG`,
 `SUBM.REFN`, `OBJE.RESN`, `NCHI` substructures and the header note's
 `TRAN`, `MIME` and `LANG` on a downgrade; to 5.5 also every event's and the
 family record's `RESN` (5.5 has `RESN` on the individual record only), event
-`EMAIL`/`FAX`/`WWW`/`RELI`, and `PLAC.MAP`. On an upgrade, 5.5.1's and 5.5's
+`EMAIL`/`FAX`/`WWW`/`RELI`, and `PLAC.MAP`; to 5.5.1 also a multimedia
+pointer's `TITL`, since 5.5.1 gives `TITL` to an inline link only. On an upgrade, 5.5.1's and 5.5's
 `HEAD.FILE`; from 5.5 also a family event's `AGE`, `PLAC.SOUR`, `ASSO.TYPE`
 and an `OBJE` record's `BLOB`, `FORM` and `TITL`.
 Each is a `Dropped` note at its full path (`Family @F1@ > MARR > SDATE`), and
@@ -206,9 +208,9 @@ When converting between versions, the `FORM` of each multimedia record's
 output and the re-derived `MediaFile.Form` carry it. To 5.x, so is the `FORM` of
 each inline `OBJE` link, including the links a 7.0 -> 5.5 conversion makes from
 `OBJE` records. A changed value is an `Approximated` note. A value with no
-mapping is left as it is; to 7.0, a legacy value with no IANA media type
-(5.5.1's `pcx` and `ole`) is not a valid 7.0 `FORM`, so each is a `Preserved`
-note:
+mapping is left as it is and is a `Preserved` note, since it is not a valid
+`FORM` in the target: to 7.0, a legacy value with no IANA media type (5.5.1's
+`pcx` and `ole`); to 5.x, a media type with no legacy format (`audio/mp3`):
 
 | Legacy (5.5/5.5.1) | IANA (7.0) |
 |-------------------|------------|
@@ -379,7 +381,7 @@ converted back down to 5.x (see below).
 | `@VOID@` null pointers | 5.x has no null pointer; a kept `@VOID@` would dangle |
 | SCHMA schema definitions | 5.x has no `SCHMA`; the header's `SCHMA` and its `TAG` lines are removed, a `Dropped` note at `Header > SCHMA` |
 | `<parent>.<tag> structures` (`MARR.SDATE`, `INDI.INIL`, `NOTE.LANG`, ...) | To 5.5.1 or 5.5: a structure the target does not define, removed with its subordinates; see [Version-foreign structures](#version-foreign-structures) |
-| Enumerated values | A valid 7.0 value with no 5.x equivalent (`SEX X`, `PEDI OTHER`) is kept unchanged and is not valid 5.x; each is a `Preserved` note. One 7.0 does not define either (an age that does not parse) is a `Preserved` note only, not data loss. See [Enumeration Mappings](#enumeration-mappings) |
+| Enumerated values | A valid 7.0 value with no 5.x equivalent (`SEX X`, `PEDI OTHER`) is kept unchanged and is not valid 5.x; each is a `Preserved` note. So is an ordinance status the target defines for other ordinances only, since 5.x gives each ordinance its own statuses (`CONL.STAT INFANT` in 5.5.1), written in its 5.x spelling. One 7.0 does not define either (an age that does not parse) is a `Preserved` note only, not data loss. See [Enumeration Mappings](#enumeration-mappings) |
 
 Each `EXID`, `TRAN`, `PHRASE` and `CREA` is removed from the record's
 `Record.Tags` with its subordinate lines, at any level, so the output matches

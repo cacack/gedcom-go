@@ -86,6 +86,36 @@ var v5Enums = map[enumKind]map[string]string{
 	enumAdoptedBy: {"HUSB": "HUSB", "WIFE": "WIFE", "BOTH": "BOTH"},
 }
 
+// v5OrdinanceStatuses lists, for each 5.x version and LDS ordinance, the
+// statuses its grammar defines (testdata/spec/gedcom-5.5*/primitives.tsv):
+// unlike 7.0, 5.x gives each ordinance its own set, so a status v5Enums
+// spells may still be undefined for the ordinance it is under (#1044).
+var v5OrdinanceStatuses = map[gedcom.Version]map[string]map[string]bool{
+	gedcom.Version55: {
+		"BAPL": setOf("CHILD", "CLEARED", "COMPLETED", "INFANT", "PRE-1970", "QUALIFIED", "STILLBORN", "SUBMITTED", "UNCLEARED"),
+		"CONL": setOf("CHILD", "CLEARED", "COMPLETED", "INFANT", "PRE-1970", "QUALIFIED", "STILLBORN", "SUBMITTED", "UNCLEARED"),
+		"ENDL": setOf("CHILD", "CLEARED", "COMPLETED", "INFANT", "PRE-1970", "QUALIFIED", "STILLBORN", "SUBMITTED", "UNCLEARED"),
+		"SLGC": setOf("BIC", "CLEARED", "COMPLETED", "DNS", "PRE-1970", "QUALIFIED", "STILLBORN", "SUBMITTED", "UNCLEARED"),
+		"SLGS": setOf("CANCELED", "CLEARED", "COMPLETED", "DNS", "DNS/CAN", "PRE-1970", "QUALIFIED", "SUBMITTED", "UNCLEARED"),
+	},
+	gedcom.Version551: {
+		"BAPL": setOf("CHILD", "COMPLETED", "EXCLUDED", "PRE-1970", "STILLBORN", "SUBMITTED", "UNCLEARED"),
+		"CONL": setOf("CHILD", "COMPLETED", "EXCLUDED", "PRE-1970", "STILLBORN", "SUBMITTED", "UNCLEARED"),
+		"ENDL": setOf("CHILD", "COMPLETED", "EXCLUDED", "INFANT", "PRE-1970", "STILLBORN", "SUBMITTED", "UNCLEARED"),
+		"SLGC": setOf("BIC", "COMPLETED", "EXCLUDED", "DNS", "PRE-1970", "STILLBORN", "SUBMITTED", "UNCLEARED"),
+		"SLGS": setOf("CANCELED", "COMPLETED", "DNS", "DNS/CAN", "EXCLUDED", "PRE-1970", "SUBMITTED", "UNCLEARED"),
+	},
+}
+
+// setOf returns the set of values.
+func setOf(values ...string) map[string]bool {
+	set := make(map[string]bool, len(values))
+	for _, v := range values {
+		set[v] = true
+	}
+	return set
+}
+
 // v7Values is, for each enumerated payload in v7Enums, the set of values
 // GEDCOM 7.0 defines for it.
 var v7Values = func() map[enumKind]map[string]bool {
@@ -270,6 +300,7 @@ func (t *enumTranslator) translate(tags []*gedcom.Tag, i int, kind enumKind, pat
 		r = upgradeEnum(kind, tag.Tag, tag.Value)
 	} else {
 		r = downgradeEnum(kind, tag.Tag, tag.Value, phrase)
+		t.checkOrdinanceStatus(kind, r, path, recordType, xref)
 	}
 
 	if r.unmapped {
@@ -315,6 +346,28 @@ func (t *enumTranslator) reportUnmapped(where, tag, value, xref string, invalid 
 	if invalid {
 		reason = "Not a valid " + tag + " value in the source GEDCOM version either; left unchanged"
 	}
+	t.addUnmapped(where, value, xref, reason, invalid)
+}
+
+// checkOrdinanceStatus reports an ordinance status r translated to, one the
+// target spells but does not define for the ordinance at path (CONL.STAT
+// INFANT in 5.5.1), as reportUnmapped reports a value with no equivalent. The
+// value is still written in that spelling. Any other result is left alone.
+func (t *enumTranslator) checkOrdinanceStatus(kind enumKind, r enumResult, path []string, recordType, xref string) {
+	if kind != enumOrdinanceStatus || r.unmapped || len(path) < 2 {
+		return
+	}
+	ordinance, value := path[len(path)-2], r.value
+	if statuses, ok := v5OrdinanceStatuses[t.target][ordinance]; !ok || statuses[value] {
+		return
+	}
+	reason := "GEDCOM " + t.target.String() + " does not define this STAT value for " + ordinance + "; written in its " + t.target.String() + " spelling"
+	t.addUnmapped(BuildNestedPath(recordType, xref, path...), value, xref, reason, false)
+}
+
+// addUnmapped adds the Preserved note for an unmapped value and, unless it
+// was invalid in the source too, lists its record for the data loss item.
+func (t *enumTranslator) addUnmapped(where, value, xref, reason string, invalid bool) {
 	t.report.AddPreserved(gedcom.ConversionNote{
 		Path:     where,
 		Original: value,
