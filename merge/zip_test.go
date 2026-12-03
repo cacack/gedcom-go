@@ -313,6 +313,8 @@ func TestZip_ConflictReasons(t *testing.T) {
 		return doc
 	}
 	line := &gedcom.Tag{Level: 1, Tag: "CONT", Value: "more"}
+	// typed is built in code: typed fields that write a line, and no Tags.
+	typed := &gedcom.Record{XRef: "@X1@", Type: gedcom.RecordTypeIndividual, Entity: &gedcom.Individual{XRef: "@X1@", Sex: "F"}}
 	tests := []struct {
 		name   string
 		a, b   *gedcom.Record
@@ -321,7 +323,10 @@ func TestZip_ConflictReasons(t *testing.T) {
 		{"type", rec(gedcom.RecordTypeNote, "x", line), rec(gedcom.RecordTypeSource, "x", line), merge.ConflictType},
 		{"value", rec(gedcom.RecordTypeNote, "x", line), rec(gedcom.RecordTypeNote, "y", line), merge.ConflictValue},
 		{"lines", rec(gedcom.RecordTypeNote, "x", line), rec(gedcom.RecordTypeNote, "x", &gedcom.Tag{Level: 1, Tag: "CONT", Value: "other"}), merge.ConflictLines},
-		{"untagged", rec(gedcom.RecordTypeNote, "x"), rec(gedcom.RecordTypeNote, "x", line), merge.ConflictUntagged},
+		{"untagged", typed, rec(gedcom.RecordTypeIndividual, "", &gedcom.Tag{Level: 1, Tag: "SEX", Value: "F"}), merge.ConflictUntagged},
+		{"untagged both", typed, &gedcom.Record{XRef: "@X1@", Type: gedcom.RecordTypeIndividual, Entity: &gedcom.Individual{XRef: "@X1@", Sex: "M"}}, merge.ConflictUntagged},
+		{"untagged, entity not a pointer", &gedcom.Record{XRef: "@X1@", Type: gedcom.RecordTypeIndividual, Entity: gedcom.Individual{XRef: "@X1@"}}, rec(gedcom.RecordTypeIndividual, "", &gedcom.Tag{Level: 1, Tag: "SEX", Value: "F"}), merge.ConflictUntagged},
+		{"no lines against an anchor", rec(gedcom.RecordTypeNote, "x"), rec(gedcom.RecordTypeNote, "x", line), merge.ConflictLines},
 		{"anchor count", rec(gedcom.RecordTypeNote, "x", line), rec(gedcom.RecordTypeNote, "x", line, line), merge.ConflictLines},
 	}
 	for _, tc := range tests {
@@ -627,4 +632,68 @@ func TestZip_WholeRecordKeepsItsOrder(t *testing.T) {
 			t.Errorf("%s: family lines = %q, want %q", name, gl, want)
 		}
 	}
+}
+
+// emptiedFamily has a family whose only line names an individual that does
+// not name it back, so the bounded subset of @I1@ (who names it with FAMC)
+// keeps the family with no lines at all.
+const emptiedFamily = `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 FAMC @F1@
+0 @I2@ INDI
+1 FAMS @F1@
+0 @F1@ FAM
+1 WIFE @I2@
+0 TRLR
+`
+
+// TestZip_EmptiedRecord zips a subset holding a record the cut left with no
+// lines: it is the record with every line dropped, not a record built in
+// code, so it zips back to the master's record in both orders, from memory
+// and from files.
+func TestZip_EmptiedRecord(t *testing.T) {
+	doc := decodeZip(t, emptiedFamily)
+	a, droppedA, err := doc.BoundedSubset([]string{"@I1@"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fam := a.GetRecord("@F1@"); len(fam.Tags) != 0 {
+		t.Fatalf("cut family lines = %q, want none", lines(fam))
+	}
+	b, droppedB, err := doc.BoundedSubset([]string{"@I2@"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fa, _ := cut(t, doc, []string{"@I1@"})
+	fb, _ := cut(t, doc, []string{"@I2@"})
+
+	for name, got := range map[string]*gedcom.Document{
+		"emptied first":            zip(t, a, b),
+		"emptied last":             zip(t, b, a),
+		"emptied first, reported":  zipPlaced(t, a, b, droppedB),
+		"emptied last, reported":   zipPlaced(t, b, a, droppedA),
+		"emptied first, from file": zip(t, fa, fb),
+		"emptied last, from file":  zip(t, fb, fa),
+	} {
+		assertSameLines(t, name, got, doc)
+		if wife := got.GetFamily("@F1@").Wife; wife != "@I2@" {
+			t.Errorf("%s: typed wife = %q, want @I2@", name, wife)
+		}
+	}
+	// In memory the typed entities match the master's too.
+	assertSameRecords(t, "in memory", zip(t, a, b), doc, false)
+
+	// The union holds no conflict, so keeping the first loses no line.
+	out, report, err := merge.Combine(a, b, merge.CombineOptions{CollisionStrategy: merge.ZipSharedXRefs, KeepFirstOnConflict: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.RecordConflicts) != 0 {
+		t.Errorf("RecordConflicts = %+v, want none", report.RecordConflicts)
+	}
+	assertSameLines(t, "keep first", out, doc)
 }

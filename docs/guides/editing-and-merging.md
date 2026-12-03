@@ -404,6 +404,12 @@ What to expect:
   validator still reports it. `RemapXRefs` renames such XRefs too, so
   prefixing doc2 with it before an `ErrorOnCollision` combine is just as safe.
   `ErrorOnCollision` alone leaves them as they are.
+- **A broken pointer in doc1 stays broken too.** `PrefixDoc2` and
+  `RenumberDoc2` rename a doc2 record whose XRef doc1 points at but does not
+  define (a family a privacy filter left out, say), and `RenumberDoc2` never
+  renumbers a record onto such an XRef. When the result does bind one
+  document's broken pointer to the other's record, as `ErrorOnCollision` does,
+  `report.BoundDanglingXRefs` lists the XRef.
 - **Records are doc1's, then doc2's.** Nothing is deduplicated: a person in
   both files is in the result twice. Find candidates with the validator's
   `DuplicateDetector.FindDuplicatesBetween` and
@@ -426,6 +432,14 @@ What to expect:
   dropped and listed (`Tags.NOTE`, `Tags.DEST`, ...), with doc2's differing
   typed values by name. The one exception is a doc1 header with no
   `Version`, possible only when built in code, which takes doc2's.
+- **GEDCOM 7.0 `SCHMA` mappings are unioned.** doc2's `SCHMA` is merged into
+  doc1's rather than dropped: each `TAG` line for a tag doc1 does not map is
+  added, so doc2's extension tags stay documented, and `Schema` holds both
+  documents' mappings. A tag the two map to different URIs keeps doc1's URI,
+  so doc2's lines with that tag are now read under it; each such tag is listed
+  as `Schema.<tag>` with doc1's URI as `Doc1` and doc2's as `Doc2`. Rename the
+  tag in doc2 first when the two meanings must stay apart.
+  `KeepFirstHeader` keeps doc1's `SCHMA` alone and lists doc2's as `Schema`.
 - **Versions and encodings must agree.** Two different non-empty values fail
   with `ErrIncompatibleHeader`. Convert one document first with the
   [converter](converter.md). `IgnoreEncodingMismatch` waives the encoding
@@ -481,7 +495,9 @@ What happens:
   lines the grammar of the document's version allows once, a `drop` line with
   the value of `keep`'s is folded into it: `1 SEX F` with a `2 SOUR` under it
   adds the citation under `keep`'s `1 SEX F`, and a line `keep`'s already
-  holds is not doubled, even when `keep`'s has more lines beneath it.
+  holds is not doubled, even when `keep`'s has more lines beneath it. A
+  line is held only with its whole value: a `NOTE` whose `CONT` or `CONC`
+  lines differ from `keep`'s, even by continuing less far, is added.
   `report.Folded` lists each fold. When a line under it that may occur only
   once differs (two `CHAN` with different `DATE`s, or a `DATE` with a `TIME`
   `keep`'s lacks), it is added as before.
@@ -770,7 +786,9 @@ Caveats:
   address, phone and email the source file recorded. Clear or replace it
   before sharing a branch if that is not wanted.
 - **Records need raw `Tags`** to be unioned, as every decoded record has. A
-  document built in code without them does not round-trip.
+  document built in code without them does not round-trip. A record the cut
+  left with no lines at all (a family whose only line was a dropped `WIFE`)
+  is fine: it zips back as a record with no lines.
 - A subset has no layout of its own. Encode it, and the zipped result, without
   `PreserveLayout`.
 

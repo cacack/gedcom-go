@@ -246,6 +246,62 @@ func TestMedia_FileFormWithLinesBeneath(t *testing.T) {
 	}
 }
 
+// TestMedia_ContinuedTitle merges the records of #1034 both ways: a FILE
+// whose TITL continues further, or less far, than the other's is a
+// conflict whichever record is kept, and one whose TITL continues the same
+// way folds.
+func TestMedia_ContinuedTitle(t *testing.T) {
+	const file = "1 FILE a.jpg\n2 FORM image/jpeg\n"
+	tests := []struct {
+		name     string
+		m1, m2   string
+		conflict bool
+	}{
+		{
+			name:     "one title continued",
+			m1:       file + "2 TITL Wedding\n3 CONT of Ann and Bob, 1901\n",
+			m2:       file + "2 TITL Wedding\n",
+			conflict: true,
+		},
+		{
+			name:     "titles continued differently",
+			m1:       file + "2 TITL Wedding\n3 CONT of Ann and Bob, 1901\n",
+			m2:       file + "2 TITL Wedding\n3 CONT of Ann\n",
+			conflict: true,
+		},
+		{
+			name: "titles continued the same",
+			m1:   file + "2 TITL Wedding\n3 CONT of Ann and Bob, 1901\n",
+			m2:   file + "2 TITL Wedding\n3 CONT of Ann and Bob, 1901\n2 _NOTE Scanned.\n",
+		},
+	}
+	for _, tt := range tests {
+		for _, dir := range [][2]string{{"@M1@", "@M2@"}, {"@M2@", "@M1@"}} {
+			t.Run(tt.name+" "+dir[0]+" kept", func(t *testing.T) {
+				doc := decodeZip(t, "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @M1@ OBJE\n"+tt.m1+"0 @M2@ OBJE\n"+tt.m2+"0 TRLR\n")
+				out, report := mustMerge(t, merge.Media, doc, dir[0], dir[1])
+				files := 0
+				for _, l := range recordLines(t, out, dir[0]) {
+					if strings.HasPrefix(l, "1 FILE ") {
+						files++
+					}
+				}
+				if tt.conflict {
+					if len(report.Folded) != 0 || len(report.Conflicts) != 1 || !report.Conflicts[0].Carried || files != 2 {
+						t.Errorf("Folded = %d, Conflicts = %+v, FILE lines = %d; want no fold, one carried FILE conflict, 2 FILE lines",
+							len(report.Folded), report.Conflicts, files)
+					}
+					return
+				}
+				if len(report.Folded) != 1 || len(report.Conflicts) != 0 || files != 1 {
+					t.Errorf("Folded = %d, Conflicts = %+v, FILE lines = %d; want one fold, no conflict, 1 FILE line",
+						len(report.Folded), report.Conflicts, files)
+				}
+			})
+		}
+	}
+}
+
 // TestMedia_LinkOnce checks that folding a link to drop into a link to
 // keep never repeats a line the link may hold only once: one keep's link
 // holds differently stays keep's and is a conflict, one it lacks is added.

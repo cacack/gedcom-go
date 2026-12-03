@@ -224,3 +224,140 @@ func TestRemapXRefs_DanglingPointer(t *testing.T) {
 		t.Errorf("FAMC = %q, want @XF9@", got)
 	}
 }
+
+// doc1DanglingP1 is the fixture of #1036: doc1's person is a child of @F2@,
+// which doc1 does not define, as after a privacy-filtered export.
+const doc1DanglingP1 = danglingHead +
+	"0 @I1@ INDI\n1 NAME Ann /Example/\n1 FAMS @F1@\n1 FAMC @F2@\n" +
+	"0 @F1@ FAM\n1 WIFE @I1@\n0 TRLR\n"
+
+// assertDoc1StillDangling checks that doc1's FAMC @F2@ names no record of out
+// and that validating out still reports it.
+func assertDoc1StillDangling(t *testing.T, out *gedcom.Document) {
+	t.Helper()
+	if got := rawValue(t, out, "@I1@", "FAMC"); got != "@F2@" {
+		t.Fatalf("doc1 FAMC = %q, want @F2@", got)
+	}
+	if rec := out.GetRecord("@F2@"); rec != nil {
+		t.Errorf("doc1's dangling FAMC @F2@ resolves to a doc2 record")
+	}
+	found := false
+	for _, issue := range validator.NewReferenceValidator().Validate(out) {
+		if issue.Code == validator.CodeOrphanedFAMC && issue.RelatedXRef == "@F2@" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("validation of the result does not report doc1's dangling @F2@")
+	}
+}
+
+// TestCombine_Doc1DanglingPointer pins #1036: no strategy that renames doc2
+// gives a doc2 record the XRef doc1 points at but does not define, and one
+// that does not lists the binding in CombineReport.BoundDanglingXRefs.
+func TestCombine_Doc1DanglingPointer(t *testing.T) {
+	prefix := merge.CombineOptions{CollisionStrategy: merge.PrefixDoc2, Prefix: "B_"}
+	renumber := merge.CombineOptions{CollisionStrategy: merge.RenumberDoc2}
+	tests := []struct {
+		name    string
+		doc2    string
+		opts    merge.CombineOptions
+		mapping map[string]string
+	}{
+		{
+			name:    "renumbered past doc1's dangling XRef",
+			doc2:    danglingHead + "0 @I1@ INDI\n0 @F1@ FAM\n0 TRLR\n",
+			opts:    renumber,
+			mapping: map[string]string{"@I1@": "@I2@", "@F1@": "@F3@"},
+		},
+		{
+			name:    "RenumberDoc2 renames a doc2 record doc1 dangles to",
+			doc2:    danglingHead + "0 @I2@ INDI\n1 FAMS @F2@\n0 @F2@ FAM\n1 HUSB @I2@\n0 TRLR\n",
+			opts:    renumber,
+			mapping: map[string]string{"@F2@": "@F3@"},
+		},
+		{
+			name:    "PrefixDoc2 renames a doc2 record doc1 dangles to",
+			doc2:    danglingHead + "0 @I2@ INDI\n1 FAMS @F2@\n0 @F2@ FAM\n1 HUSB @I2@\n0 TRLR\n",
+			opts:    prefix,
+			mapping: map[string]string{"@F2@": "@B_F2@"},
+		},
+		{
+			name:    "PrefixAllDoc2 renames every doc2 record",
+			doc2:    danglingHead + "0 @F2@ FAM\n0 TRLR\n",
+			opts:    prefixAllOpts("B_"),
+			mapping: map[string]string{"@F2@": "@B_F2@"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, report, err := merge.Combine(decodePrefixAll(t, doc1DanglingP1), decodePrefixAll(t, tt.doc2), tt.opts)
+			if err != nil {
+				t.Fatalf("Combine: %v", err)
+			}
+			if !reflect.DeepEqual(report.RemappedXRefs, tt.mapping) {
+				t.Errorf("RemappedXRefs = %v, want %v", report.RemappedXRefs, tt.mapping)
+			}
+			if len(report.BoundDanglingXRefs) != 0 {
+				t.Errorf("BoundDanglingXRefs = %v, want none", report.BoundDanglingXRefs)
+			}
+			assertDoc1StillDangling(t, out)
+		})
+	}
+}
+
+// TestCombine_BoundDanglingXRefs pins #1036 for the cases no strategy renames
+// around: each lists the XRef a dangling pointer binds to in the report.
+func TestCombine_BoundDanglingXRefs(t *testing.T) {
+	tests := []struct {
+		name  string
+		doc1  string
+		doc2  string
+		opts  merge.CombineOptions
+		bound []string
+	}{
+		{
+			name:  "ErrorOnCollision binds doc1's dangling pointer",
+			doc1:  doc1DanglingP1,
+			doc2:  danglingHead + "0 @F2@ FAM\n0 TRLR\n",
+			bound: []string{"@F2@"},
+		},
+		{
+			name:  "ErrorOnCollision binds doc2's dangling pointer",
+			doc1:  danglingHead + "0 @F9@ FAM\n0 TRLR\n",
+			doc2:  danglingHead + "0 @I2@ INDI\n1 FAMC @F9@\n0 TRLR\n",
+			bound: []string{"@F9@"},
+		},
+		{
+			name:  "PrefixAllDoc2 binds doc1's pointer to a prefixed XRef",
+			doc1:  danglingHead + "0 @I1@ INDI\n1 FAMC @B_F2@\n0 TRLR\n",
+			doc2:  danglingHead + "0 @F2@ FAM\n0 TRLR\n",
+			opts:  prefixAllOpts("B_"),
+			bound: []string{"@B_F2@"},
+		},
+		{
+			name:  "PrefixDoc2 binds doc1's pointer to a prefixed XRef",
+			doc1:  danglingHead + "0 @F2@ FAM\n0 @I1@ INDI\n1 FAMC @B_F2@\n0 TRLR\n",
+			doc2:  danglingHead + "0 @F2@ FAM\n0 TRLR\n",
+			opts:  merge.CombineOptions{CollisionStrategy: merge.PrefixDoc2, Prefix: "B_"},
+			bound: []string{"@B_F2@"},
+		},
+		{
+			name: "ZipSharedXRefs binds by design and lists nothing",
+			doc1: doc1DanglingP1,
+			doc2: danglingHead + "0 @F2@ FAM\n0 TRLR\n",
+			opts: merge.CombineOptions{CollisionStrategy: merge.ZipSharedXRefs},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, report, err := merge.Combine(decodePrefixAll(t, tt.doc1), decodePrefixAll(t, tt.doc2), tt.opts)
+			if err != nil {
+				t.Fatalf("Combine: %v", err)
+			}
+			if !reflect.DeepEqual(report.BoundDanglingXRefs, tt.bound) {
+				t.Errorf("BoundDanglingXRefs = %v, want %v", report.BoundDanglingXRefs, tt.bound)
+			}
+		})
+	}
+}

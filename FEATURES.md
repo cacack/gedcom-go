@@ -802,7 +802,8 @@ branch, dropped, err := doc.BoundedSubset([]string{"@I3@", "@I7@"})
   WIFE and CHIL lines are always restored (`DroppedPointer.Restorable`); a
   pointer only one subset's records hold, such as an `ASSO` naming someone
   outside the set, is lost from the cut. Round-tripping needs raw Tags, as a
-  decoded document has. A conflict's reason is a `merge.ConflictReason`
+  decoded document has; a record the cut left with no lines zips back too.
+  A conflict's reason is a `merge.ConflictReason`
 - Subsets written to files and read back zip into the master's line order,
   children of a split family included, when the second subset's
   dropped-pointer report is passed in `ZipOptions.DroppedFromDoc2`
@@ -918,7 +919,12 @@ doc2 XRef, colliding or not, so a record's XRef shows which document it came
 from; `CombineReport.RemappedXRefs` then lists every doc2 record with a
 pointer-shaped XRef. An XRef doc2 points at but does not define is prefixed
 too, so a broken pointer in doc2 stays broken instead of resolving to the doc1
-record of that XRef.
+record of that XRef. A broken pointer in doc1 stays broken as well:
+`PrefixDoc2` and `RenumberDoc2` rename a doc2 record whose XRef doc1 points at
+but does not define, and `RenumberDoc2` never renumbers a record onto such an
+XRef. Where a strategy leaves one document's broken pointer resolving to the
+other's record (`ErrorOnCollision` always, a prefixed XRef doc1 already points
+at otherwise), `CombineReport.BoundDanglingXRefs` lists the XRef.
 
 `ZipSharedXRefs` is for documents cut from one master, such as bounded
 subsets: a shared XRef is one record. Identical records collapse to one;
@@ -950,6 +956,10 @@ memory) counts as that document's `PLAC`: doc1's keeps doc2's out, doc2's is
 used when doc1 states none, and either way the combined header carries it as
 `PLAC.FORM`. The combined document has one default place form, so places from
 the other input with no `FORM` of their own are read under it.
+A GEDCOM 7.0 `SCHMA` is the union of the two documents' tag mappings: doc2's
+`TAG` lines for tags doc1 does not map are added to doc1's `SCHMA`, and a tag
+the two map to different URIs keeps doc1's URI and is reported as a
+`Schema.<tag>` conflict naming both URIs.
 Set `CombineOptions.KeepFirstHeader` to keep doc1's header alone, under any
 strategy: every level-1 structure of doc2's header, including those doc1 lacks
 (a `NOTE`, a `DEST`) and vendor extensions, is dropped and reported as a

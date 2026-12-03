@@ -13,7 +13,8 @@ import (
 //     Individuals folds a SEX, when each line under it that may occur only
 //     once (FORM, TITL) is one keep's lacks or holds with at least the
 //     lines beneath it (a FORM with a MEDI under it holds a bare FORM of
-//     the same value), and listed
+//     the same value; a TITL whose CONT and CONC lines differ from keep's
+//     is not held), and listed
 //     in RecordMergeReport.Folded. Any other FILE of drop is added beside
 //     keep's; when keep has a FILE it is also listed in
 //     RecordMergeReport.Conflicts with keep's first, with Conflict.Carried

@@ -30,7 +30,10 @@ const (
 	// explicitly opt in to a remapping strategy. It compares records
 	// only: a doc2 pointer to an XRef doc2 does not define keeps its
 	// value, so it resolves to doc1's record of that XRef if doc1 has
-	// one. RemapXRefs renames such pointers with doc2's records.
+	// one, and a doc1 pointer to an XRef doc1 does not define resolves to
+	// doc2's record of it. Both are listed in
+	// CombineReport.BoundDanglingXRefs. RemapXRefs renames such doc2
+	// pointers with doc2's records.
 	ErrorOnCollision CollisionStrategy = iota
 	// PrefixDoc2 prefixes every colliding XRef in doc2 with
 	// CombineOptions.Prefix. It renames only the doc2 records whose XRef
@@ -40,7 +43,9 @@ const (
 	// An XRef doc2 points at but does not define (a dangling pointer)
 	// collides too when doc1 defines it: it is prefixed with the colliding
 	// records, so it stays dangling instead of resolving to doc1's record,
-	// and CombineReport.RemappedXRefs lists it. Combine fails with a
+	// and CombineReport.RemappedXRefs lists it. A doc2 record whose XRef
+	// doc1 points at but does not define collides too, and is prefixed so
+	// that doc1's pointer stays dangling. Combine fails with a
 	// "prefix-collision" CombineError when a prefixed XRef, record or
 	// dangling pointer, is one doc1 defines. It fails with ErrInvalidRemap
 	// (a *RemapError) when a prefixed record XRef is already the XRef of
@@ -55,8 +60,10 @@ const (
 	// An XRef doc2 points at but does not define (a dangling pointer)
 	// collides too when doc1 defines it: it is renumbered from its own
 	// letter prefix, so it stays dangling instead of resolving to doc1's
-	// record, and CombineReport.RemappedXRefs lists it. No record is
-	// renumbered to the XRef of a dangling pointer.
+	// record, and CombineReport.RemappedXRefs lists it. A doc2 record whose
+	// XRef doc1 points at but does not define collides too, and is
+	// renumbered so that doc1's pointer stays dangling. No record is
+	// renumbered to the XRef of a dangling pointer of either document.
 	RenumberDoc2
 	// ZipSharedXRefs treats a shared XRef as the same record, for two
 	// documents cut from one master, such as the bounded subsets
@@ -85,7 +92,10 @@ const (
 	// its Entity rebuilt from them (decoder.SyncEntities).
 	//
 	// Records keep doc1's order, followed by doc2's records doc1 lacks.
-	// Records without raw Tags are compared in full and never unioned.
+	// Records without raw Tags are compared in full and never unioned,
+	// except one with no Entity, or one whose typed Entity writes no lines
+	// either, such as a family a bounded subset dropped every line from:
+	// it is a record with no lines, and is unioned as one.
 	// Headers are unioned as records are when their typed fields match
 	// and their lines differ only in such pointer lines; other headers
 	// are merged as the other strategies merge them.
@@ -103,8 +113,9 @@ const (
 	// with a "prefix-collision" CombineError when doc1 already holds one
 	// of the prefixed XRefs, or when both documents hold a record with
 	// the same XRef that is not pointer-shaped and so cannot be renamed.
-	// It does not look at doc1's own dangling pointers: one that already
-	// names a prefixed XRef resolves to the doc2 record that takes it.
+	// It does not rename around doc1's own dangling pointers: one that
+	// already names a prefixed XRef resolves to the doc2 record that takes
+	// it, and CombineReport.BoundDanglingXRefs lists it.
 	PrefixAllDoc2
 )
 
@@ -209,6 +220,17 @@ type CombineReport struct {
 	// that were renamed with its records: every one under PrefixAllDoc2,
 	// those doc1 defines under PrefixDoc2 and RenumberDoc2.
 	RemappedXRefs map[string]string
+	// BoundDanglingXRefs lists, sorted, the XRefs that one input points at
+	// without defining and that a record of the other input defines in the
+	// combined document, so the pointer resolves to that unrelated record
+	// instead of staying dangling. PrefixDoc2 and RenumberDoc2 rename doc2's
+	// side of each such XRef, so they list only a prefixed XRef that doc1
+	// already dangles to; ErrorOnCollision renames nothing and lists every
+	// one; PrefixAllDoc2 lists a prefixed XRef doc1 already dangles to.
+	// Always empty under ZipSharedXRefs, which binds a shared XRef by design.
+	// A listed XRef that doc1 defines is one doc2 points at; any other is
+	// one doc1 points at, now resolving to a record from doc2.
+	BoundDanglingXRefs []string
 	// HeaderConflicts records header fields where doc2 had a
 	// different non-empty value that was dropped in favor of doc1.
 	HeaderConflicts []HeaderConflict
@@ -225,9 +247,10 @@ type CombineReport struct {
 // has a typed field and differs from doc1's, the entry is named for the field
 // and gives both values: "Encoding" (CHAR), "SourceSystem" (SOUR),
 // "AncestryTreeID" (the _TREE under SOUR), "Language" (LANG), "Copyright"
-// (COPR), "DeclaredVersion" (GEDC) and "Schema" (SCHMA), and under
-// CombineOptions.KeepFirstHeader also "Date" (DATE), "Submitter" (SUBM) and
-// "PlaceForm" (PLAC), which the default policy lists by tag. Otherwise the
+// (COPR) and "DeclaredVersion" (GEDC), and under
+// CombineOptions.KeepFirstHeader also "Schema" (SCHMA), "Date" (DATE),
+// "Submitter" (SUBM) and "PlaceForm" (PLAC); the default policy lists the
+// last three by tag and merges SCHMA. Otherwise the
 // entry is "Tags.<TAG>", with Doc1 "kept" when doc1 has the structure too and
 // Doc2 saying why it was dropped. Either entry stands for the whole
 // structure, substructures included.
@@ -238,9 +261,16 @@ type CombineReport struct {
 // detected from SOUR (gedcom.Document.Vendor), so it accompanies
 // "SourceSystem" whenever the two files come from different recognized
 // vendors.
+//
+// The default policy merges doc2's SCHMA into doc1's instead of dropping it,
+// and lists each tag the two map to different URIs as "Schema.<TAG>", with
+// doc1's URI (kept) as Doc1 and doc2's as Doc2. The two schema entries are
+// exclusive: "Schema.<TAG>" comes only from the default policy, and "Schema"
+// (doc2's whole schema dropped) only from KeepFirstHeader.
 type HeaderConflict struct {
 	// Field is the typed field name, e.g. "SourceSystem", "Language",
-	// "Copyright", "Schema", "Vendor", or "Tags.<TAG>" for a raw structure.
+	// "Copyright", "Schema", "Vendor", "Schema.<TAG>" for a tag mapped to
+	// two URIs, or "Tags.<TAG>" for a raw structure.
 	Field string
 	// Doc1 is the value kept in the combined header.
 	Doc1 string
@@ -258,9 +288,13 @@ type HeaderConflict struct {
 // Combine keeps it one: PrefixDoc2, RenumberDoc2 and PrefixAllDoc2 rename it
 // with doc2's records when doc1 defines that XRef (PrefixAllDoc2 always), so
 // it stays dangling rather than resolving to a doc1 record, and validating
-// the result still reports it. ErrorOnCollision leaves it as it is, and
-// ZipSharedXRefs, which treats a shared XRef as one record, binds it to
-// doc1's record by design.
+// the result still reports it. A doc1 pointer to an XRef doc1 does not define
+// is kept dangling the same way: PrefixDoc2 and RenumberDoc2 rename the doc2
+// record that defines that XRef. ErrorOnCollision renames neither, and
+// PrefixAllDoc2 does not rename around doc1's pointers; both list each XRef
+// bound this way in CombineReport.BoundDanglingXRefs. ZipSharedXRefs,
+// which treats a shared XRef as one record, binds both to the other
+// document's record by design.
 //
 // Header merge policy:
 //
@@ -270,7 +304,7 @@ type HeaderConflict struct {
 //     Encoding check; doc1's value is then kept and the difference is
 //     recorded as a HeaderConflict.
 //   - For the other header scalar fields (SourceSystem, Date,
-//     Language, Copyright, AncestryTreeID, Vendor, Schema) doc1's
+//     Language, Copyright, AncestryTreeID, Vendor) doc1's
 //     value is kept. If doc2's value is non-empty AND differs,
 //     a HeaderConflict is recorded in the report, and it stands for the
 //     doc2 structure holding the value (see HeaderConflict).
@@ -297,6 +331,12 @@ type HeaderConflict struct {
 //     it), because a GEDCOM header may declare each structure only once.
 //     Vendor extensions (underscore-prefixed) sit outside that rule
 //     and are kept from both documents.
+//   - Schema (GEDCOM 7.0 SCHMA): the combined schema is the union of the
+//     two documents' tag mappings, and doc2's TAG lines for the tags doc1
+//     does not map are added to doc1's raw SCHMA. A tag both map to
+//     different URIs keeps doc1's URI, so doc2's lines with that tag are
+//     read under it, and is recorded as a HeaderConflict named
+//     "Schema.<TAG>" with both URIs.
 //   - Trailer: doc1's wins; if doc1 has none, doc2's is used.
 //
 // opts.KeepFirstHeader replaces this policy with doc1's header alone: every
@@ -320,16 +360,10 @@ func Combine(doc1, doc2 *gedcom.Document, opts CombineOptions) (*gedcom.Document
 		return zipCombine(doc1, doc2, opts)
 	}
 
-	// Detect collisions between doc1 and doc2 XRefs.
-	collisions := findCollisions(opts.Context, doc1, doc2)
-	if err := cancelled(opts.Context); err != nil {
-		return nil, nil, err
-	}
-
 	// Apply the requested collision strategy to produce a remapped
 	// version of doc2. RemapXRefs clones doc2 internally, so doc2
 	// itself is never mutated.
-	remappedDoc2, fullMapping, err := applyStrategy(doc1, doc2, collisions, opts)
+	remappedDoc2, fullMapping, bound, err := remapDoc2(doc1, doc2, opts)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -380,10 +414,48 @@ func Combine(doc1, doc2 *gedcom.Document, opts CombineOptions) (*gedcom.Document
 	headerConflicts = mergeDocMetadata(out, doc1, remappedDoc2, headerConflicts, opts.KeepFirstHeader)
 
 	report := &CombineReport{
-		RemappedXRefs:   changedMapping,
-		HeaderConflicts: headerConflicts,
+		RemappedXRefs:      changedMapping,
+		BoundDanglingXRefs: bound,
+		HeaderConflicts:    headerConflicts,
 	}
 	return out, report, nil
+}
+
+// remapDoc2 resolves the XRef collisions between doc1 and doc2 by
+// opts.CollisionStrategy (see applyStrategy), and also returns the XRefs one
+// document's dangling pointers bind to a record of the other in the result
+// (see boundDangling).
+func remapDoc2(doc1, doc2 *gedcom.Document, opts CombineOptions) (remapped *gedcom.Document, mapping map[string]string, bound []string, err error) {
+	collisions := findCollisions(opts.Context, doc1, doc2)
+	if err := cancelled(opts.Context); err != nil {
+		return nil, nil, nil, err
+	}
+	doc1Dangling, err := danglingPointers(opts.Context, doc1)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	remapped, mapping, err = applyStrategy(doc1, doc2, doc1Dangling, collisions, opts)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	bound, err = boundDangling(opts.Context, doc1, doc1Dangling, remapped)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return remapped, mapping, bound, nil
+}
+
+// boundDangling returns, sorted, the XRefs one document points at without
+// defining that a record of the other defines: doc1's dangling pointers that
+// remappedDoc2 defines, and remappedDoc2's that doc1 defines.
+func boundDangling(ctx context.Context, doc1 *gedcom.Document, doc1Dangling []string, remappedDoc2 *gedcom.Document) ([]string, error) {
+	doc2Dangling, err := danglingPointers(ctx, remappedDoc2)
+	if err != nil {
+		return nil, err
+	}
+	bound := append(definedIn(remappedDoc2, doc1Dangling), definedIn(doc1, doc2Dangling)...)
+	slices.Sort(bound)
+	return slices.Compact(bound), nil
 }
 
 // checkCombinable returns the error Combine fails with before doing any
@@ -403,17 +475,24 @@ func checkCombinable(doc1, doc2 *gedcom.Document, opts CombineOptions) error {
 
 // mergeDocMetadata merges Schema, Vendor, and Trailer from doc1 and
 // the remapped doc2 into out, appending any conflicts to conflicts
-// and returning the updated slice. Doc1's values win; doc2's values
-// are only adopted when doc1's are empty, and never for Schema and
-// Vendor when keepFirst is set (CombineOptions.KeepFirstHeader). The
+// and returning the updated slice. Doc1's values win; doc2's Vendor and
+// Trailer are only adopted when doc1's are empty, and doc2's Schema is
+// unioned with doc1's (see mergeSchemas). Neither Schema nor Vendor is taken
+// from doc2 when keepFirst is set (CombineOptions.KeepFirstHeader). The
 // returned conflicts list each dropped structure once (see
 // dedupeHeaderConflicts).
 func mergeDocMetadata(out, doc1, remappedDoc2 *gedcom.Document, conflicts []HeaderConflict, keepFirst bool) []HeaderConflict {
-	// Schema: prefer doc1's. Record a conflict if doc2 had a
-	// distinct non-empty schema we are discarding.
+	// Schema: union the two documents' tag mappings, keeping doc1's URI for
+	// a tag both map, which is reported per tag. doc2's SCHMA is merged
+	// into doc1's rather than dropped, so it is no "Tags.SCHMA" conflict.
+	// KeepFirstHeader keeps doc1's schema alone and reports doc2's whole.
 	switch {
-	case doc1.Schema == nil && remappedDoc2.Schema != nil && !keepFirst:
-		out.Schema = cloneSchema(remappedDoc2.Schema)
+	case remappedDoc2.Schema != nil && !keepFirst:
+		var schemaConflicts []HeaderConflict
+		out.Schema, schemaConflicts = mergeSchemas(doc1.Schema, remappedDoc2.Schema)
+		declareSchemaTags(out.Header, remappedDoc2.Header, out.Schema)
+		conflicts = slices.DeleteFunc(conflicts, func(c HeaderConflict) bool { return c.Field == "Tags.SCHMA" })
+		conflicts = append(conflicts, schemaConflicts...)
 	case remappedDoc2.Schema != nil && !schemasEqual(doc1.Schema, remappedDoc2.Schema):
 		conflicts = append(conflicts, HeaderConflict{
 			Field: "Schema",
@@ -628,8 +707,10 @@ func findCollisions(ctx context.Context, doc1, doc2 *gedcom.Document) []string {
 // For PrefixDoc2 and RenumberDoc2 a collision is also an XRef doc2 points at
 // but does not define (a dangling pointer) when doc1 defines it: renamed with
 // doc2's colliding records, the pointer stays dangling instead of resolving to
-// doc1's record. ErrorOnCollision compares records only.
-func applyStrategy(doc1, doc2 *gedcom.Document, collisions []string, opts CombineOptions) (*gedcom.Document, map[string]string, error) {
+// doc1's record. So is a doc2 record whose XRef is one of doc1Dangling, the
+// XRefs doc1 points at but does not define: renamed, it leaves doc1's pointer
+// dangling. ErrorOnCollision compares records only.
+func applyStrategy(doc1, doc2 *gedcom.Document, doc1Dangling, collisions []string, opts CombineOptions) (*gedcom.Document, map[string]string, error) {
 	switch opts.CollisionStrategy {
 	case ErrorOnCollision:
 		if len(collisions) > 0 {
@@ -641,6 +722,7 @@ func applyStrategy(doc1, doc2 *gedcom.Document, collisions []string, opts Combin
 		return out, nil, err
 
 	case PrefixDoc2:
+		collisions = append(collisions, definedIn(doc2, doc1Dangling)...)
 		return applyPrefixStrategy(opts.Context, doc1, doc2, collisions, opts.Prefix, false)
 
 	case PrefixAllDoc2:
@@ -652,7 +734,8 @@ func applyStrategy(doc1, doc2 *gedcom.Document, collisions []string, opts Combin
 			return nil, nil, err
 		}
 		collisions = append(collisions, definedIn(doc1, dangling)...)
-		transform := renumberTransform(doc1, doc2, collisions, dangling)
+		collisions = append(collisions, definedIn(doc2, doc1Dangling)...)
+		transform := renumberTransform(doc1, doc2, collisions, slices.Concat(dangling, doc1Dangling))
 		out, mapping, err := remapXRefs(opts.Context, doc2, transform, dangling)
 		if err != nil {
 			return nil, nil, err
@@ -841,8 +924,9 @@ func prefixTransform(prefix string, collisions map[string]bool, all bool) func(s
 // For each colliding record we look up its RecordType in doc2 and
 // pick the next sequential number for that letter, starting at
 // max(doc1ID, doc2ID) + 1 to avoid producing another collision. The numeric
-// XRefs in dangling, which doc2 points at without defining, seed the counters
-// too, so a renumbered record never takes the name of a dangling pointer.
+// XRefs in dangling, which doc1 or doc2 points at without defining, seed the
+// counters too, so a renumbered record never takes the name of a dangling
+// pointer.
 func renumberTransform(doc1, doc2 *gedcom.Document, collisions, dangling []string) func(string) string {
 	// Map RecordType → letter prefix used in XRef bodies.
 	typePrefix := map[gedcom.RecordType]string{
