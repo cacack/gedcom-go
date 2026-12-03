@@ -22,7 +22,7 @@ yours to set.
 
 | Bound | Value | Configurable | When it is hit |
 |-------|-------|--------------|----------------|
-| Line length | `parser.MaxLineBytes` (1 MiB, excluding the terminator) | No | The whole read fails, in strict and lenient mode. The error wraps `bufio.ErrTooLong`, or `parser.ErrLineTooLong` from the offset-reporting iterators and `LazyParser.BuildIndex`. See [Line Length Limit](decoding.md#line-length-limit). |
+| Line length | `parser.MaxLineBytes` (1 MiB, excluding the terminator) | No | The whole read fails, in strict and lenient mode. The error wraps `bufio.ErrTooLong`, or `parser.ErrLineTooLong` from the offset-reporting iterators and `LazyParser.BuildIndex`. `decoder.DecodeRecords` and `DecodeHeader` hold a fragment for a document in a single-byte encoding in memory to choose its encoding, and stop reading it at a line past 2 MiB, the most a 1 MiB line takes in any encoding. See [Line Length Limit](decoding.md#line-length-limit). |
 | Nesting depth | `parser.MaxNestingDepth` (100: levels 0–99) | No; fixed by the two-digit level field | The line is a parse error. Strict mode fails; lenient mode drops the line with an `INVALID_LEVEL` diagnostic. |
 | Charset header probe | 64 KiB | No | `CHAR` is looked for in the first 64 KiB only. A `CHAR` line past that is not seen, so the encoding falls back to detection from the bytes ([ADR 0004](../decisions/0004-encoding-detection-cascade.md)). The rest of the file is still read. |
 | ANSEL combining marks held | `charset.MaxPendingCombining` (16) | No | A longer run of marks is written out standalone in groups of 16, not rejected. |
@@ -124,6 +124,7 @@ differs by API because what is held differs:
 | API | Holds | Worst case measured | Input limit for a memory budget *M* |
 |-----|-------|---------------------|-------------------------------------|
 | `decoder.Decode`, `DecodeWithOptions`, `DecodeWithDiagnostics` | The whole document | 35× | *M* / 40 |
+| `decoder.DecodeRecords`, `DecodeHeader` | The whole fragment's records or header, and, when the target document's encoding is single-byte (ANSEL, a code page), the fragment's bytes as read | As `Decode`, plus 1× for those bytes | *M* / 40 |
 | `parser.Parse`, `ParseWithOptions` | Every line | 19× | *M* / 25 |
 | `parser.Records`, `RecordIterator`, `RecordsWithOffset`, `LazyParser.FindRecord` | One record at a time | 20× | *M* / 25 |
 | The same, each record passed to `decoder.DecodeRecord` | One record and its typed form | 45× | *M* / 50 |

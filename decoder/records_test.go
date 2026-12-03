@@ -244,13 +244,16 @@ func TestDecodeRecords_EmptyAndNil(t *testing.T) {
 	}
 }
 
+// errReadFailed is the error failingReader returns.
+var errReadFailed = errors.New("read failed")
+
 type failingReader struct{}
 
-func (failingReader) Read([]byte) (int, error) { return 0, errors.New("read failed") }
+func (failingReader) Read([]byte) (int, error) { return 0, errReadFailed }
 
 func TestDecodeRecords_ReadError(t *testing.T) {
 	_, _, err := DecodeRecords(failingReader{}, gedcom.NewDocument(gedcom.Version70), nil)
-	if err == nil || !strings.Contains(err.Error(), "read failed") {
+	if !errors.Is(err, errReadFailed) {
 		t.Errorf("error = %v, want the read error", err)
 	}
 }

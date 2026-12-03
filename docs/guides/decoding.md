@@ -208,7 +208,8 @@ counts are not adjusted; filter its issue lists the same way if you merge them.
 
 ## Line Length Limit
 
-Every line-reading path — `decoder.Decode` and its variants, `parser.Parse`,
+Every line-reading path — `decoder.Decode` and its variants, `DecodeRecords`,
+`DecodeHeader`, `parser.Parse`,
 `parser.ParseWithOptions`, the streaming iterators, and `LazyParser` index
 building and `FindRecord` — accepts a single line of up to
 `parser.MaxLineBytes` (1 MiB), not counting its line terminator. GEDCOM 7 sets no line-length limit, so long
@@ -221,6 +222,14 @@ diagnostic. The error wraps `bufio.ErrTooLong`, except from the
 offset-reporting iterators (`RecordIteratorWithOffset`, `RecordsWithOffset`)
 and `LazyParser.BuildIndex`, which wrap `parser.ErrLineTooLong`; test for it
 with `errors.Is`.
+
+`DecodeRecords` and `DecodeHeader` read a fragment for a document whose
+encoding is single-byte (ANSEL or a code page) into memory first, to choose
+between UTF-8 and that encoding. That read stops, with an error wrapping
+`bufio.ErrTooLong`, at a line longer than 2 MiB — the most bytes a line within
+the limit takes in any encoding, UTF-16 included — so an endless line is
+abandoned rather than read whole; the decoded lines are then held to
+`MaxLineBytes` as above. A fragment for any other document is streamed.
 
 One bound sits below the line scanner. ANSEL writes a combining mark before
 its base character and Unicode after, so the ANSEL reader holds marks until
