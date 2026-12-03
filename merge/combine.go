@@ -311,7 +311,11 @@ type HeaderConflict struct {
 //     Language, Copyright, AncestryTreeID, Vendor) doc1's
 //     value is kept. If doc2's value is non-empty AND differs,
 //     a HeaderConflict is recorded in the report, and it stands for the
-//     doc2 structure holding the value (see HeaderConflict).
+//     doc2 structure holding the value (see HeaderConflict). An empty doc1
+//     value takes doc2's, except that SourceSystem, AncestryTreeID and
+//     Vendor, which are read from SOUR, stay doc1's when doc1 has a raw
+//     SOUR: that SOUR is the one the combined Tags carry, so a differing
+//     doc2 value is a HeaderConflict even when doc1's is empty.
 //   - The typed views of header substructures (SourceVersion, SourceName,
 //     SourceCorporation, SourceData, Destination, Time, PlaceForm) follow the raw
 //     structure that holds them (SOUR, DEST, DATE, PLAC): doc1's views are
@@ -506,9 +510,11 @@ func mergeDocMetadata(out, doc1, remappedDoc2 *gedcom.Document, conflicts []Head
 	}
 
 	// Vendor: prefer doc1's. Record a conflict if doc2's non-empty
-	// value differs.
+	// value differs. It is read from SOUR, so doc1's stands, even when
+	// unknown, when doc1 has the raw SOUR the combined Tags carry.
+	sourceHeld := doc1.Header != nil && hasLevel1HeaderTag(doc1.Header.Tags, "SOUR")
 	switch {
-	case doc1.Vendor == "" && remappedDoc2.Vendor != "" && !keepFirst:
+	case doc1.Vendor == "" && remappedDoc2.Vendor != "" && !keepFirst && !sourceHeld:
 		out.Vendor = remappedDoc2.Vendor
 	case remappedDoc2.Vendor != "" && doc1.Vendor != remappedDoc2.Vendor:
 		conflicts = append(conflicts, HeaderConflict{
@@ -1436,10 +1442,15 @@ func mergeScalarHeaderFields(out, h1, h2 *gedcom.Header, keepFirst bool) []Heade
 		{"Copyright", h1.Copyright, h2.Copyright, func() { out.Copyright = h2.Copyright }, false},
 		{"AncestryTreeID", h1.AncestryTreeID, h2.AncestryTreeID, func() { out.AncestryTreeID = h2.AncestryTreeID }, false},
 	}
+	// SourceSystem and AncestryTreeID are read from SOUR. When doc1 has a
+	// raw SOUR, it is the one the combined Tags carry, so its values stand
+	// even when empty, and doc2's differing one is a conflict.
+	sourceHeld := hasLevel1HeaderTag(h1.Tags, "SOUR")
 	for _, f := range fields {
+		held := sourceHeld && (f.name == "SourceSystem" || f.name == "AncestryTreeID")
 		// If h1 is empty and h2 is non-empty, promote h2's value
 		// silently — there's no real conflict.
-		if f.v1 == "" && f.v2 != "" && (!keepFirst || f.version) {
+		if f.v1 == "" && f.v2 != "" && (!keepFirst || f.version) && !held {
 			f.set()
 			continue
 		}

@@ -972,7 +972,9 @@ doc1's (`SOUR` as `SourceSystem`, `LANG` as `Language`) is listed under the
 field with both values, not as `Tags.<tag>` too (`DATE`, `SUBM` and `PLAC`
 have typed entries under `KeepFirstHeader` only). A `Vendor` entry, the
 document's detected vendor, accompanies `SourceSystem` when the files come
-from different recognized vendors. The only exception is the
+from different recognized vendors. `SourceSystem`, `AncestryTreeID` and
+`Vendor` are read from `SOUR`, so when doc1 has a raw `SOUR`, even an empty
+one, they stay doc1's and doc2's differing values are reported. The only exception is the
 version: a doc1 header with no `Version` (built in code) takes doc2's.
 Differing non-empty header versions or encodings are refused
 with `ErrIncompatibleHeader`; set `CombineOptions.IgnoreEncodingMismatch`

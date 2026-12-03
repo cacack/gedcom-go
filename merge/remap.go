@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 
+	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
 	"github.com/cacack/gedcom-go/v3/internal/errmark"
 )
@@ -50,6 +52,13 @@ const voidXRef = "@VOID@"
 // return @VOID@ unchanged for it (an identity result is always accepted),
 // so the Combine strategies that keep non-colliding XRefs as-is succeed
 // (PrefixAllDoc2 renames it like every other doc2 XRef).
+//
+// A raw line whose whole value is shaped like a remapped pointer is
+// rewritten, as the line grammar reads such a value as a pointer, even
+// where the typed model reads it as text ("1 TITL @R1@" sets Source.Title).
+// Such a record's Entity is then rebuilt from its Tags, as Decode builds it
+// (decoder.SyncEntities), so the typed text follows the line; a typed edit
+// to that record not yet carried into Tags (encoder.SyncTags) is discarded.
 //
 // On success, RemapXRefs returns:
 //
@@ -144,7 +153,9 @@ func remapXRefs(ctx context.Context, doc *gedcom.Document, transform func(old st
 	if err != nil {
 		return nil, nil, err
 	}
+	rewrites := rawRewrites(out, mapping)
 	gedcom.Apply(out, mapping)
+	syncTextRewrites(out, rewrites)
 
 	// Return a defensive copy so caller mutations don't surprise us or
 	// the document we just produced.
@@ -179,4 +190,86 @@ func mapXRef(doc *gedcom.Document, transform func(old string) string, mapping, s
 	seenNew[newXRef] = old
 	mapping[old] = newXRef
 	return nil
+}
+
+// rawRewrites returns, for each record of doc with raw Tags, the values of
+// its lines that gedcom.Apply will rewrite under mapping, as Apply's
+// pointer test would find them.
+func rawRewrites(doc *gedcom.Document, mapping map[string]string) map[*gedcom.Record]map[string]bool {
+	var out map[*gedcom.Record]map[string]bool
+	for _, r := range doc.Records {
+		if r == nil {
+			continue
+		}
+		for _, t := range r.Tags {
+			if t == nil {
+				continue
+			}
+			if to, ok := mapping[t.Value]; !ok || to == t.Value {
+				continue
+			}
+			if out == nil {
+				out = make(map[*gedcom.Record]map[string]bool)
+			}
+			if out[r] == nil {
+				out[r] = make(map[string]bool)
+			}
+			out[r][t.Value] = true
+		}
+	}
+	return out
+}
+
+// syncTextRewrites rebuilds from its Tags, as Decode builds it
+// (decoder.SyncEntities), the Entity of each record whose typed model still
+// holds a value gedcom.Apply rewrote in its raw lines: pointer-shaped text,
+// such as "1 TITL @R1@", which the line grammar reads as a pointer and the
+// typed model as text. rewrites is what rawRewrites returned before Apply.
+func syncTextRewrites(doc *gedcom.Document, rewrites map[*gedcom.Record]map[string]bool) {
+	var stale []*gedcom.Record
+	for r, olds := range rewrites {
+		if holdsString(reflect.ValueOf(r.Entity), olds) {
+			stale = append(stale, r)
+		}
+	}
+	if len(stale) > 0 {
+		decoder.SyncEntities(&gedcom.Document{Header: doc.Header, Records: stale})
+	}
+}
+
+// tagsType is the type of a raw Tags field, which holds lines, not the
+// typed model.
+var tagsType = reflect.TypeFor[[]*gedcom.Tag]()
+
+// holdsString reports whether a string in v, outside raw Tags, is one of
+// set.
+func holdsString(v reflect.Value, set map[string]bool) bool {
+	switch v.Kind() {
+	case reflect.String:
+		return set[v.String()]
+	case reflect.Pointer, reflect.Interface:
+		return !v.IsNil() && holdsString(v.Elem(), set)
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if holdsString(v.Field(i), set) {
+				return true
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		if v.Type() == tagsType {
+			return false
+		}
+		for i := range v.Len() {
+			if holdsString(v.Index(i), set) {
+				return true
+			}
+		}
+	case reflect.Map:
+		for it := v.MapRange(); it.Next(); {
+			if holdsString(it.Key(), set) || holdsString(it.Value(), set) {
+				return true
+			}
+		}
+	}
+	return false
 }

@@ -424,7 +424,11 @@ What to expect:
   and there is no `Tags.SOUR` entry beside it. Under the default policy a
   differing `DATE`, `SUBM` or `PLAC` is listed by tag. Two files from
   different recognized vendors also give a `Vendor` entry, for the document's
-  detected vendor, beside the `SourceSystem` one. doc2's
+  detected vendor, beside the `SourceSystem` one. `SourceSystem`,
+  `AncestryTreeID` and `Vendor` are read from `SOUR`, so they stay doc1's
+  whenever doc1 has a `SOUR` line, even an empty one, and doc2's are listed:
+  a file whose vendor is not recognized combined with an Ancestry one gives
+  a `Vendor` entry too. doc2's
   submitter record stays in `Records`; the header points at doc1's.
   A doc2 structure doc1 lacks, such as a `NOTE` or a `DEST`, is carried in
   unreported. To keep doc1's header alone, set
