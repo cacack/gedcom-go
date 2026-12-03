@@ -32,7 +32,7 @@ var ErrNotHeader = errors.New("not a header-only fragment")
 // numbers counted from the fragment's first line, and opts means what it
 // means there, except that PreserveLayout is ignored.
 //
-// The header's tags are new to doc: the LineNumber of each is 0, as for a
+// The header and its tags are new to doc: the LineNumber of each is 0, as for a
 // header built in code, for the reason DecodeRecords gives for records.
 //
 // An error wrapping ErrNotHeader is returned when the fragment is empty, its
@@ -55,6 +55,7 @@ func DecodeHeader(r io.Reader, doc *gedcom.Document, opts *DecodeOptions) (*gedc
 	if doc.Header != nil {
 		header.DetectedEncoding = doc.Header.DetectedEncoding
 	}
+	header.LineNumber = 0
 	for _, tag := range header.Tags {
 		tag.LineNumber = 0
 	}

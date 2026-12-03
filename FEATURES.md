@@ -28,7 +28,7 @@ converted, report, err := gedcomgo.Convert(doc, gedcomgo.Version70)  // Version 
 | `CheckEntityTags(doc)` | The `ENTITY_TAGS_DIVERGED` check alone, at every severity: the records whose typed edits `Encode` would drop (`validator.Validator.ValidateEntityTags` runs it with a validator's strictness) |
 | `Validate(doc)` | `ValidateAll` as `[]error`; each element is a `*validator.Issue` |
 | `ValidateAll(doc)` | Comprehensive validation with severity levels (returns `[]Issue`) |
-| `WithoutDiagnosed(issues, diagnostics)` | Validation issues minus those the decode diagnostics already report (`DUPLICATE_XREF`), for callers that report both lists |
+| `WithoutDiagnosed(issues, diagnostics)` | Validation issues minus those the decode diagnostics already report (`DUPLICATE_XREF`, and the file-structure codes `StreamingValidator` shares), for callers that report both lists |
 | `Convert(doc, version)` | Convert between GEDCOM versions |
 
 Re-exported types for single-import convenience:
@@ -73,6 +73,12 @@ Each core operation exposes a dedicated options struct with safe defaults and an
 | `SKIPPED_RECORD` | A record's level-0 line was dropped, so its subordinate lines are skipped instead of attaching to the preceding record | Record dropped; decoding continues |
 | `DIAGNOSTICS_TRUNCATED` | More diagnostics than `DecodeOptions.MaxDiagnostics` (default 100,000; `decoder.UnlimitedDiagnostics` removes the bound) | The first ones are kept and this one, last, counts the rest; the document is unaffected |
 | `CHARSET_MISMATCH` | The input was decoded in an encoding other than its `HEAD.CHAR` declares: a UTF-8 BOM overrode the declaration, or bytes declared `ANSEL`, `ANSI`/`LATIN1` or `ASCII` were valid UTF-8 | Decoded as UTF-8; `Header.Encoding` keeps the declared value and `Header.DetectedEncoding` names the applied one. Reported as a warning on the `CHAR` line |
+| `MISSING_HEAD` | The file has no `0 HEAD` line: empty input, or a file that starts mid-way (error, `Line` 0) | Decoded as before: an empty header, so no declared version |
+| `DUPLICATE_HEAD` | A second `0 HEAD` line (error, on that line; the message names the first) | Its lines are read into the one `Header` |
+| `MISSING_TRLR` | The file has no `0 TRLR` line, the usual mark of a truncated upload (error, `Line` 0; the message names the last line) | Decoded as before |
+| `CONTENT_AFTER_TRLR` | Lines after the first `0 TRLR`, reported once, on the first of them (error) | A record there is kept in `Records`; a line subordinate to `TRLR` is not kept |
+
+The last four are checked for a whole file only (not `DecodeRecords` or `DecodeHeader`), and not for input whose every line was rejected. A `HEAD` or `TRLR` carrying an XRef is a record, not the header or trailer.
 
 Each diagnostic names where its `Line` is: `XRef` is the identifier of the enclosing level-0 record (`@I1@`; empty in the header, on the trailer and outside any record) and `Path` the tags from that record down to the line (`INDI.BURI.DATE`, `HEAD.CHAR`). See [Working with Diagnostics](docs/guides/decoding.md#working-with-diagnostics).
 
@@ -1833,18 +1839,18 @@ is the complementary days.
 ### Structural Validation
 - Valid line format (level, tag, value, xref)
 - Proper hierarchy (levels increment by 1)
-- Required tags present (HEAD, TRLR)
+- Header and trailer present: one `0 HEAD` and one `0 TRLR`, with nothing after the `TRLR`. A `Document` keeps neither line, so `ValidateAll` cannot see them; a lenient decode reports `MISSING_HEAD`, `DUPLICATE_HEAD`, `MISSING_TRLR` and `CONTENT_AFTER_TRLR` (errors; see [Lenient Parsing & Diagnostics](#lenient-parsing--diagnostics)), and `StreamingValidator` reports the same codes for a streamed file: a second `HEAD` record and a record or line after `TRLR` from `ValidateRecord`, and from `Finalize` a missing `TRLR` when the stream had a `HEAD` or a missing `HEAD` when it had a `TRLR` (a stream with neither is taken to be records alone and draws neither)
 - Valid cross-references: every pointer in a record's raw tags must name an existing record (`BROKEN_XREF`, with the pointing line; the typed `ORPHANED_*` codes cover FAMC/FAMS/SOUR/HUSB/WIFE/CHIL). `@VOID@` is exempt as the null pointer when `Header.Version` is 7.0, or when no version is declared and no record is named `@VOID@`; in a document declaring 5.5/5.5.1 a dangling `@VOID@` is reported
-- XRefs defined by more than one record (`DUPLICATE_XREF`, error, on each record after the first, with its line); also reported by `StreamingValidator`. For a decoded file the decoder's `DUPLICATE_XREF` diagnostic reports the same line, the only finding the two packages share; `gedcomgo.WithoutDiagnosed(issues, result.Diagnostics)` drops the issue the diagnostic already covers and keeps it for a document built in code
+- XRefs defined by more than one record (`DUPLICATE_XREF`, error, on each record after the first, with its line); also reported by `StreamingValidator`. For a decoded file the decoder's `DUPLICATE_XREF` diagnostic reports the same line, the only finding `ValidateAll` shares with the decoder; `gedcomgo.WithoutDiagnosed(issues, result.Diagnostics)` drops the issue the diagnostic already covers and keeps it for a document built in code
 - Data-quality heuristics, not spec rules (every GEDCOM version allows both records): individuals with no NAME (`MISSING_NAME`, warning) and families with no HUSB/WIFE/CHIL (`EMPTY_FAMILY`, warning), each with the record's line. `MISSING_REQUIRED_FIELD` is deprecated and no longer reported
 
 ### Version-Specific Validation
 - Tag validity per GEDCOM version, required subordinate tags, cardinality, enumerations, payload datatypes and 7.0 deprecations: the opt-in grammar conformance check (see Grammar Conformance below)
 - XRef length validation (20-char limit for GEDCOM 5.5/5.5.1, unlimited for 7.0; `XREF_TOO_LONG`, warning)
-- Header SUBM cardinality (required for 5.5/5.5.1, optional for 7.0)
+- Header SUBM cardinality (required for 5.5/5.5.1, optional for 7.0; `MISSING_SUBM`, warning). A header is held to its `Version`, except a decoded one that declares no version (`DeclaredVersion` empty): a file with no `HEAD`, no `GEDC.VERS` or an unknown version, whose `Version` is only the decoder's guess
 
 ### Error Reporting
-- Line numbers for all errors
+- Line numbers (`Issue.LineNumber`) on a decoded file: checks that walk raw tags give the offending line; the date-logic codes give the line of the event they are about (see Date Logic Validation below); `MISSING_SUBM` gives the `0 HEAD` line (`Header.LineNumber`). A document built in code has no lines, so its issues report 0; duplicate detection and the typed header fields have no single line and report 0 too
 - Error categorization (error, warning)
 - Clear error messages with context
 
@@ -1861,6 +1867,15 @@ Comprehensive data quality validation beyond structural correctness:
 | Marriage before birth (`MARRIAGE_BEFORE_BIRTH`) | Error / Warning | Marriage date before spouse's birth |
 | Impossible age (`IMPOSSIBLE_AGE`) | Warning | Age exceeds configurable maximum (default: 120) |
 | Unreasonable parent age (`UNREASONABLE_PARENT_AGE`) | Warning | Birth parent's age at child's birth outside normal range; a child linked only by a non-birth `PEDI` (`ADOPTED`, `FOSTER`, `OTHER`, ...) is skipped |
+| Burial before death (`BURIAL_BEFORE_DEATH`) | Error / Warning | A `BURI` or `CREM` dated before the death |
+| Christening before birth (`CHRISTENING_BEFORE_BIRTH`) | Error / Warning | A `CHR` or `BAPM` dated before the birth |
+| Marriage after death (`MARRIAGE_AFTER_DEATH`) | Error / Warning | A marriage dated after a spouse's death |
+| Birth after parent's death (`BIRTH_AFTER_PARENT_DEATH`) | Error / Warning | A child born after their birth mother's death, or more than 300 days (about ten months) after their birth father's; a parent of unknown sex gets the father's allowance, and a non-birth `PEDI` is skipped |
+| Ancestry cycle (`ANCESTRY_CYCLE`) | Error | A person who is their own ancestor, such as one who is both `HUSB` and `CHIL` of a family; one issue per person on the cycle, naming a parent on it as `RelatedXRef` |
+
+The first three ordering checks are an error when `gedcom.Date.Bounds` proves the order and a warning when the dates are too imprecise to prove it. The four event-order checks (`BURIAL_BEFORE_DEATH` to `BIRTH_AFTER_PARENT_DEATH`) report only an order `Bounds` proves, so a burial in `1850` against a death on `5 MAR 1850` is not reported. All seven are capped at a warning when either date is approximate (`ABT`, `CAL`, `EST`).
+
+On a decoded file each issue carries the line of the event that is out of place (`Event.LineNumber`): the death for `DEATH_BEFORE_BIRTH` and `IMPOSSIBLE_AGE`, the child's birth for `CHILD_BEFORE_PARENT`, `UNREASONABLE_PARENT_AGE` and `BIRTH_AFTER_PARENT_DEATH`, the marriage, in the family record, for `MARRIAGE_BEFORE_BIRTH` and `MARRIAGE_AFTER_DEATH`, and the burial or christening for `BURIAL_BEFORE_DEATH` and `CHRISTENING_BEFORE_BIRTH`. An event built in code has no line, so its issue reports 0. `ANCESTRY_CYCLE` carries the individual's record line, and is reported by `Validate`, not `ValidateIndividual`, since it needs the whole document.
 
 ```go
 v := validator.New()
@@ -1900,7 +1915,10 @@ as `INVALID_DATE` too, with a message saying it is not a GEDCOM date; an empty `
 which 7.0 permits beside a `PHRASE`, is not. A record built in code, with no raw tags, is
 checked through its typed events, attributes and LDS ordinances, reading a nil
 `ParsedDate` from the `Date` string; those issues carry line 0 and a `path` of just
-`<TYPE>.DATE`. `ValidateAll`, `Validate`, `QualityReport` and the streaming validator's
+`<TYPE>.DATE`. A `DATE` in an extension record (`0 _EVDEF BIRT` / `1 DATE Y`) or below an
+extension structure (`1 _MILT` / `2 DATE Y`), or a typed event (other than a 7.0 `NO` assertion) or attribute of an
+underscore-prefixed type, is not checked by this or the written-form checks below: its
+extension defines its payload. `ValidateAll`, `Validate`, `QualityReport` and the streaming validator's
 `ValidateRecord` (on every record type) run this check; `ValidateDateLogic` does not.
 
 In a GEDCOM 7.0 document, a date that parses and is not `INVALID_DATE` is also compared
@@ -2264,19 +2282,20 @@ for raw, err := range parser.Records(charset.NewReader(file)) {
     if err != nil {
         return err
     }
-    for _, issue := range v.ValidateRecord(record) { // Immediate issues (date logic, structure)
+    for _, issue := range v.ValidateRecord(record) { // Immediate issues (dates, date logic, duplicate XRefs)
         fmt.Printf("[%s] %s\n", issue.Severity, issue.Message)
     }
 }
 
 // Check cross-references after all records processed
-finalIssues := v.Finalize()  // Orphaned reference detection
+finalIssues := v.Finalize()  // Pointers that name no record
 ```
 
-`ValidateRecord` reads the record's typed `Entity`. The streaming parsers yield
-raw lines only, so decode each record with `decoder.DecodeRecord` first (see
-[Typed Records](#typed-records)): a record holding only raw `Tags` is
-registered as declared and has its `DATE` lines checked, but nothing else in it is checked.
+`ValidateRecord` reads the record's typed `Entity` and its raw `Tags`. The
+streaming parsers yield raw lines only, so decode each record with
+`decoder.DecodeRecord` first (see [Typed Records](#typed-records)): a record
+holding only raw `Tags` has its `DATE` lines and raw pointers checked, but no
+typed pointers or date logic.
 
 Set `StreamingOptions.Version` to the document's GEDCOM version: the streaming
 validator never sees the header, and `Finalize` needs it to treat `@VOID@` as
@@ -2284,10 +2303,20 @@ the 7.0 null pointer (never orphaned) or as a 5.5/5.5.1 identifier that must be
 declared. Left empty, `@VOID@` is taken as the null pointer.
 
 **Two-Phase Validation**:
-- **Immediate**: Date logic errors (death before birth), `INVALID_DATE` on every record type (as `ValidateAll` reports it), and `DATE_CASE`, `DATE_LEADING_ZERO` and `DATE_V5_FORM` when `Version` is 7.0, structural issues detected per-record
-- **Deferred**: Cross-reference validation (orphaned FAMC, FAMS, HUSB, WIFE, CHIL, SOUR, ASSO, REPO, NOTE) in `Finalize()`. Note pointers are checked on individual, family and source records and on every typed structure below them that carries notes -- names, events, attributes, source citations, LDS ordinances, change and creation dates, FAMC/FAMS links, ASSO, OBJE links, PLAC and REPO links; `Details["field"]` locates each (e.g. `Events[0].PlaceDetail.NoteXRefs[0]`)
+- **Immediate**: `DUPLICATE_XREF`, `DUPLICATE_HEAD` and `CONTENT_AFTER_TRLR`; `INVALID_DATE` on every record type, and `DATE_CASE`, `DATE_LEADING_ZERO` and `DATE_V5_FORM` when `Version` is 7.0; and on an individual the date logic of that individual alone, `DEATH_BEFORE_BIRTH`, `IMPOSSIBLE_AGE`, `BURIAL_BEFORE_DEATH` and `CHRISTENING_BEFORE_BIRTH`
+- **Deferred**: in `Finalize()`, each typed `FAMC`, `FAMS`, `SOUR` (on an individual), `HUSB`, `WIFE` and `CHIL` that names no record of the kind it must, under its `ORPHANED_*` code, and every other pointer in the raw `Tags` that names no record, as `BROKEN_XREF`, each with the line of the pointer; then `MISSING_TRLR` and `MISSING_HEAD`
 
-**Note**: Parent-child date logic checks (child born before parent) require a complete document and are not supported in streaming mode.
+For these checks the streaming validator reports what `ValidateAll` reports on
+the same file: the same code for the same record and line, which a test holds
+over every testdata file. The rest of `ValidateAll` needs the whole document or
+is not a per-record conformance check, and does not run in streaming mode: the
+header and encoding checks (`MISSING_SUBM`, `INVALID_ENCODING_FOR_VERSION`,
+`BANNED_CONTROL_CHARACTER`), date logic across records (`CHILD_BEFORE_PARENT`,
+`MARRIAGE_BEFORE_BIRTH`, `UNREASONABLE_PARENT_AGE`, `MARRIAGE_AFTER_DEATH`,
+`BIRTH_AFTER_PARENT_DEATH`, `ANCESTRY_CYCLE`), the `UNRECIPROCATED_*`
+codes, `MISSING_NAME`, `EMPTY_FAMILY`, `XREF_TOO_LONG`,
+`OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, duplicate detection and the opt-in
+checks.
 
 **Memory**: O(declared XRefs) not O(records) - keeps each declared XRef once, compactly, and only the references to XRefs not yet declared; a reference to a record already seen is checked and dropped. About 136 MB peak RSS for a 1.5 M-record file (see `docs/guides/performance.md`).
 

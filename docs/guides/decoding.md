@@ -82,6 +82,12 @@ Parse-level errors (severity: ERROR):
 | `INVALID_XREF` | Cross-reference identifier that is malformed (contains a space in a document whose header does not declare GEDCOM 5.5 or 5.5.1, contains a tab or other whitespace in any version, or has no closing `@`) or that the grammar forbids where it appears (`0 @X1@ HEAD`, `0 @X1@ TRLR`); the line is kept as a record wherever recovery is possible — see [FEATURES.md](../../FEATURES.md#lenient-parsing--diagnostics) |
 | `INVALID_ENCODING` | Byte that is not valid UTF-8 in input read as UTF-8 (declared `UTF-8` or `ASCII`, or no recognized `CHAR`); replaced with U+FFFD and decoding continues. One per byte, up to `MaxInvalidEncodingDiagnostics` (100), then one diagnostic counting the rest; the message names the byte and its column |
 | `DUPLICATE_XREF` | A level-0 record redefines an XRef an earlier record defined; both records are kept and `XRefMap` resolves to the first. The validator reports it too: see [Diagnostics and Validation Issues](#diagnostics-and-validation-issues) |
+| `MISSING_HEAD` | The file has no `0 HEAD` line (empty input, or a file that starts mid-way); `Line` 0. The header is empty, so the file declares no version |
+| `DUPLICATE_HEAD` | A second `0 HEAD` line, on that line; its lines are read into the one header |
+| `MISSING_TRLR` | The file has no `0 TRLR` line, the usual mark of a truncated file; `Line` 0, and the message names the last line |
+| `CONTENT_AFTER_TRLR` | Lines after the first `0 TRLR`, reported once, on the first of them; a record there is kept, a line subordinate to `TRLR` is not |
+
+The last four describe a whole file, so `DecodeRecords` and `DecodeHeader` do not report them, nor does a decode whose every line was rejected. `StreamingValidator` reports the same codes for a streamed file (see [Diagnostics and Validation Issues](#diagnostics-and-validation-issues)).
 
 Parse-level warnings (severity: WARNING):
 
@@ -165,8 +171,11 @@ A finding can appear both in `DecodeResult.Diagnostics` and in the validator's
 result (`ValidateAll`, `QualityReport`, `StreamingValidator`). The only code for
 which it can is `DUPLICATE_XREF`: the decoder reports a redefined XRef where it
 reads it, and the validator reports the same record on the same line, because it
-also covers documents built in code or decoded in strict mode. Every other code
-comes from one package only. One finding is reported by both under different
+also covers documents built in code or decoded in strict mode. The file-structure
+codes (`MISSING_HEAD`, `DUPLICATE_HEAD`, `MISSING_TRLR`, `CONTENT_AFTER_TRLR`)
+come from the decoder for a decoded file and from `StreamingValidator` for a
+streamed one, never from `ValidateAll`, so the two lists share them only when one
+file is both decoded and streamed. Every other code comes from one package only. One finding is reported by both under different
 codes: a `DATE` that `gedcom.ParseDate` cannot read is the decoder's
 `INVALID_VALUE` (or `NONSTANDARD_DATE`, for an English date it read) and the
 validator's `INVALID_DATE`, so a caller that validates without reading the

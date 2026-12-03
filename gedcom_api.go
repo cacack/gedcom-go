@@ -298,7 +298,13 @@ func ValidateAllWithOptions(doc *Document, opts *ValidateOptions) []Issue {
 // sharedFindingCodes are the codes the decoder and the validator both report,
 // under the same string, for the same defect. [WithoutDiagnosed] removes that
 // overlap; TestSharedFindingCodes fails when the packages gain another.
-var sharedFindingCodes = []string{validator.CodeDuplicateXRef}
+var sharedFindingCodes = []string{
+	validator.CodeDuplicateXRef,
+	validator.CodeMissingHEAD,
+	validator.CodeDuplicateHEAD,
+	validator.CodeMissingTRLR,
+	validator.CodeContentAfterTRLR,
+}
 
 // WithoutDiagnosed returns issues without the findings diagnostics already
 // holds, for a caller that reports a decode's diagnostics and the decoded
@@ -306,15 +312,19 @@ var sharedFindingCodes = []string{validator.CodeDuplicateXRef}
 //
 // The decoder and the validator each report a redefined XRef as
 // DUPLICATE_XREF ([decoder.CodeDuplicateXRef], [validator.CodeDuplicateXRef]),
-// the one code they share, so the two lists hold one finding each for the same
-// line. An issue is dropped when its code is DUPLICATE_XREF and a diagnostic
-// has that code on the issue's LineNumber for the issue's RecordXRef (a
-// diagnostic with no XRef, as [decoder.NewDiagnostic] builds, matches on the
-// line alone). Every other issue is kept, in order: one with no line (a
-// record built in code), one for a record given another XRef after decoding,
-// and one the decoder did not report, as when the document was never
-// decoded, was decoded in strict mode, or [DecodeOptions.MaxDiagnostics] cut
-// the diagnostic off.
+// the one code [validator.Validator.ValidateAll] shares with them, so the two
+// lists hold one finding each for the same line. The file-structure codes
+// ([validator.CodeMissingHEAD] and the rest) are shared too, but only
+// [validator.StreamingValidator] reports them. An issue is dropped when its
+// code is a shared one and a diagnostic has that code on the issue's
+// LineNumber for the issue's RecordXRef (a diagnostic with no XRef, as
+// [decoder.NewDiagnostic] builds, matches on the line alone). MISSING_HEAD
+// and MISSING_TRLR, which concern the whole file, have no line on either
+// side and match on the code alone. Every other issue is kept, in order: one
+// with no line (a record built in code), one for a record given another XRef
+// after decoding, and one the decoder did not report, as when the document
+// was never decoded, was decoded in strict mode, or
+// [DecodeOptions.MaxDiagnostics] cut the diagnostic off.
 //
 // issues is not modified. Pass the diagnostics of the decode that produced
 // the validated document; lines from another file would match by accident.
@@ -332,7 +342,8 @@ func WithoutDiagnosed(issues []Issue, diagnostics decoder.Diagnostics) []Issue {
 	}
 	kept := make([]Issue, 0, len(issues))
 	for _, issue := range issues {
-		if issue.LineNumber > 0 &&
+		wholeFile := issue.Code == validator.CodeMissingHEAD || issue.Code == validator.CodeMissingTRLR
+		if (issue.LineNumber > 0 || wholeFile) &&
 			(diagnosed[finding{issue.Code, issue.LineNumber, issue.RecordXRef}] ||
 				diagnosed[finding{issue.Code, issue.LineNumber, ""}]) {
 			continue

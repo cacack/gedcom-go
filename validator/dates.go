@@ -16,6 +16,7 @@ package validator
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,6 +57,12 @@ import (
 // ParsedDate is read from the Date string, which is what the encoder writes.
 // Raw tags are authoritative where present, as the encoder writes them
 // verbatim. The header is checked the same way, with an empty RecordXRef.
+//
+// A DATE in an extension record (an underscore-prefixed record type such as
+// RootsMagic's _EVDEF) or below an extension structure (an
+// underscore-prefixed tag on its path) is not checked: its extension defines
+// its payload, which need not be a GEDCOM date, as the grammar check skips
+// extension subtrees too.
 func validateDates(doc *gedcom.Document) []Issue {
 	var issues []Issue
 	var version gedcom.Version
@@ -77,7 +84,7 @@ func validateDates(doc *gedcom.Document) []Issue {
 // does, under the document's version; a nil record is skipped. The
 // StreamingValidator calls it per record, with StreamingOptions.Version.
 func appendRecordDateIssues(issues []Issue, version gedcom.Version, record *gedcom.Record) []Issue {
-	if record == nil {
+	if record == nil || isExtensionTag(string(record.Type)) {
 		return issues
 	}
 	if len(record.Tags) > 0 {
@@ -88,7 +95,8 @@ func appendRecordDateIssues(issues []Issue, version gedcom.Version, record *gedc
 
 // appendRawDateIssues checks every DATE tag in tags, tracking the path of
 // enclosing tags so the issue can name the tag that holds the date. holder
-// is the tag reported for a level-1 DATE: the record type, or HEAD.
+// is the tag reported for a level-1 DATE: the record type, or HEAD. A DATE
+// with an extension tag on its path is skipped.
 func appendRawDateIssues(issues []Issue, version gedcom.Version, recordXRef, holder string, tags []*gedcom.Tag) []Issue {
 	var path []string
 	for _, tag := range tags {
@@ -99,7 +107,7 @@ func appendRawDateIssues(issues []Issue, version gedcom.Version, recordXRef, hol
 			path = path[:tag.Level-1]
 		}
 		path = append(path, tag.Tag)
-		if tag.Tag != "DATE" {
+		if tag.Tag != "DATE" || slices.ContainsFunc(path, isExtensionTag) {
 			continue
 		}
 		tagHolder := holder
@@ -113,7 +121,10 @@ func appendRawDateIssues(issues []Issue, version gedcom.Version, recordXRef, hol
 }
 
 // appendTypedDateIssues checks the ParsedDates of an individual's or
-// family's events, attributes and LDS ordinances.
+// family's events, attributes and LDS ordinances, skipping one whose type is
+// an extension tag, as appendRawDateIssues skips its subtree. A negative
+// event is still checked: it is written as a standard NO structure whose
+// payload names the type, so its DATE is not below an extension tag.
 func appendTypedDateIssues(issues []Issue, version gedcom.Version, record *gedcom.Record) []Issue {
 	var events []*gedcom.Event
 	var attributes []*gedcom.Attribute
@@ -124,17 +135,17 @@ func appendTypedDateIssues(issues []Issue, version gedcom.Version, record *gedco
 		events, attributes, ordinances = fam.Events, fam.Attributes, fam.LDSOrdinances
 	}
 	for _, e := range events {
-		if e != nil {
+		if e != nil && (e.IsNegative || !isExtensionTag(string(e.Type))) {
 			issues = appendDateValueIssue(issues, version, record.XRef, string(e.Type), string(e.Type)+".DATE", false, e.ParsedDate, e.Date, 0)
 		}
 	}
 	for _, a := range attributes {
-		if a != nil {
+		if a != nil && !isExtensionTag(string(a.Type)) {
 			issues = appendDateValueIssue(issues, version, record.XRef, string(a.Type), string(a.Type)+".DATE", false, a.ParsedDate, a.Date, 0)
 		}
 	}
 	for _, o := range ordinances {
-		if o != nil {
+		if o != nil && !isExtensionTag(string(o.Type)) {
 			issues = appendDateValueIssue(issues, version, record.XRef, string(o.Type), string(o.Type)+".DATE", false, o.ParsedDate, o.Date, 0)
 		}
 	}

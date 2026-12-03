@@ -48,7 +48,11 @@ func (s Severity) String() string {
 // MARRIAGE_BEFORE_BIRTH) are SeverityError when gedcom.Date.Bounds proves the
 // order and SeverityWarning when the dates are too imprecise to prove it, or
 // when either date is approximate (ABT, CAL or EST). An INT date counts as
-// exact. Under StrictnessRelaxed, ValidateAll, ValidateDateLogic and
+// exact. The four event-order codes (BURIAL_BEFORE_DEATH,
+// CHRISTENING_BEFORE_BIRTH, MARRIAGE_AFTER_DEATH, BIRTH_AFTER_PARENT_DEATH)
+// are reported only when Bounds proves the order: SeverityError, or
+// SeverityWarning when either date is approximate. A burial dated "1850"
+// against a death on "5 MAR 1850" is not reported. Under StrictnessRelaxed, ValidateAll, ValidateDateLogic and
 // StreamingValidator drop the SeverityWarning findings; QualityReport ignores
 // Strictness and keeps them.
 const (
@@ -120,6 +124,28 @@ const (
 	// CodeUnreasonableParentAge indicates a parent's age at child's birth is implausible.
 	// Used when parent is too young (e.g., <12) or too old (e.g., mother >55, father >90).
 	CodeUnreasonableParentAge = "UNREASONABLE_PARENT_AGE"
+
+	// CodeBurialBeforeDeath indicates a burial (BURI) or cremation (CREM)
+	// dated before the person's death.
+	CodeBurialBeforeDeath = "BURIAL_BEFORE_DEATH"
+
+	// CodeChristeningBeforeBirth indicates a christening (CHR) or baptism
+	// (BAPM) dated before the person's birth.
+	CodeChristeningBeforeBirth = "CHRISTENING_BEFORE_BIRTH"
+
+	// CodeMarriageAfterDeath indicates a marriage dated after the death of
+	// one of its spouses.
+	CodeMarriageAfterDeath = "MARRIAGE_AFTER_DEATH"
+
+	// CodeBirthAfterParentDeath indicates a child born after their birth
+	// mother's death, or more than 300 days (about ten months) after their
+	// birth father's.
+	CodeBirthAfterParentDeath = "BIRTH_AFTER_PARENT_DEATH"
+
+	// CodeAncestryCycle indicates a person who is their own ancestor: their
+	// parent links lead back to them, as when one person is both HUSB and
+	// CHIL of the same family. Always SeverityError.
+	CodeAncestryCycle = "ANCESTRY_CYCLE"
 )
 
 // Error codes for cross-reference validation.
@@ -202,8 +228,8 @@ const (
 	// after the first, with that record's line; the message names the line
 	// of the first definition, which Document.XRefMap resolves pointers to.
 	//
-	// It is the one code the decoder reports too (decoder.CodeDuplicateXRef),
-	// for the same record and line: see "Overlap with decode diagnostics" in
+	// It is the one code ValidateAll shares with the decoder
+	// (decoder.CodeDuplicateXRef), for the same record and line: see "Overlap with decode diagnostics" in
 	// the package documentation.
 	CodeDuplicateXRef = "DUPLICATE_XREF"
 )
@@ -266,8 +292,33 @@ const (
 const (
 	// CodeMissingSUBM indicates the header is missing a required SUBM (Submitter) reference.
 	// GEDCOM 5.5 and 5.5.1 require exactly one SUBM reference with cardinality {1:1}.
-	// GEDCOM 7.0 made SUBM optional.
+	// GEDCOM 7.0 made SUBM optional. A decoded header is held to the version
+	// it declares, so a file declaring none (no HEAD, or no HEAD.GEDC.VERS)
+	// is not reported; see [HeaderValidator.ValidateHeader].
 	CodeMissingSUBM = "MISSING_SUBM"
+)
+
+// Error codes for file structure, reported by [StreamingValidator] for a
+// streamed file's HEAD and TRLR records, which a decoded Document does not
+// keep in Records. A decode reports the same codes for a whole file
+// (decoder.CodeMissingHEAD and the rest), so ValidateAll does not. Each is a
+// SeverityError.
+const (
+	// CodeMissingHEAD indicates a stream with a TRLR record and no HEAD
+	// record. It has no line.
+	CodeMissingHEAD = "MISSING_HEAD"
+
+	// CodeDuplicateHEAD indicates a second HEAD record, on its line; the
+	// message names the first.
+	CodeDuplicateHEAD = "DUPLICATE_HEAD"
+
+	// CodeMissingTRLR indicates a stream with a HEAD record and no TRLR
+	// record, the usual mark of a truncated file. It has no line.
+	CodeMissingTRLR = "MISSING_TRLR"
+
+	// CodeContentAfterTRLR indicates a record after the first TRLR record,
+	// or a line subordinate to it, reported once, on the first such line.
+	CodeContentAfterTRLR = "CONTENT_AFTER_TRLR"
 )
 
 // Error codes for XRef validation.
@@ -414,11 +465,13 @@ type Issue struct {
 	// when the check has no single line in hand.
 	//
 	// 0 is common and is not a defect. Checks that compare whole entities
-	// (date logic, duplicate detection) or the document as a whole (a missing
-	// header SUBM) have no single line to point at, and the typed Header
-	// fields are not attributed to one. Codes raised while walking raw tags --
-	// the custom-tag and control-character checks, the XRef-length check, and
-	// the broken-pointer and record-structure checks -- do carry it.
+	// (duplicate detection) have no single line to point at, and the typed
+	// Header fields are not attributed to one. Codes raised while walking raw
+	// tags -- the custom-tag and control-character checks, the XRef-length
+	// check, and the broken-pointer and record-structure checks -- do carry
+	// it. The date-logic codes carry the line of the event they are about
+	// (see DateLogicValidator) and MISSING_SUBM the "0 HEAD" line, when the
+	// document was decoded; a hand-built one has no lines, so they report 0.
 	//
 	// Do not read 0 as "line 1".
 	LineNumber int

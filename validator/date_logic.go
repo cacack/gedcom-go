@@ -7,6 +7,18 @@
 //   - Marriage before birth
 //   - Impossible ages (e.g., >120 years)
 //   - Unreasonable parent ages at child's birth
+//   - Burial before death, christening before birth, marriage after death and
+//     birth after a parent's death (event_order.go)
+//   - A person who is their own ancestor (ancestry_cycle.go)
+//
+// Each issue carries the line of the event that comes too early or too late,
+// read from Event.LineNumber: the death for DEATH_BEFORE_BIRTH and
+// IMPOSSIBLE_AGE, the child's birth for CHILD_BEFORE_PARENT,
+// UNREASONABLE_PARENT_AGE and BIRTH_AFTER_PARENT_DEATH, the marriage for
+// MARRIAGE_BEFORE_BIRTH and MARRIAGE_AFTER_DEATH, and the burial or
+// christening for BURIAL_BEFORE_DEATH and CHRISTENING_BEFORE_BIRTH. An event
+// not read from a file has none, so the issue's LineNumber is then 0.
+// ANCESTRY_CYCLE carries the individual's record line.
 
 package validator
 
@@ -93,10 +105,15 @@ func (v *DateLogicValidator) validate(ctx context.Context, doc *gedcom.Document)
 		}
 		issues = append(issues, v.ValidateIndividual(doc, ind)...)
 	}
+	if ctx.Err() == nil {
+		issues = append(issues, checkAncestryCycles(ctx, doc)...)
+	}
 	return issues
 }
 
-// ValidateIndividual runs all date logic validations on a single individual.
+// ValidateIndividual runs the per-individual date logic checks on a single
+// individual. The ancestry cycle check (CodeAncestryCycle) needs the whole document and is
+// run only by Validate.
 func (v *DateLogicValidator) ValidateIndividual(doc *gedcom.Document, ind *gedcom.Individual) []Issue {
 	if ind == nil {
 		return nil
@@ -122,6 +139,13 @@ func (v *DateLogicValidator) ValidateIndividual(doc *gedcom.Document, ind *gedco
 
 	// Check reasonable parent age
 	issues = append(issues, v.checkReasonableParentAge(doc, ind)...)
+
+	// Check event order: burial, christening, marriage and birth against
+	// death and birth
+	issues = append(issues, v.checkBurialBeforeDeath(ind)...)
+	issues = append(issues, v.checkChristeningBeforeBirth(ind)...)
+	issues = append(issues, v.checkMarriageAfterDeath(doc, ind)...)
+	issues = append(issues, v.checkBirthAfterParentDeath(doc, ind)...)
 
 	return issues
 }
@@ -150,6 +174,7 @@ func (v *DateLogicValidator) checkDeathBeforeBirth(ind *gedcom.Individual) *Issu
 			fmt.Sprintf("death date (%s) is %s birth date (%s)", deathDate.Original, orderVerb(severity), birthDate.Original),
 			ind.XRef,
 		).
+			WithLineNumber(ind.DeathEvent().LineNumber).
 			WithDetail("birth_date", birthDate.Original).
 			WithDetail("death_date", deathDate.Original)
 		return &issue
@@ -187,6 +212,7 @@ func (v *DateLogicValidator) checkChildBeforeParent(doc *gedcom.Document, ind *g
 				fmt.Sprintf("child born (%s) %s parent born (%s)", childBirth.Original, orderVerb(severity), parentBirth.Original),
 				ind.XRef,
 			).
+				WithLineNumber(ind.BirthEvent().LineNumber).
 				WithRelatedXRef(parent.XRef).
 				WithDetail("child_birth", childBirth.Original).
 				WithDetail("parent_birth", parentBirth.Original)
@@ -236,6 +262,7 @@ func (v *DateLogicValidator) checkMarriageBeforeBirth(doc *gedcom.Document, ind 
 					fmt.Sprintf("marriage date (%s) is %s birth date (%s)", marriageDate.Original, orderVerb(severity), birthDate.Original),
 					ind.XRef,
 				).
+					WithLineNumber(event.LineNumber).
 					WithRelatedXRef(fam.XRef).
 					WithDetail("birth_date", birthDate.Original).
 					WithDetail("marriage_date", marriageDate.Original)
@@ -325,6 +352,7 @@ func (v *DateLogicValidator) checkReasonableAge(ind *gedcom.Individual) *Issue {
 				prefix, years, v.config.MaxReasonableAge),
 			ind.XRef,
 		).
+			WithLineNumber(ind.DeathEvent().LineNumber).
 			WithDetail("age", fmt.Sprintf("%d", years)).
 			WithDetail("max_age", fmt.Sprintf("%d", v.config.MaxReasonableAge)).
 			WithDetail("birth_date", birthDate.Original).
@@ -388,6 +416,7 @@ func (v *DateLogicValidator) checkReasonableParentAge(doc *gedcom.Document, ind 
 					prefix, parentAge, v.config.MinParentAge),
 				ind.XRef,
 			).
+				WithLineNumber(child.BirthEvent().LineNumber).
 				WithRelatedXRef(child.XRef).
 				WithDetail("parent_age", fmt.Sprintf("%d", parentAge)).
 				WithDetail("min_age", fmt.Sprintf("%d", v.config.MinParentAge)).
@@ -409,6 +438,7 @@ func (v *DateLogicValidator) checkReasonableParentAge(doc *gedcom.Document, ind 
 					parentType, prefix, parentAge, maxParentAge),
 				ind.XRef,
 			).
+				WithLineNumber(child.BirthEvent().LineNumber).
 				WithRelatedXRef(child.XRef).
 				WithDetail("parent_age", fmt.Sprintf("%d", parentAge)).
 				WithDetail("max_age", fmt.Sprintf("%d", maxParentAge)).

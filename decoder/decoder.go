@@ -259,11 +259,18 @@ func decode(r io.Reader, opts *DecodeOptions, collect bool, target *gedcom.Docum
 			}
 		}
 		// No valid lines parsed - return empty document with diagnostics
+		// DetectedEncoding is set as for any decoded header: the validator
+		// tells a decoded header from one built in memory by it.
 		doc := &gedcom.Document{
 			XRefMap: make(map[string]*gedcom.Record),
-			Header:  &gedcom.Header{Version: detectedVersion},
+			Header:  &gedcom.Header{Version: detectedVersion, DetectedEncoding: headerEncoding(detection.Applied)},
 			Trailer: &gedcom.Trailer{},
 			Layout:  layout,
+		}
+		// Empty input has no header or trailer. A file whose every line was
+		// rejected is reported by those lines' diagnostics instead.
+		if target == nil && collect && budget != nil && firstParseErr == nil {
+			diagnostics = append(diagnostics, structureDiagnostics(nil)...)
 		}
 		result := &DecodeResult{
 			Document:    doc,
@@ -321,6 +328,12 @@ func decode(r io.Reader, opts *DecodeOptions, collect bool, target *gedcom.Docum
 	// Convert raw tags to proper entity types
 	if err := populateEntities(opts.Context, doc, collector); err != nil {
 		return nil, err
+	}
+
+	if target == nil && collector.collecting() {
+		for _, d := range structureDiagnostics(lines) {
+			collector.add(d)
+		}
 	}
 
 	// Merge entity-level diagnostics with parser diagnostics
@@ -605,6 +618,9 @@ func buildHeader(doc *gedcom.Document, lines []*parser.Line, ver gedcom.Version,
 		// keeps it as an ordinary record and reports it.
 		if line.Level == 0 && line.Tag == "HEAD" && line.XRef == "" {
 			inHead = true
+			if doc.Header.LineNumber == 0 {
+				doc.Header.LineNumber = line.LineNumber
+			}
 			continue
 		}
 

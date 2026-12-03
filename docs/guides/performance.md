@@ -413,12 +413,12 @@ of a streaming pass.
 
 `ValidateRecord` needs each record's typed `Entity`: feed it records from
 `decoder.DecodeRecord` (see [Typed Streaming](#typed-streaming-decoderdecoderecord)).
-A record built from raw lines alone is registered as declared but nothing in
-it is checked, so a pipeline that skips `DecodeRecord` reports no issues.
+A record built from raw lines alone has its dates and raw pointers checked,
+but not its typed pointers or date logic.
 
-Stream validator memory scales with the number of declared XRefs, plus the references to XRefs not yet declared (needed for orphan-reference detection at `Finalize()`), not with total record count. Each distinct XRef is stored once, in a few dozen bytes; a reference to a record already seen is checked at once and not kept; and a forward reference is kept as three integers until its record arrives. A file that writes all individuals before all families therefore holds every individual-to-family reference until the families come. [Large-File Measurements](#large-file-measurements) has the figures for a 1.5 M-record file.
+Stream validator memory scales with the number of declared XRefs, plus the references to XRefs not yet declared (needed for orphan-reference detection at `Finalize()`), not with total record count. Each distinct XRef is stored once, in a few dozen bytes; a reference to a record already seen is checked at once and not kept; and a forward reference is kept as four 32-bit integers until its record arrives. A file that writes all individuals before all families therefore holds every individual-to-family reference until the families come. [Large-File Measurements](#large-file-measurements) has the figures for a 1.5 M-record file.
 
-Streaming validation currently covers Individual and Family records fully and collects cross-references from Source records; Repository, Note, Multimedia Object, and Submitter records are not validated in streaming mode — use batch `validator.Validate()` if you need coverage for those types.
+Streaming validation checks every record's dates and pointers, and the date logic of each individual alone, reporting what `ValidateAll` reports for those checks; the checks that need the whole document do not run in streaming mode (see [Streaming Validator](../../FEATURES.md#streaming-validator)) — use batch `validator.ValidateAll()` if you need them.
 
 ### Incremental Parser
 

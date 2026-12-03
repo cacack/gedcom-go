@@ -72,9 +72,34 @@ const substructureNotesGEDCOM = `0 HEAD
 0 TRLR
 `
 
+// noteLoc is where a dangling note pointer is: its record and line.
+type noteLoc struct {
+	record string
+	line   int
+}
+
+// danglingNotes returns the record and line of each issue, keyed by the
+// pointer, failing on any issue that is not a BROKEN_XREF from a NOTE tag or
+// that repeats a pointer.
+func danglingNotes(t *testing.T, issues []Issue) map[string]noteLoc {
+	t.Helper()
+	got := map[string]noteLoc{}
+	for _, iss := range issues {
+		if iss.Code != CodeBrokenXRef || iss.Details["tag"] != "NOTE" {
+			t.Errorf("unexpected issue %s", iss.String())
+			continue
+		}
+		if prev, dup := got[iss.RelatedXRef]; dup {
+			t.Errorf("%s reported twice: %v and line %d", iss.RelatedXRef, prev, iss.LineNumber)
+		}
+		got[iss.RelatedXRef] = noteLoc{iss.RecordXRef, iss.LineNumber}
+	}
+	return got
+}
+
 // TestStreamingValidator_SubstructureNotePointers guards #535: a dangling note
-// pointer is reported wherever a typed note pointer can appear, not only on a
-// record's own NoteXRefs, and the issue's field locates it below the record.
+// pointer is reported wherever a note pointer can appear, not only on a
+// record's own NoteXRefs, with the line of the pointer (#1028).
 func TestStreamingValidator_SubstructureNotePointers(t *testing.T) {
 	doc, err := decoder.Decode(strings.NewReader(substructureNotesGEDCOM))
 	if err != nil {
@@ -88,38 +113,27 @@ func TestStreamingValidator_SubstructureNotePointers(t *testing.T) {
 		}
 	}
 
-	type loc struct{ record, field string }
-	got := map[string]loc{}
-	for _, iss := range sv.Finalize() {
-		if iss.Code != "ORPHANED_NOTE" {
-			t.Errorf("unexpected issue %s", iss.String())
-			continue
-		}
-		if prev, dup := got[iss.RelatedXRef]; dup {
-			t.Errorf("%s reported twice: %v and %s", iss.RelatedXRef, prev, iss.Details["field"])
-		}
-		got[iss.RelatedXRef] = loc{iss.RecordXRef, iss.Details["field"]}
-	}
+	got := danglingNotes(t, sv.Finalize())
 
-	want := map[string]loc{
-		"@NX1@":  {"@I1@", "ChildInFamilies[0].NoteXRefs[0]"},
-		"@NX2@":  {"@I1@", "SpouseInFamilies[0].NoteXRefs[1]"},
-		"@NX3@":  {"@I1@", "Associations[0].NoteXRefs[0]"},
-		"@NX4@":  {"@I1@", "Media[0].NoteXRefs[0]"},
-		"@NX5@":  {"@I1@", "Events[0].PlaceDetail.NoteXRefs[0]"},
-		"@NX6@":  {"@I1@", "Events[0].Media[0].NoteXRefs[0]"},
-		"@NX7@":  {"@I1@", "Events[0].Associations[0].NoteXRefs[0]"},
-		"@NX8@":  {"@I1@", "Attributes[0].PlaceDetail.NoteXRefs[0]"},
-		"@NX9@":  {"@F1@", "Media[0].NoteXRefs[0]"},
-		"@NX10@": {"@F1@", "Events[0].PlaceDetail.NoteXRefs[0]"},
-		"@NX11@": {"@S1@", "RepositoryLinks[0].NoteXRefs[0]"},
-		"@NX12@": {"@S1@", "Media[0].NoteXRefs[0]"},
-		"@NX13@": {"@S1@", "Data.Events[0].PlaceDetail.NoteXRefs[0]"},
-		"@NX14@": {"@S1@", "Data.NoteXRefs[0]"},
-		"@NX15@": {"@I3@", "SourceCitations[0].Media[0].NoteXRefs[0]"},
+	want := map[string]noteLoc{
+		"@NX1@":  {"@I1@", 8},
+		"@NX2@":  {"@I1@", 11},
+		"@NX3@":  {"@I1@", 14},
+		"@NX4@":  {"@I1@", 16},
+		"@NX5@":  {"@I1@", 19},
+		"@NX6@":  {"@I1@", 21},
+		"@NX7@":  {"@I1@", 23},
+		"@NX8@":  {"@I1@", 26},
+		"@NX9@":  {"@F1@", 32},
+		"@NX10@": {"@F1@", 35},
+		"@NX11@": {"@S1@", 39},
+		"@NX12@": {"@S1@", 41},
+		"@NX13@": {"@S1@", 45},
+		"@NX14@": {"@S1@", 46},
+		"@NX15@": {"@I3@", 50},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("orphaned NOTE issues =\n  %v\nwant\n  %v", got, want)
+		t.Errorf("dangling NOTE issues =\n  %v\nwant\n  %v", got, want)
 	}
 }
 
@@ -212,7 +226,7 @@ const ownerNotesGEDCOM = `0 HEAD
 
 // TestStreamingValidator_OwnerNotePointers guards #673: a dangling note
 // pointer owned by a name, event, attribute, source citation, LDS ordinance or
-// change date is reported, located below its record.
+// change date is reported, with the line of the pointer (#1028).
 func TestStreamingValidator_OwnerNotePointers(t *testing.T) {
 	doc, err := decoder.Decode(strings.NewReader(ownerNotesGEDCOM))
 	if err != nil {
@@ -226,46 +240,35 @@ func TestStreamingValidator_OwnerNotePointers(t *testing.T) {
 		}
 	}
 
-	type loc struct{ record, field string }
-	got := map[string]loc{}
-	for _, iss := range sv.Finalize() {
-		if iss.Code != "ORPHANED_NOTE" {
-			t.Errorf("unexpected issue %s", iss.String())
-			continue
-		}
-		if prev, dup := got[iss.RelatedXRef]; dup {
-			t.Errorf("%s reported twice: %v and %s", iss.RelatedXRef, prev, iss.Details["field"])
-		}
-		got[iss.RelatedXRef] = loc{iss.RecordXRef, iss.Details["field"]}
-	}
+	got := danglingNotes(t, sv.Finalize())
 
-	want := map[string]loc{
-		"@NY1@":  {"@I1@", "Names[0].NoteXRefs[0]"},
-		"@NY2@":  {"@I1@", "Names[0].SourceCitations[0].NoteXRefs[0]"},
-		"@NY3@":  {"@I1@", "SourceCitations[0].NoteXRefs[1]"},
-		"@NY4@":  {"@I1@", "Events[0].NoteXRefs[0]"},
-		"@NY5@":  {"@I1@", "Events[0].SourceCitations[0].NoteXRefs[0]"},
-		"@NY6@":  {"@I1@", "Attributes[0].NoteXRefs[0]"},
-		"@NY7@":  {"@I1@", "Attributes[0].SourceCitations[0].NoteXRefs[0]"},
-		"@NY8@":  {"@I1@", "Associations[0].SourceCitations[0].NoteXRefs[0]"},
-		"@NY9@":  {"@I1@", "LDSOrdinances[0].NoteXRefs[0]"},
-		"@NY10@": {"@I1@", "ChangeDate.NoteXRefs[0]"},
-		"@NY11@": {"@F1@", "SourceCitations[0].NoteXRefs[0]"},
-		"@NY12@": {"@F1@", "Events[0].NoteXRefs[0]"},
-		"@NY13@": {"@F1@", "LDSOrdinances[0].NoteXRefs[0]"},
-		"@NY14@": {"@F1@", "ChangeDate.NoteXRefs[0]"},
-		"@NY15@": {"@S1@", "ChangeDate.NoteXRefs[0]"},
-		"@NY16@": {"@I1@", "SexDetail.NoteXRefs[0]"},
-		"@NY17@": {"@I1@", "SexDetail.SourceCitations[0].NoteXRefs[0]"},
+	want := map[string]noteLoc{
+		"@NY1@":  {"@I1@", 7},
+		"@NY2@":  {"@I1@", 9},
+		"@NY3@":  {"@I1@", 16},
+		"@NY4@":  {"@I1@", 18},
+		"@NY5@":  {"@I1@", 20},
+		"@NY6@":  {"@I1@", 22},
+		"@NY7@":  {"@I1@", 24},
+		"@NY8@":  {"@I1@", 28},
+		"@NY9@":  {"@I1@", 30},
+		"@NY10@": {"@I1@", 33},
+		"@NY11@": {"@F1@", 39},
+		"@NY12@": {"@F1@", 41},
+		"@NY13@": {"@F1@", 43},
+		"@NY14@": {"@F1@", 46},
+		"@NY15@": {"@S1@", 51},
+		"@NY16@": {"@I1@", 11},
+		"@NY17@": {"@I1@", 13},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("orphaned NOTE issues =\n  %v\nwant\n  %v", got, want)
+		t.Errorf("dangling NOTE issues =\n  %v\nwant\n  %v", got, want)
 	}
 }
 
 // TestStreamingValidator_NotePointersAgreeWithBatch checks that, for every
 // dangling note pointer the decoder types (#535, #673), the streaming
-// validator reports the same (record, pointer) pairs as the batch validator.
+// validator reports the same (record, pointer, line) as the batch validator.
 func TestStreamingValidator_NotePointersAgreeWithBatch(t *testing.T) {
 	for name, src := range map[string]string{
 		"substructures": substructureNotesGEDCOM,
@@ -280,7 +283,7 @@ func TestStreamingValidator_NotePointersAgreeWithBatch(t *testing.T) {
 			batch := map[string]int{}
 			for _, iss := range New().ValidateAll(doc) {
 				if iss.Code == CodeBrokenXRef && iss.Details["tag"] == "NOTE" {
-					batch[iss.RecordXRef+" "+iss.RelatedXRef]++
+					batch[parityKey(&iss)]++
 				}
 			}
 
@@ -290,8 +293,8 @@ func TestStreamingValidator_NotePointersAgreeWithBatch(t *testing.T) {
 			}
 			streaming := map[string]int{}
 			for _, iss := range sv.Finalize() {
-				if iss.Code == "ORPHANED_NOTE" {
-					streaming[iss.RecordXRef+" "+iss.RelatedXRef]++
+				if iss.Code == CodeBrokenXRef && iss.Details["tag"] == "NOTE" {
+					streaming[parityKey(&iss)]++
 				}
 			}
 
@@ -302,9 +305,11 @@ func TestStreamingValidator_NotePointersAgreeWithBatch(t *testing.T) {
 	}
 }
 
-// TestStreamingValidator_OwnerNotePointers_HandBuilt covers the owners a
-// 5.5.1 file cannot carry (CREA) and checks that nil elements are skipped
-// rather than panicking (ADR 0007).
+// TestStreamingValidator_OwnerNotePointers_HandBuilt checks that nil
+// elements in hand-built records are skipped rather than panicking (ADR
+// 0007), and that a typed note pointer on a record with no raw Tags is not
+// reported: ValidateAll reads note pointers from the raw Tags only, and the
+// streaming validator reports what it does (#1028).
 func TestStreamingValidator_OwnerNotePointers_HandBuilt(t *testing.T) {
 	sv := NewStreamingValidator(StreamingOptions{})
 
@@ -330,16 +335,7 @@ func TestStreamingValidator_OwnerNotePointers_HandBuilt(t *testing.T) {
 	sv.ValidateRecord(&gedcom.Record{XRef: "@F1@", Type: gedcom.RecordTypeFamily, Entity: fam})
 	sv.ValidateRecord(&gedcom.Record{XRef: "@S1@", Type: gedcom.RecordTypeSource, Entity: src})
 
-	got := map[string]string{}
-	for _, iss := range sv.Finalize() {
-		got[iss.RecordXRef+" "+iss.RelatedXRef] = iss.Details["field"]
-	}
-	want := map[string]string{
-		"@I1@ @NX1@": "CreationDate.NoteXRefs[0]",
-		"@F1@ @NX2@": "CreationDate.NoteXRefs[0]",
-		"@S1@ @NX3@": "CreationDate.NoteXRefs[0]",
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("issues = %v, want %v", got, want)
+	if issues := sv.Finalize(); len(issues) != 0 {
+		t.Errorf("Finalize = %v, want none", issues)
 	}
 }

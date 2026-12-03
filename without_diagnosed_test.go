@@ -13,6 +13,7 @@ import (
 
 	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
+	"github.com/cacack/gedcom-go/v3/parser"
 	"github.com/cacack/gedcom-go/v3/validator"
 )
 
@@ -157,6 +158,54 @@ func TestWithoutDiagnosed_KeepsUndiagnosed(t *testing.T) {
 			}
 			if !slices.Equal(lines, tt.wantLines) {
 				t.Errorf("kept issue lines = %v, want %v", lines, tt.wantLines)
+			}
+		})
+	}
+}
+
+// TestWithoutDiagnosed_FileStructure pins that a file both decoded and
+// streamed reports each file-structure finding once (#1027): the line-0
+// MISSING_HEAD and MISSING_TRLR match on the code, and CONTENT_AFTER_TRLR
+// matches the diagnostic's line and XRef.
+func TestWithoutDiagnosed_FileStructure(t *testing.T) {
+	const head = "0 HEAD\n1 GEDC\n2 VERS 7.0\n"
+	for _, tc := range []struct {
+		name, input string
+		code        string
+	}{
+		{"truncated", head + "0 @I1@ INDI\n1 NAME A /B/\n", validator.CodeMissingTRLR},
+		{"headerless", "0 @I1@ INDI\n1 NAME A /B/\n0 TRLR\n", validator.CodeMissingHEAD},
+		{"second HEAD", head + "0 HEAD\n0 TRLR\n", validator.CodeDuplicateHEAD},
+		{"record after TRLR", head + "0 TRLR\n0 @I1@ INDI\n1 NAME A /B/\n", validator.CodeContentAfterTRLR},
+		{"line under TRLR", head + "0 TRLR\n1 NOTE x\n", validator.CodeContentAfterTRLR},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := DecodeWithDiagnostics(strings.NewReader(tc.input))
+			if err != nil {
+				t.Fatalf("DecodeWithDiagnostics: %v", err)
+			}
+			sv := validator.NewStreamingValidator(validator.StreamingOptions{})
+			var issues []Issue
+			for raw, err := range parser.Records(strings.NewReader(tc.input)) {
+				if err != nil {
+					t.Fatal(err)
+				}
+				rec, err := decoder.DecodeRecord(raw, "", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				issues = append(issues, sv.ValidateRecord(rec)...)
+			}
+			issues = append(issues, sv.Finalize()...)
+			if len(validator.FilterByCode(issues, tc.code)) != 1 {
+				t.Fatalf("streamed issues = %v, want one %s", issues, tc.code)
+			}
+			if got := validator.FilterByCode(WithoutDiagnosed(issues, result.Diagnostics), tc.code); len(got) != 0 {
+				t.Errorf("%s issues after WithoutDiagnosed = %v, diagnostics %v, want none",
+					tc.code, got, result.Diagnostics)
+			}
+			if got := validator.FilterByCode(WithoutDiagnosed(issues, nil), tc.code); len(got) != 1 {
+				t.Errorf("%s issues with no diagnostics = %v, want one kept", tc.code, got)
 			}
 		})
 	}

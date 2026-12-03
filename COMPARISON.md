@@ -104,8 +104,12 @@ GedcomSharp and ArmidaleSoftware/gedcom7 respectively.
 5. **Streaming.** Record-at-a-time parse, typed decode, validation and encoding.
 6. **Document operations.** Traversal, subset extraction, deep copy, merge and
    duplicate detection ([FEATURES.md](FEATURES.md#document-operations)).
-7. **Validation.** Structural, version-specific and semantic checks (death
-   before birth, child before parent, and others), plus a quality report.
+7. **Validation.** Structural, version-specific and semantic checks, plus a
+   quality report. The semantic checks are death before birth, child before
+   parent, marriage before birth, impossible age, unreasonable parent age,
+   burial before death, christening before birth, marriage after death, birth
+   after a parent's death, and a person who is their own ancestor
+   ([FEATURES.md](FEATURES.md#enhanced-data-validation)).
 8. **Published benchmarks.** Figures and the environment they were measured on
    live in [docs/guides/performance.md](docs/guides/performance.md).
 

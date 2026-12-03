@@ -242,14 +242,14 @@ func TestValidateEveryRepositoryLinkXRef(t *testing.T) {
 	for _, rec := range doc.Records {
 		sv.ValidateRecord(rec)
 	}
-	var orphaned []string
+	var streamed []string
 	for _, iss := range sv.Finalize() {
-		if iss.Details["reference_type"] == "REPO" {
-			orphaned = append(orphaned, iss.RelatedXRef+" "+iss.Details["field"])
+		if iss.Code == CodeBrokenXRef {
+			streamed = append(streamed, fmt.Sprintf("%s line %d", iss.RelatedXRef, iss.LineNumber))
 		}
 	}
-	if len(orphaned) != 1 || orphaned[0] != "@R998@ RepositoryLinks[1].XRef" {
-		t.Errorf("streaming orphaned REPO = %q, want [@R998@ RepositoryLinks[1].XRef]", orphaned)
+	if len(streamed) != 1 || streamed[0] != "@R998@ line 7" {
+		t.Errorf("streaming BROKEN_XREF = %q, want one for @R998@ on line 7", streamed)
 	}
 }
 

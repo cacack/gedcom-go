@@ -64,18 +64,21 @@ func validateBrokenXRefs(doc *gedcom.Document) []Issue {
 					continue
 				}
 			}
-			issues = append(issues, NewIssue(
-				SeverityError,
-				CodeBrokenXRef,
-				fmt.Sprintf("%s reference to non-existent record %s", tag.Tag, xref),
-				record.XRef,
-			).
-				WithRelatedXRef(xref).
-				WithLineNumber(tag.LineNumber).
-				WithDetail("tag", tag.Tag))
+			issues = append(issues, brokenXRef(record.XRef, tag.Tag, xref, tag.LineNumber))
 		}
 	}
 	return issues
+}
+
+// brokenXRef builds the error for a raw pointer, a tag at line in the record
+// recordXRef, that names no record: the issue [Validator.ValidateAll] and
+// [StreamingValidator.Finalize] both report.
+func brokenXRef(recordXRef, tag, xref string, line int) Issue {
+	return NewIssue(SeverityError, CodeBrokenXRef,
+		fmt.Sprintf("%s reference to non-existent record %s", tag, xref), recordXRef).
+		WithRelatedXRef(xref).
+		WithLineNumber(line).
+		WithDetail("tag", tag)
 }
 
 // pointerCounts counts, per tag and XRef, the level-1 pointers

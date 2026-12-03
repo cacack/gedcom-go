@@ -44,6 +44,7 @@ func TestDecodeHeader_MatchesWholeFile(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			want.Header.LineNumber = 0
 			for _, tag := range want.Header.Tags {
 				tag.LineNumber = 0
 			}
@@ -104,6 +105,9 @@ func TestDecodeHeader_Diagnostics(t *testing.T) {
 	}
 	if len(h.Tags) != 5 {
 		t.Fatalf("got %d tags, want 5", len(h.Tags))
+	}
+	if h.LineNumber != 0 {
+		t.Errorf("header LineNumber = %d, want 0", h.LineNumber)
 	}
 	for _, tag := range h.Tags {
 		if tag.LineNumber != 0 {
