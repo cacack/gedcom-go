@@ -86,9 +86,9 @@ const (
 	//
 	// Records keep doc1's order, followed by doc2's records doc1 lacks.
 	// Records without raw Tags are compared in full and never unioned,
-	// except one whose typed Entity writes no lines either, such as a
-	// family a bounded subset dropped every line from: it is a record
-	// with no lines, and is unioned as one.
+	// except one with no Entity, or one whose typed Entity writes no lines
+	// either, such as a family a bounded subset dropped every line from:
+	// it is a record with no lines, and is unioned as one.
 	// Headers are unioned as records are when their typed fields match
 	// and their lines differ only in such pointer lines; other headers
 	// are merged as the other strategies merge them.
