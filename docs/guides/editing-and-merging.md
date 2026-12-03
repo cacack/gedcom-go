@@ -220,7 +220,7 @@ if err != nil {
 - **The prefix is not checked.** Use one the document's version allows; for
   GEDCOM 7.0 that is uppercase letters, digits and `_`.
 
-To link the new media record from an individual, family or source record,
+To link the new media record from an individual, family, source or submitter record,
 append to its record-level media links and bring the raw tags in step:
 
 ```go
@@ -233,7 +233,7 @@ if err := encoder.SyncTags(doc); err != nil {
 }
 ```
 
-`Record.MediaLinks()` reads the same links, for any of the three record types,
+`Record.MediaLinks()` reads the same links, for any of the four record types,
 and reports with its second result whether the record type can carry them at
 all. Links deeper in a record, on an event or a source citation, are not
 included.
@@ -424,7 +424,11 @@ What to expect:
   and there is no `Tags.SOUR` entry beside it. Under the default policy a
   differing `DATE`, `SUBM` or `PLAC` is listed by tag. Two files from
   different recognized vendors also give a `Vendor` entry, for the document's
-  detected vendor, beside the `SourceSystem` one. doc2's
+  detected vendor, beside the `SourceSystem` one. `SourceSystem`,
+  `AncestryTreeID` and `Vendor` are read from `SOUR`, so they stay doc1's
+  whenever doc1 has a `SOUR` line, even an empty one, and doc2's are listed:
+  a file whose vendor is not recognized combined with an Ancestry one gives
+  a `Vendor` entry too. doc2's
   submitter record stays in `Records`; the header points at doc1's.
   A doc2 structure doc1 lacks, such as a `NOTE` or a `DEST`, is carried in
   unreported. To keep doc1's header alone, set
@@ -438,7 +442,11 @@ What to expect:
   documents' mappings. A tag the two map to different URIs keeps doc1's URI,
   so doc2's lines with that tag are now read under it; each such tag is listed
   as `Schema.<tag>` with doc1's URI as `Doc1` and doc2's as `Doc2`. Rename the
-  tag in doc2 first when the two meanings must stay apart.
+  tag in doc2 first when the two meanings must stay apart. Any other line of
+  doc2's `SCHMA` that the result does not hold is listed as `Tags.SCHMA`, one
+  entry per line with the line as `Doc2`: a level-2 line that is not a `TAG`,
+  a `TAG` that maps nothing, or a line beneath a `TAG` doc1 already maps that
+  doc1's `TAG` lacks. So every doc2 `SCHMA` line is either kept or reported.
   `KeepFirstHeader` keeps doc1's `SCHMA` alone and lists doc2's as `Schema`.
 - **Versions and encodings must agree.** Two different non-empty values fail
   with `ErrIncompatibleHeader`. Convert one document first with the
@@ -515,7 +523,10 @@ What happens:
 - **Every pointer to `drop` now names `keep`**, in families, associations and
   vendor tags alike. A level-1 line that would then repeat a sibling exactly,
   such as the second `CHIL` of a family that listed both individuals, is
-  removed and listed in `report.Collapsed`.
+  removed and listed in `report.Collapsed`. A line that would then name
+  `keep` from `keep` itself, such as the `ASSO` each of two associates held to
+  the other, is kept and listed in `report.SelfPointers`; remove it if the
+  association meant nothing once the two are one person.
 - **`drop` is gone** from `Records` and `XRefMap`.
 - **The input is not modified.** The result is a new document.
 
@@ -546,7 +557,11 @@ Each group folds into its first member, which keeps its lines and gains the
 citations, notes and other lines of the rest; `report.Folded` lists each
 structure removed with its record's XRef. Records with no group keep their
 lines, so a layout-preserving encode writes them unchanged. Folding the
-result again folds nothing. The input is not modified.
+result again folds nothing. The input is not modified. Events are compared
+pairwise, so on untrusted input use `RepeatedEventsContext` and
+`FoldRepeatedEventsContext` (and `RepeatedNamesContext`,
+`FoldRepeatedNamesContext` below) with a deadline; see
+[Time per API](untrusted-input.md#time-per-api).
 
 ### Folding Two Events You Name
 
@@ -777,6 +792,9 @@ Caveats:
   order, then the records only doc2 has. `Diff` ignores record order, so
   `gedcom.Diff(master, whole, nil)` is a direct check that the zip changed
   only what was edited.
+- **Records without an XRef** (such as a vendor's level-0 `_EVDEF`
+  definitions) are matched by their lines: a doc2 copy of one doc1 holds is
+  held once, and only the ones doc1 lacks are added.
 - **A record added in the branch needs an XRef the master does not use.** If
   it reuses one that the rest holds, it is taken for that record.
 - **Seeds must be individuals** (`gedcom.ErrNotIndividual` otherwise) that

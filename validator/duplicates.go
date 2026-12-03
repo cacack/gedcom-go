@@ -1109,7 +1109,8 @@ func (b *candidateBuilder) spouseKeys(ind *gedcom.Individual) (keys []string, cu
 	if len(links) > maxRelativesRead {
 		links, cut = links[:maxRelativesRead], true
 	}
-	for _, link := range links {
+	for k := range links {
+		link := &links[k]
 		fam := b.doc.GetFamily(link.FamilyXRef)
 		if fam == nil {
 			continue
@@ -1136,7 +1137,8 @@ func (b *candidateBuilder) childKeys(ind *gedcom.Individual) (keys []string, cut
 		links, cut = links[:maxRelativesRead], true
 	}
 	read := 0
-	for _, link := range links {
+	for k := range links {
+		link := &links[k]
 		fam := b.doc.GetFamily(link.FamilyXRef)
 		if fam == nil {
 			continue

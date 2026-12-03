@@ -105,11 +105,11 @@ the decoder supports fails `TestSpec7Coverage` until it is regenerated.
 
 | Status | Structures | Share | Meaning |
 |--------|-----------:|------:|---------|
-| typed | 1320 | 95.0% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 1353 | 97.4% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 48 | 3.5% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 34 | 2.4% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 1 | 0.1% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
-| raw (undiagnosed) | 20 | 1.4% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
+| raw (undiagnosed) | 1 | 0.1% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 
 ### By top-level structure
 
@@ -117,13 +117,13 @@ The structure each pair is nested under at level 0.
 
 | Level 0 | Structures | Typed | Partial | Raw (accepted) | Raw (flagged) | Raw (undiagnosed) |
 |---------|-----------:|------:|--------:|---------------:|--------------:|------------------:|
-| `INDI` | 873 | 854 | 0 | 10 | 0 | 9 |
-| `FAM` | 392 | 350 | 0 | 31 | 0 | 11 |
+| `INDI` | 873 | 872 | 0 | 1 | 0 | 0 |
+| `FAM` | 392 | 362 | 0 | 29 | 0 | 1 |
 | `SOUR` | 29 | 29 | 0 | 0 | 0 | 0 |
 | `HEAD` | 27 | 24 | 0 | 3 | 0 | 0 |
 | `REPO` | 21 | 21 | 0 | 0 | 0 | 0 |
 | `OBJE` | 17 | 17 | 0 | 0 | 0 | 0 |
-| `SUBM` | 16 | 13 | 0 | 3 | 0 | 0 |
+| `SUBM` | 16 | 16 | 0 | 0 | 0 | 0 |
 | `SNOTE` | 12 | 12 | 0 | 0 | 0 | 0 |
 | `CONT` | 1 | 0 | 0 | 0 | 1 | 0 |
 | `TRLR` | 1 | 0 | 0 | 1 | 0 | 0 |
@@ -156,7 +156,7 @@ Substructures of `record-FAM`.
 | Tag | Structure | Status |
 |-----|-----------|--------|
 | `ANUL` | `ANUL` | typed |
-| `ASSO` | `ASSO` | raw (accepted) |
+| `ASSO` | `ASSO` | typed |
 | `CENS` | `FAM-CENS` | typed |
 | `CHAN` | `CHAN` | typed |
 | `CHIL` | `CHIL` | typed |
@@ -286,11 +286,11 @@ Substructures of `ASSO`.
 
 | Tag | Structure | Status |
 |-----|-----------|--------|
-| `NOTE` | `NOTE` | raw (undiagnosed) |
-| `PHRASE` | `PHRASE` | raw (undiagnosed) |
-| `ROLE` | `ROLE` | raw (undiagnosed) |
-| `SNOTE` | `SNOTE` | raw (undiagnosed) |
-| `SOUR` | `SOUR` | raw (undiagnosed) |
+| `NOTE` | `NOTE` | typed |
+| `PHRASE` | `PHRASE` | typed |
+| `ROLE` | `ROLE` | typed |
+| `SNOTE` | `SNOTE` | typed |
+| `SOUR` | `SOUR` | typed |
 
 ### `FAM.ASSO.ROLE`
 
@@ -298,7 +298,7 @@ Substructures of `ROLE`.
 
 | Tag | Structure | Status |
 |-----|-----------|--------|
-| `PHRASE` | `PHRASE` | raw (undiagnosed) |
+| `PHRASE` | `PHRASE` | typed |
 
 ### `FAM.CENS`
 
@@ -711,10 +711,10 @@ Substructures of `NOTE`.
 
 | Tag | Structure | Status |
 |-----|-----------|--------|
-| `LANG` | `LANG` | raw (undiagnosed) |
-| `MIME` | `MIME` | raw (undiagnosed) |
-| `SOUR` | `SOUR` | raw (undiagnosed) |
-| `TRAN` | `NOTE-TRAN` | raw (undiagnosed) |
+| `LANG` | `LANG` | typed |
+| `MIME` | `MIME` | typed |
+| `SOUR` | `SOUR` | typed |
+| `TRAN` | `NOTE-TRAN` | typed |
 
 ### `FAM.OBJE`
 
@@ -782,7 +782,7 @@ Substructures of `SLGS`.
 | `NOTE` | `NOTE` | typed |
 | `PLAC` | `PLAC` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `SOUR` | `SOUR` | raw (accepted) |
+| `SOUR` | `SOUR` | typed |
 | `STAT` | `ord-STAT` | typed |
 | `TEMP` | `TEMP` | typed |
 
@@ -923,8 +923,8 @@ Substructures of `record-INDI`.
 | Tag | Structure | Status |
 |-----|-----------|--------|
 | `ADOP` | `ADOP` | typed |
-| `ALIA` | `ALIA` | raw (accepted) |
-| `ANCI` | `ANCI` | raw (accepted) |
+| `ALIA` | `ALIA` | typed |
+| `ANCI` | `ANCI` | typed |
 | `ASSO` | `ASSO` | typed |
 | `BAPL` | `BAPL` | typed |
 | `BAPM` | `BAPM` | typed |
@@ -943,7 +943,7 @@ Substructures of `record-INDI`.
 | `CREA` | `CREA` | typed |
 | `CREM` | `CREM` | typed |
 | `DEAT` | `DEAT` | typed |
-| `DESI` | `DESI` | raw (accepted) |
+| `DESI` | `DESI` | typed |
 | `DSCR` | `DSCR` | typed |
 | `EDUC` | `EDUC` | typed |
 | `EMIG` | `EMIG` | typed |
@@ -957,7 +957,7 @@ Substructures of `record-INDI`.
 | `GRAD` | `GRAD` | typed |
 | `IDNO` | `IDNO` | typed |
 | `IMMI` | `IMMI` | typed |
-| `INIL` | `INIL` | raw (accepted) |
+| `INIL` | `INIL` | typed |
 | `NAME` | `INDI-NAME` | typed |
 | `NATI` | `NATI` | typed |
 | `NATU` | `NATU` | typed |
@@ -1043,7 +1043,7 @@ Substructures of `ALIA`.
 
 | Tag | Structure | Status |
 |-----|-----------|--------|
-| `PHRASE` | `PHRASE` | raw (undiagnosed) |
+| `PHRASE` | `PHRASE` | typed |
 
 ### `INDI.BAPL`
 
@@ -1055,7 +1055,7 @@ Substructures of `BAPL`.
 | `NOTE` | `NOTE` | typed |
 | `PLAC` | `PLAC` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `SOUR` | `SOUR` | raw (accepted) |
+| `SOUR` | `SOUR` | typed |
 | `STAT` | `ord-STAT` | typed |
 | `TEMP` | `TEMP` | typed |
 
@@ -1368,7 +1368,7 @@ Substructures of `CONL`.
 | `NOTE` | `NOTE` | typed |
 | `PLAC` | `PLAC` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `SOUR` | `SOUR` | raw (accepted) |
+| `SOUR` | `SOUR` | typed |
 | `STAT` | `ord-STAT` | typed |
 | `TEMP` | `TEMP` | typed |
 
@@ -1517,7 +1517,7 @@ Substructures of `ENDL`.
 | `NOTE` | `NOTE` | typed |
 | `PLAC` | `PLAC` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `SOUR` | `SOUR` | raw (accepted) |
+| `SOUR` | `SOUR` | typed |
 | `STAT` | `ord-STAT` | typed |
 | `TEMP` | `TEMP` | typed |
 
@@ -1584,7 +1584,7 @@ Substructures of `INDI-FAMC`.
 | `NOTE` | `NOTE` | typed |
 | `PEDI` | `PEDI` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `STAT` | `FAMC-STAT` | raw (accepted) |
+| `STAT` | `FAMC-STAT` | typed |
 
 ### `INDI.FAMC.PEDI`
 
@@ -1600,7 +1600,7 @@ Substructures of `FAMC-STAT`.
 
 | Tag | Structure | Status |
 |-----|-----------|--------|
-| `PHRASE` | `PHRASE` | raw (undiagnosed) |
+| `PHRASE` | `PHRASE` | typed |
 
 ### `INDI.FAMS`
 
@@ -1725,13 +1725,13 @@ Substructures of `INIL`.
 
 | Tag | Structure | Status |
 |-----|-----------|--------|
-| `DATE` | `DATE` | raw (undiagnosed) |
-| `NOTE` | `NOTE` | raw (undiagnosed) |
-| `PLAC` | `PLAC` | raw (undiagnosed) |
-| `SNOTE` | `SNOTE` | raw (undiagnosed) |
-| `SOUR` | `SOUR` | raw (undiagnosed) |
-| `STAT` | `ord-STAT` | raw (undiagnosed) |
-| `TEMP` | `TEMP` | raw (undiagnosed) |
+| `DATE` | `DATE` | typed |
+| `NOTE` | `NOTE` | typed |
+| `PLAC` | `PLAC` | typed |
+| `SNOTE` | `SNOTE` | typed |
+| `SOUR` | `SOUR` | typed |
+| `STAT` | `ord-STAT` | typed |
+| `TEMP` | `TEMP` | typed |
 
 ### `INDI.NAME`
 
@@ -2081,7 +2081,7 @@ Substructures of `SLGC`.
 | `NOTE` | `NOTE` | typed |
 | `PLAC` | `PLAC` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `SOUR` | `SOUR` | raw (accepted) |
+| `SOUR` | `SOUR` | typed |
 | `STAT` | `ord-STAT` | typed |
 | `TEMP` | `TEMP` | typed |
 
@@ -2364,13 +2364,13 @@ Substructures of `record-SUBM`.
 | `CREA` | `CREA` | typed |
 | `EMAIL` | `EMAIL` | typed |
 | `EXID` | `EXID` | typed |
-| `FAX` | `FAX` | raw (accepted) |
+| `FAX` | `FAX` | typed |
 | `LANG` | `SUBM-LANG` | typed |
 | `NAME` | `NAME` | typed |
 | `NOTE` | `NOTE` | typed |
-| `OBJE` | `OBJE` | raw (accepted) |
+| `OBJE` | `OBJE` | typed |
 | `PHON` | `PHON` | typed |
 | `REFN` | `REFN` | typed |
 | `SNOTE` | `SNOTE` | typed |
 | `UID` | `UID` | typed |
-| `WWW` | `WWW` | raw (accepted) |
+| `WWW` | `WWW` | typed |

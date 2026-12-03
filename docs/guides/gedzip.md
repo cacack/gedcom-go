@@ -258,10 +258,11 @@ follows symbolic links, including ones that point outside its directory.
 
 ### Size
 
-`Write` applies no size limit. An archive holding more or larger media than the
-[`ReadOptions` defaults](#untrusted-uploads) allow, such as a single file over
-1 GiB, is written as asked; `NewReader` then refuses it until the reader raises
-those limits.
+`Write` applies no size limit. An archive holding more or larger media, or a
+longer media path, than the [`ReadOptions` defaults](#untrusted-uploads) allow,
+such as a single file over 1 GiB (`MaxEntryBytes`) or a path over 4096 bytes
+(`MaxNameBytes`) from an `fstest.MapFS` or custom `fs.FS`, is written as asked;
+`NewReader` then refuses it until the reader raises those limits.
 
 ## Untrusted Uploads
 

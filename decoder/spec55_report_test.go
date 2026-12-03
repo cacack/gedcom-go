@@ -18,6 +18,38 @@ func joinTags(tags []string) string {
 // spec55Absent is what a version that does not define a structure shows.
 const spec55Absent = "—"
 
+// specRawDecision is a set of rows left raw by decision rather than for want
+// of work, with the reason. Each row is keyed "SUPERSTRUCTURE STRUCTURE".
+type specRawDecision struct {
+	what   string
+	rows   []string
+	reason string
+}
+
+// spec55RawDecisions are the 5.5 report's rows left raw by decision. Each
+// such row links its reason, which the report lists under "Decided to stay
+// raw"; TestSpec55Coverage fails on a decision whose row is gone or typed.
+var spec55RawDecisions = []specRawDecision{{
+	what: "`SOURCE_CITATION.SOUR` beneath a `NOTE_STRUCTURE.NOTE` pointer (5.5 only)",
+	rows: []string{"NOTE_STRUCTURE.NOTE SOURCE_CITATION.SOUR", "NOTE_STRUCTURE.NOTE SOURCE_CITATION.SOUR#2"},
+	reason: "5.5 alone lets a pointer to a note record carry citations; 5.5.1 dropped them and 7.0 never had\n" +
+		"  them. A typed home would be a citation list per pointer, kept in step with `NoteXRefs` on every\n" +
+		"  note owner, for a structure no file in this repository's testdata carries. The citations beneath\n" +
+		"  an inline note are typed (`InlineNoteDetail.SourceCitations`); these stay in `Record.Tags`\n" +
+		"  ([ADR 0003](../decisions/0003-lossless-dual-storage.md)) ([#1066](https://github.com/cacack/gedcom-go/issues/1066)).",
+}}
+
+// spec55DecidedRaw indexes spec55RawDecisions by row key.
+func spec55DecidedRaw() map[string]bool {
+	decided := map[string]bool{}
+	for _, d := range spec55RawDecisions {
+		for _, row := range d.rows {
+			decided[row] = true
+		}
+	}
+	return decided
+}
+
 // spec55Document renders the whole reference document.
 func spec55Document(specs map[string]*spec55Spec, rows []*spec55Row) string {
 	var sb strings.Builder
@@ -25,6 +57,7 @@ func spec55Document(specs map[string]*spec55Spec, rows []*spec55Row) string {
 	sb.WriteString(spec55Preamble(specs, rows))
 	sb.WriteString(spec55Summary(rows))
 	sb.WriteString(spec55Defects(specs))
+	sb.WriteString(spec55Decisions())
 	sb.WriteString(spec55Inventory(rows))
 
 	return sb.String()
@@ -399,6 +432,18 @@ func spec55Defects(specs map[string]*spec55Spec) string {
 	return sb.String()
 }
 
+// spec55Decisions lists the rows left raw by decision, with the reason each
+// row's status links to.
+func spec55Decisions() string {
+	var sb strings.Builder
+	sb.WriteString("\n## Decided to stay raw\n\n")
+	sb.WriteString("Rows that are raw by decision rather than for want of work. Each links here.\n\n")
+	for _, d := range spec55RawDecisions {
+		fmt.Fprintf(&sb, "- %s: %s\n", d.what, d.reason)
+	}
+	return sb.String()
+}
+
 // spec55Inventory writes the full table, one section per superstructure. Each
 // section is headed by the nesting the entries were measured at, so a reader
 // can reproduce any row by hand.
@@ -420,6 +465,7 @@ func spec55Inventory(rows []*spec55Row) string {
 		g.rows = append(g.rows, row)
 	}
 
+	decided := spec55DecidedRaw()
 	var sb strings.Builder
 	sb.WriteString("\n## Inventory\n\n")
 	fmt.Fprintf(&sb, "%d superstructures, listed by the production that defines each.\n",
@@ -450,6 +496,10 @@ func spec55Inventory(rows []*spec55Row) string {
 				m, ok := row.measured[edition.version]
 				if !ok {
 					fmt.Fprintf(&sb, " %s |", spec55Absent)
+					continue
+				}
+				if m.status != specTyped && decided[row.superstructure+" "+row.structure] {
+					fmt.Fprintf(&sb, " %s ([decided](#decided-to-stay-raw)) |", m.status)
 					continue
 				}
 				fmt.Fprintf(&sb, " %s |", m.status)

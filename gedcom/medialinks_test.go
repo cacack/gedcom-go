@@ -68,7 +68,7 @@ func TestMediaLinksTellsCannotCarryFromNone(t *testing.T) {
 		{"NOTE", &Record{Type: RecordTypeNote, Entity: &Note{}}},
 		{"REPO", &Record{Type: RecordTypeRepository, Entity: &Repository{}}},
 		{"OBJE", &Record{Type: RecordTypeMedia, Entity: &MediaObject{}}},
-		{"SUBM", &Record{Type: RecordTypeSubmitter, Entity: &Submitter{}}},
+		{"typed nil submitter", &Record{Entity: (*Submitter)(nil)}},
 		{"nil record", nilRecord},
 		{"nil entity", &Record{Type: RecordTypeIndividual}},
 		{"typed nil individual", &Record{Entity: (*Individual)(nil)}},
@@ -100,6 +100,7 @@ func TestAddMediaLink(t *testing.T) {
 		&Individual{Media: []*MediaLink{existing}},
 		&Family{Media: []*MediaLink{existing}},
 		&Source{Media: []*MediaLink{existing}},
+		&Submitter{Media: []*MediaLink{existing}},
 	} {
 		record := &Record{Entity: entity}
 		if err := record.AddMediaLink(added); err != nil {

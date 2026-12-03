@@ -513,11 +513,19 @@ func walkIndividual(i *Individual, cb refCallback) {
 		walkPersonalName(n, cb)
 	}
 	walkNotes(i.NoteXRefs, cb)
+	walkInlineNoteDetails(i.InlineNoteDetails, cb)
 	if i.SexDetail != nil {
 		walkNotes(i.SexDetail.NoteXRefs, cb)
 		walkCitations(i.SexDetail.SourceCitations, cb)
 	}
 	walkAssociations(i.Associations, cb)
+	for _, a := range i.Aliases {
+		if a != nil {
+			cb(&a.IndividualXRef)
+		}
+	}
+	walkStrings(i.AncestorInterestXRefs, cb)
+	walkStrings(i.DescendantInterestXRefs, cb)
 	walkCitations(i.SourceCitations, cb)
 	walkMediaLinks(i.Media, cb)
 	for _, ev := range i.Events {
@@ -553,6 +561,8 @@ func walkFamily(f *Family, cb refCallback) {
 		}
 	}
 	walkNotes(f.NoteXRefs, cb)
+	walkInlineNoteDetails(f.InlineNoteDetails, cb)
+	walkAssociations(f.Associations, cb)
 	walkCitations(f.SourceCitations, cb)
 	walkMediaLinks(f.Media, cb)
 	for _, ev := range f.Events {
@@ -642,6 +652,7 @@ func walkSubmitter(s *Submitter, cb refCallback) {
 		return
 	}
 	walkNotes(s.NoteXRefs, cb)
+	walkMediaLinks(s.Media, cb)
 	walkChangeDate(s.ChangeDate, cb)
 	walkChangeDate(s.CreationDate, cb)
 	for _, t := range s.Tags {
@@ -753,6 +764,15 @@ func walkNotes(noteXRefs []string, cb refCallback) {
 	walkStrings(noteXRefs, cb)
 }
 
+// walkInlineNoteDetails visits the citations beneath inline notes.
+func walkInlineNoteDetails(details []*InlineNoteDetail, cb refCallback) {
+	for _, d := range details {
+		if d != nil {
+			walkCitations(d.SourceCitations, cb)
+		}
+	}
+}
+
 // walkAssociations visits an ASSO structure's pointer to the associated
 // individual, plus the notes and citations hanging off it.
 func walkAssociations(assocs []*Association, cb refCallback) {
@@ -766,8 +786,8 @@ func walkAssociations(assocs []*Association, cb refCallback) {
 	}
 }
 
-// walkLDSOrdinances visits an ordinance's FAMC pointer, its notes and its
-// PLAC's notes.
+// walkLDSOrdinances visits an ordinance's FAMC pointer, its notes, its PLAC's
+// notes and its citations.
 func walkLDSOrdinances(ords []*LDSOrdinance, cb refCallback) {
 	for _, ord := range ords {
 		if ord == nil {
@@ -776,6 +796,7 @@ func walkLDSOrdinances(ords []*LDSOrdinance, cb refCallback) {
 		cb(&ord.FamilyXRef)
 		walkNotes(ord.NoteXRefs, cb)
 		walkPlaceDetail(ord.PlaceDetail, cb)
+		walkCitations(ord.SourceCitations, cb)
 	}
 }
 

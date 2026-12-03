@@ -10,6 +10,7 @@ package concsplit
 import (
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -127,7 +128,10 @@ func Split(line string, maxLen int) []string {
 //
 // GEDCOM 5.5.1 requires a CONC split to fall between two non-space
 // characters, because readers that trim leading or trailing whitespace on a
-// line would otherwise lose the space (issue #565). A cut inside a multi-byte
+// line would otherwise lose the space (issue #565). A space here is any
+// character unicode.IsSpace reports, a tab among them: the parser splits a
+// line into fields on those, so a CONC line holding only whitespace reads
+// back as empty (issue #1023). A cut inside a multi-byte
 // character would leave both lines holding invalid UTF-8. A cut inside an
 // "@@" pair, the escape for a literal "@" (issue #708), would leave a lone
 // "@" on each line, which a reader escaping line by line misreads.
@@ -148,7 +152,9 @@ func splitPoint(line string, maxLen int) int {
 		if fallback == 0 {
 			fallback = i
 		}
-		if line[i-1] != ' ' && line[i] != ' ' && !splitsAtPair(line, i) {
+		before, _ := utf8.DecodeLastRuneInString(line[:i])
+		after, _ := utf8.DecodeRuneInString(line[i:])
+		if !unicode.IsSpace(before) && !unicode.IsSpace(after) && !splitsAtPair(line, i) {
 			return i
 		}
 	}

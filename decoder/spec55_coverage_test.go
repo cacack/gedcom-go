@@ -128,6 +128,27 @@ func TestSpec55Coverage(t *testing.T) {
 	for _, key := range order {
 		ordered = append(ordered, rows[key])
 	}
+	checkSpec55RawDecisions(t, ordered)
 
 	specPublish(t, spec55DocPath, spec55Document(specs, ordered))
+}
+
+// checkSpec55RawDecisions fails on a decision whose row is not in the
+// inventory, or is typed in every version that defines it, so the list of
+// decisions cannot outlive what it explains.
+func checkSpec55RawDecisions(t *testing.T, rows []*spec55Row) {
+	t.Helper()
+	raw := map[string]bool{}
+	for _, row := range rows {
+		for _, m := range row.measured {
+			if m.status != specTyped {
+				raw[row.superstructure+" "+row.structure] = true
+			}
+		}
+	}
+	for key := range spec55DecidedRaw() {
+		if !raw[key] {
+			t.Errorf("spec55RawDecisions lists %q, which is no longer a raw row; remove it", key)
+		}
+	}
 }

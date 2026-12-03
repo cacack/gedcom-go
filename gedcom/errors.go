@@ -10,6 +10,12 @@ var ErrEmptyDate = errors.New("empty date")
 // does not parse. The error's message says what is wrong.
 var ErrInvalidDate = errors.New("invalid date")
 
+// ErrUninterpretedCalendar is wrapped, beside ErrInvalidDate, by the ParseDate
+// error for a date in a calendar GEDCOM 5.5 and 5.5.1 define but the library
+// does not interpret: the @#DROMAN@ and @#DUNKNOWN@ escapes. Such a value is
+// valid in those versions; it has no typed Date and is kept as written.
+var ErrUninterpretedCalendar = errors.New("calendar not interpreted")
+
 // ErrEmptyCoordinate is wrapped by every ParseCoordinate, ParseLatitude and
 // ParseLongitude error for an input that is empty or only whitespace.
 var ErrEmptyCoordinate = errors.New("empty coordinate")

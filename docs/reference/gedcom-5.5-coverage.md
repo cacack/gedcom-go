@@ -179,11 +179,11 @@ specification PDFs, which is described in
 
 | Status | 5.5 | Share | 5.5.1 | Share | Meaning |
 |--------|------:|------:|------:|------:|---------|
-| typed | 928 | 93.0% | 1242 | 94.4% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 945 | 94.7% | 1260 | 95.7% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 63 | 6.3% | 72 | 5.5% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 48 | 4.8% | 54 | 4.1% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 0 | 0.0% | 0 | 0.0% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
-| raw (undiagnosed) | 7 | 0.7% | 2 | 0.2% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
+| raw (undiagnosed) | 5 | 0.5% | 2 | 0.2% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 | **total** | **998** | 100.0% | **1316** | 100.0% | |
 
 ### By top-level structure
@@ -193,14 +193,14 @@ pairs under it reach the typed model.
 
 | Level 0 | 5.5 typed / total | 5.5.1 typed / total |
 |---------|----------------:|----------------:|
-| `FAM` | 219 / 254 | 293 / 324 |
+| `FAM` | 223 / 254 | 295 / 324 |
 | `HEAD` | 20 / 28 | 25 / 33 |
-| `INDI` | 610 / 625 | 831 / 855 |
+| `INDI` | 621 / 625 | 843 / 855 |
 | `NOTE` | 8 / 9 | 8 / 9 |
 | `OBJE` | 8 / 12 | 12 / 13 |
 | `REPO` | 16 / 17 | 20 / 21 |
 | `SOUR` | 33 / 34 | 33 / 34 |
-| `SUBM` | 6 / 10 | 9 / 15 |
+| `SUBM` | 8 / 10 | 13 / 15 |
 | `SUBN` | 8 / 8 | 11 / 11 |
 | `TRLR` | 0 / 1 | 0 / 1 |
 
@@ -252,6 +252,16 @@ claims to describe.
 | 5.5 | `SUBMISSION_RECORD` | `n @XREF:SUBN@ SUBN {1:1]` | the cross-reference is written without its angle brackets | read as @<XREF:SUBN>@ |
 | 5.5.1 | `SUBMISSION_RECORD` | `n @XREF:SUBN@ SUBN {1:1}` | the cross-reference is written without its angle brackets | read as @<XREF:SUBN>@ |
 | 5.5.1 | `SUBMITTER_RECORD` | `+1 <<ADDRESS_STRUCTURE >> {0:1}* p.31` | the substructure name has a stray space before ">>" | read as <<ADDRESS_STRUCTURE>> |
+
+## Decided to stay raw
+
+Rows that are raw by decision rather than for want of work. Each links here.
+
+- `SOURCE_CITATION.SOUR` beneath a `NOTE_STRUCTURE.NOTE` pointer (5.5 only): 5.5 alone lets a pointer to a note record carry citations; 5.5.1 dropped them and 7.0 never had
+  them. A typed home would be a citation list per pointer, kept in step with `NoteXRefs` on every
+  note owner, for a structure no file in this repository's testdata carries. The citations beneath
+  an inline note are typed (`InlineNoteDetail.SourceCitations`); these stay in `Record.Tags`
+  ([ADR 0003](../decisions/0003-lossless-dual-storage.md)) ([#1066](https://github.com/cacack/gedcom-go/issues/1066)).
 
 ## Inventory
 
@@ -329,7 +339,7 @@ Measured at `INDI.FAMC` in 5.5, 5.5.1.
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
 | `PEDI` | `CHILD_TO_FAMILY_LINK.FAMC.PEDI` | typed | typed | `{0:M}` in 5.5; `{0:1}` in 5.5.1 |
-| `STAT` | `CHILD_TO_FAMILY_LINK.FAMC.STAT` | — | raw (accepted) | `{0:1}` |
+| `STAT` | `CHILD_TO_FAMILY_LINK.FAMC.STAT` | — | typed | `{0:1}` |
 
 ### `FAMILY_EVENT_DETAIL.HUSB`
 
@@ -1884,8 +1894,8 @@ Measured at `INDI` in 5.5, 5.5.1.
 |-----|-----------|--------|--------|-------------|
 | `ADOP` | `INDIVIDUAL_EVENT_STRUCTURE.ADOP` | typed | typed | `{0:M}` |
 | `AFN` | `INDIVIDUAL_RECORD.INDI.AFN` | raw (accepted) | raw (accepted) | `{0:1}` |
-| `ALIA` | `INDIVIDUAL_RECORD.INDI.ALIA` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `ANCI` | `INDIVIDUAL_RECORD.INDI.ANCI` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `ALIA` | `INDIVIDUAL_RECORD.INDI.ALIA` | typed | typed | `{0:M}` |
+| `ANCI` | `INDIVIDUAL_RECORD.INDI.ANCI` | typed | typed | `{0:M}` |
 | `ASSO` | `ASSOCIATION_STRUCTURE.ASSO` | typed | typed | `{0:M}` |
 | `BAPL` | `LDS_INDIVIDUAL_ORDINANCE.BAPL` | typed | typed | `{0:M}` |
 | `BAPM` | `INDIVIDUAL_EVENT_STRUCTURE.BAPM` | typed | typed | `{0:M}` |
@@ -1903,7 +1913,7 @@ Measured at `INDI` in 5.5, 5.5.1.
 | `CONL` | `LDS_INDIVIDUAL_ORDINANCE.CONL` | typed | typed | `{0:M}` |
 | `CREM` | `INDIVIDUAL_EVENT_STRUCTURE.CREM` | typed | typed | `{0:M}` |
 | `DEAT` | `INDIVIDUAL_EVENT_STRUCTURE.DEAT` | typed | typed | `{0:M}` |
-| `DESI` | `INDIVIDUAL_RECORD.INDI.DESI` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `DESI` | `INDIVIDUAL_RECORD.INDI.DESI` | typed | typed | `{0:M}` |
 | `DSCR` | `INDIVIDUAL_ATTRIBUTE_STRUCTURE.DSCR` | typed | typed | `{0:M}` |
 | `EDUC` | `INDIVIDUAL_ATTRIBUTE_STRUCTURE.EDUC` | typed | typed | `{0:M}` |
 | `EMIG` | `INDIVIDUAL_EVENT_STRUCTURE.EMIG` | typed | typed | `{0:M}` |
@@ -1963,8 +1973,8 @@ Measured at `INDI.BAPL` in 5.5, 5.5.1.
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
 | `PLAC` | `LDS_INDIVIDUAL_ORDINANCE.BAPL.PLAC` | typed | typed | `{0:1}` |
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | typed | typed | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | typed | typed | `{0:M}` |
 | `STAT` | `LDS_INDIVIDUAL_ORDINANCE.BAPL.STAT` | typed | typed | `{0:1}` |
 | `TEMP` | `LDS_INDIVIDUAL_ORDINANCE.BAPL.TEMP` | typed | typed | `{0:1}` |
 
@@ -1986,8 +1996,8 @@ Measured at `INDI.CONL` in 5.5, 5.5.1.
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
 | `PLAC` | `LDS_INDIVIDUAL_ORDINANCE.BAPL.PLAC` | typed | typed | `{0:1}` |
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | typed | typed | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | typed | typed | `{0:M}` |
 | `STAT` | `LDS_INDIVIDUAL_ORDINANCE.BAPL.STAT` | typed | typed | `{0:1}` |
 | `TEMP` | `LDS_INDIVIDUAL_ORDINANCE.BAPL.TEMP` | typed | typed | `{0:1}` |
 
@@ -2001,8 +2011,8 @@ Measured at `INDI.ENDL` in 5.5, 5.5.1.
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
 | `PLAC` | `LDS_INDIVIDUAL_ORDINANCE.ENDL.PLAC` | typed | typed | `{0:1}` |
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | typed | typed | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | typed | typed | `{0:M}` |
 | `STAT` | `LDS_INDIVIDUAL_ORDINANCE.ENDL.STAT` | typed | typed | `{0:1}` |
 | `TEMP` | `LDS_INDIVIDUAL_ORDINANCE.ENDL.TEMP` | typed | typed | `{0:1}` |
 
@@ -2025,8 +2035,8 @@ Measured at `INDI.SLGC` in 5.5, 5.5.1.
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
 | `PLAC` | `LDS_INDIVIDUAL_ORDINANCE.SLGC.PLAC` | typed | typed | `{0:1}` |
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | typed | typed | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | typed | typed | `{0:M}` |
 | `STAT` | `LDS_INDIVIDUAL_ORDINANCE.SLGC.STAT` | typed | typed | `{0:1}` |
 | `TEMP` | `LDS_INDIVIDUAL_ORDINANCE.SLGC.TEMP` | typed | typed | `{0:1}` |
 
@@ -2048,8 +2058,8 @@ Measured at `FAM.SLGS` in 5.5, 5.5.1.
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
 | `PLAC` | `LDS_SPOUSE_SEALING.SLGS.PLAC` | typed | typed | `{0:1}` |
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | typed | typed | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | typed | typed | `{0:M}` |
 | `STAT` | `LDS_SPOUSE_SEALING.SLGS.STAT` | typed | typed | `{0:1}` |
 | `TEMP` | `LDS_SPOUSE_SEALING.SLGS.TEMP` | typed | typed | `{0:1}` |
 
@@ -2169,8 +2179,8 @@ Measured at `FAM.NOTE` in 5.5.
 
 | Tag | Structure | 5.5 | 5.5.1 | Cardinality |
 |-----|-----------|--------|--------|-------------|
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (undiagnosed) | — | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (undiagnosed) | — | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | raw (undiagnosed) ([decided](#decided-to-stay-raw)) | — | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (undiagnosed) ([decided](#decided-to-stay-raw)) | — | `{0:M}` |
 
 ### `NOTE_STRUCTURE.NOTE#2`
 
@@ -2180,8 +2190,8 @@ Measured at `FAM.NOTE` in 5.5, 5.5.1.
 |-----|-----------|--------|--------|-------------|
 | `CONC` | `NOTE_STRUCTURE.NOTE#2.CONC` | typed | typed | `{0:M}` |
 | `CONT` | `NOTE_STRUCTURE.NOTE#2.CONT` | typed | typed | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (undiagnosed) | — | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (undiagnosed) | — | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | typed | — | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | typed | — | `{0:M}` |
 
 ### `PERSONAL_NAME_STRUCTURE.NAME`
 
@@ -2514,14 +2524,14 @@ Measured at `SUBM` in 5.5, 5.5.1.
 | `ADDR` | `ADDRESS_STRUCTURE.ADDR` | typed | typed | `{0:1}` |
 | `CHAN` | `CHANGE_DATE.CHAN` | typed | typed | `{0:1}` |
 | `EMAIL` | `ADDRESS_STRUCTURE.EMAIL` | — | typed | `{0:3}` |
-| `FAX` | `ADDRESS_STRUCTURE.FAX` | — | raw (accepted) | `{0:3}` |
+| `FAX` | `ADDRESS_STRUCTURE.FAX` | — | typed | `{0:3}` |
 | `LANG` | `SUBMITTER_RECORD.SUBM.LANG` | typed | typed | `{0:3}` |
 | `NAME` | `SUBMITTER_RECORD.SUBM.NAME` | typed | typed | `{1:1}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | — | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | — | typed | `{0:M}` |
-| `OBJE` | `MULTIMEDIA_LINK.OBJE` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `OBJE` | `MULTIMEDIA_LINK.OBJE#2` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `OBJE` | `MULTIMEDIA_LINK.OBJE` | typed | typed | `{0:M}` |
+| `OBJE` | `MULTIMEDIA_LINK.OBJE#2` | typed | typed | `{0:M}` |
 | `PHON` | `ADDRESS_STRUCTURE.PHON` | typed | typed | `{0:3}` |
 | `RFN` | `SUBMITTER_RECORD.SUBM.RFN` | raw (accepted) | raw (accepted) | `{0:1}` |
 | `RIN` | `SUBMITTER_RECORD.SUBM.RIN` | raw (accepted) | raw (accepted) | `{0:1}` |
-| `WWW` | `ADDRESS_STRUCTURE.WWW` | — | raw (accepted) | `{0:3}` |
+| `WWW` | `ADDRESS_STRUCTURE.WWW` | — | typed | `{0:3}` |

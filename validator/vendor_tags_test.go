@@ -1,10 +1,86 @@
 package validator
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
+
+// assertDescribed checks that every tag in r has a description.
+func assertDescribed(t *testing.T, r *TagRegistry) {
+	t.Helper()
+	for _, tag := range r.Tags() {
+		if def, _ := r.Get(tag); def.Description == "" {
+			t.Errorf("%s: expected non-empty Description", tag)
+		}
+	}
+}
+
+// Every vendor registry knows the extension tags the decoder reads into typed
+// fields for any vendor (#1033).
+func TestVendorRegistries_KnowDecoderTags(t *testing.T) {
+	registries := map[string]*TagRegistry{
+		"Ancestry":     AncestryRegistry(),
+		"FamilySearch": FamilySearchRegistry(),
+		"RootsMagic":   RootsMagicRegistry(),
+		"MyHeritage":   MyHeritageRegistry(),
+		"Default":      DefaultVendorRegistry(),
+	}
+	for name, r := range registries {
+		for _, tag := range []string{"_UID", "_MARNM", "_FREL", "_MREL"} {
+			if !r.IsKnown(tag) {
+				t.Errorf("%s registry does not know %s", name, tag)
+			}
+		}
+		assertDescribed(t, r)
+	}
+}
+
+// ValidateCustomTags with the registry for the detected vendor reports no
+// UNKNOWN_CUSTOM_TAG on the Ancestry, RootsMagic and MyHeritage exports under
+// testdata (#1033).
+func TestRegistryForVendor_TestdataExports(t *testing.T) {
+	vendors := map[gedcom.Vendor]int{
+		gedcom.VendorAncestry:   0,
+		gedcom.VendorRootsMagic: 0,
+		gedcom.VendorMyHeritage: 0,
+	}
+	files, err := filepath.Glob("../testdata/*/*.[gG][eE][dD]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range files {
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := decoder.Decode(f)
+		_ = f.Close()
+		if err != nil {
+			continue
+		}
+		if _, ok := vendors[doc.Vendor]; !ok {
+			continue
+		}
+		vendors[doc.Vendor]++
+
+		v := NewWithOptions(&ValidateOptions{TagRegistry: RegistryForVendor(doc.Vendor), ValidateCustomTags: true})
+		for _, issue := range v.ValidateCustomTags(doc) {
+			if issue.Code == CodeUnknownCustomTag {
+				t.Errorf("%s (%s): %s under %s at line %d", path, doc.Vendor,
+					issue.Details["tag"], issue.Details["parent"], issue.LineNumber)
+			}
+		}
+	}
+	for vendor, n := range vendors {
+		if n == 0 {
+			t.Errorf("no %s export found under testdata", vendor)
+		}
+	}
+}
 
 func TestAncestryRegistry(t *testing.T) {
 	r := AncestryRegistry()
@@ -70,10 +146,7 @@ func TestAncestryRegistry(t *testing.T) {
 		})
 	}
 
-	// Verify count
-	if r.Len() != len(expectedTags) {
-		t.Errorf("AncestryRegistry should have %d tags, got %d", len(expectedTags), r.Len())
-	}
+	assertDescribed(t, r)
 }
 
 func TestFamilySearchRegistry(t *testing.T) {
@@ -115,10 +188,7 @@ func TestFamilySearchRegistry(t *testing.T) {
 		})
 	}
 
-	// Verify count
-	if r.Len() != len(expectedTags) {
-		t.Errorf("FamilySearchRegistry should have %d tags, got %d", len(expectedTags), r.Len())
-	}
+	assertDescribed(t, r)
 }
 
 func TestRootsMagicRegistry(t *testing.T) {
@@ -166,10 +236,7 @@ func TestRootsMagicRegistry(t *testing.T) {
 		})
 	}
 
-	// Verify count
-	if r.Len() != len(expectedTags) {
-		t.Errorf("RootsMagicRegistry should have %d tags, got %d", len(expectedTags), r.Len())
-	}
+	assertDescribed(t, r)
 }
 
 func TestMergeRegistries(t *testing.T) {
@@ -317,8 +384,14 @@ func TestRegistryForVendor(t *testing.T) {
 		{
 			name:           "RootsMagic vendor",
 			vendor:         gedcom.VendorRootsMagic,
-			expectedTags:   []string{"_PRIM", "_SDATE", "_TMPLT"},
+			expectedTags:   []string{"_PRIM", "_SDATE", "_TMPLT", "_UID"},
 			unexpectedTags: []string{"_APID", "_FSFTID"},
+		},
+		{
+			name:           "MyHeritage vendor",
+			vendor:         gedcom.VendorMyHeritage,
+			expectedTags:   []string{"_MHID", "_UPD", "_UID", "_MARNM"},
+			unexpectedTags: []string{"_APID", "_FSFTID", "_SDATE"},
 		},
 	}
 
@@ -353,7 +426,6 @@ func TestRegistryForVendor_Unknown(t *testing.T) {
 		{"Unknown vendor", gedcom.VendorUnknown},
 		{"Legacy vendor (no registry defined)", gedcom.VendorLegacy},
 		{"Gramps vendor (no registry defined)", gedcom.VendorGramps},
-		{"MyHeritage vendor (no registry defined)", gedcom.VendorMyHeritage},
 	}
 
 	for _, tt := range tests {

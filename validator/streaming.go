@@ -82,6 +82,9 @@ type usageLocation struct {
 // StreamingValidator validates GEDCOM records incrementally without requiring
 // a complete Document in memory. Cross-reference validation is deferred until
 // Finalize() is called.
+//
+// The zero value is ready to use and behaves as
+// NewStreamingValidator(StreamingOptions{}).
 type StreamingValidator struct {
 	opts StreamingOptions
 
@@ -105,20 +108,32 @@ type StreamingValidator struct {
 // the intended default: Strictness is StrictnessNormal, and a nil DateLogic
 // makes NewDateLogicValidator use its own defaults.
 func NewStreamingValidator(opts StreamingOptions) *StreamingValidator {
-	sv := &StreamingValidator{
-		opts:      opts,
-		dateLogic: NewDateLogicValidator(opts.DateLogic),
-	}
+	sv := &StreamingValidator{opts: opts}
+	sv.init()
+	return sv
+}
+
+// init builds the state derived from sv.opts and clears the rest.
+func (sv *StreamingValidator) init() {
+	sv.dateLogic = NewDateLogicValidator(sv.opts.DateLogic)
 	// A null pointer names no record by design. The rule is
 	// gedcom.Document.IsNullPointer's, applied to a document that carries
 	// only the version opts.Version names, so the batch and streaming
 	// validators cannot disagree about which value is null.
 	sv.nullScope = &gedcom.Document{}
-	if opts.Version != "" {
-		sv.nullScope.Header = &gedcom.Header{Version: opts.Version, DeclaredVersion: opts.Version}
+	if sv.opts.Version != "" {
+		sv.nullScope.Header = &gedcom.Header{Version: sv.opts.Version, DeclaredVersion: sv.opts.Version}
 	}
 	sv.Reset()
-	return sv
+}
+
+// ready initializes a zero-value StreamingValidator on first use, so one not
+// built by NewStreamingValidator does not panic (#1047; ADR 0007). Only the
+// constructor and init set dateLogic, so nil means not yet initialized.
+func (sv *StreamingValidator) ready() {
+	if sv.dateLogic == nil {
+		sv.init()
+	}
 }
 
 // ValidateRecord validates a single record and returns immediate issues.
@@ -164,6 +179,7 @@ func (sv *StreamingValidator) ValidateRecord(record *gedcom.Record) []Issue {
 	if record == nil {
 		return nil
 	}
+	sv.ready()
 
 	issues := sv.structure.check(record)
 
@@ -208,10 +224,12 @@ func (sv *StreamingValidator) validateIndividual(lines *pointerLines, ind *gedco
 	issues = append(issues, sv.dateLogic.checkBurialBeforeDeath(ind)...)
 	issues = append(issues, sv.dateLogic.checkChristeningBeforeBirth(ind)...)
 
-	for i, link := range ind.ChildInFamilies {
+	for i := range ind.ChildInFamilies {
+		link := &ind.ChildInFamilies[i]
 		sv.addTyped(lines, RefTypeFAMC, ind.XRef, link.FamilyXRef, "ChildInFamilies", i)
 	}
-	for i, link := range ind.SpouseInFamilies {
+	for i := range ind.SpouseInFamilies {
+		link := &ind.SpouseInFamilies[i]
 		sv.addTyped(lines, RefTypeFAMS, ind.XRef, link.FamilyXRef, "SpouseInFamilies", i)
 	}
 	for i, citation := range ind.SourceCitations {
@@ -299,6 +317,7 @@ func (sv *StreamingValidator) collectRawPointers(record *gedcom.Record) {
 //     as a Document's Records, is taken to hold records alone and draws
 //     neither, so a headerless file cut off before its TRLR is not reported
 func (sv *StreamingValidator) Finalize() []Issue {
+	sv.ready()
 	var issues []Issue
 
 	sv.refs.orphans(func(xref string, usage usageLocation) {

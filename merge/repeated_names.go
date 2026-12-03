@@ -1,6 +1,7 @@
 package merge
 
 import (
+	"context"
 	"slices"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
@@ -45,18 +46,26 @@ var namePieceTags = []string{"TYPE", "NPFX", "GIVN", "NICK", "SPFX", "SURN", "NS
 // An empty xrefs means every record, not none, as for RepeatedEvents. A
 // record with no raw Tags, or one xrefs names that is missing or not an
 // individual, has no groups; so does a nil doc. doc is not modified.
+//
+// Each NAME is compared with each earlier one left, so the time is
+// quadratic in an individual's names; RepeatedNamesContext bounds it.
 func RepeatedNames(doc *gedcom.Document, xrefs ...string) []NameGroup {
-	if doc == nil {
-		return nil
-	}
-	var groups []NameGroup
-	for _, r := range foldTargets(doc, nameScope, xrefs) {
-		_, repeats := foldNames(nil, r)
-		for _, rep := range repeats {
-			groups = append(groups, NameGroup{XRef: r.XRef, Members: rep.members})
-		}
-	}
+	groups, _ := RepeatedNamesContext(context.Background(), doc, xrefs...)
 	return groups
+}
+
+// RepeatedNamesContext is RepeatedNames honoring ctx, checked as
+// RepeatedEventsContext checks it: once ctx is done it returns nil groups and
+// an error wrapping ctx.Err(). A nil ctx is never done.
+func RepeatedNamesContext(ctx context.Context, doc *gedcom.Document, xrefs ...string) ([]NameGroup, error) {
+	var groups []NameGroup
+	err := findRepeats(ctx, doc, nameScope, xrefs, foldNames, func(xref string, members []Substructure) {
+		groups = append(groups, NameGroup{XRef: xref, Members: members})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return groups, nil
 }
 
 // FoldRepeatedNames returns a copy of doc with each group RepeatedNames
@@ -77,21 +86,32 @@ func RepeatedNames(doc *gedcom.Document, xrefs ...string) []NameGroup {
 // ErrInvalidMerge and gedcom.ErrUnknownXRef, and one that names a record
 // that is not an individual, or has no raw Tags, returns one wrapping
 // ErrInvalidMerge.
+//
+// Each NAME is compared with each earlier one left, so the time is
+// quadratic in an individual's names; FoldRepeatedNamesContext bounds it.
 func FoldRepeatedNames(doc *gedcom.Document, xrefs ...string) (*gedcom.Document, *FoldReport, error) {
-	return foldRepeated(doc, nameScope, xrefs, foldNames)
+	return FoldRepeatedNamesContext(context.Background(), doc, xrefs...)
+}
+
+// FoldRepeatedNamesContext is FoldRepeatedNames honoring ctx, checked as
+// FoldRepeatedEventsContext checks it: once ctx is done it returns a nil
+// document and report and an error wrapping ctx.Err(). A nil ctx is never
+// done.
+func FoldRepeatedNamesContext(ctx context.Context, doc *gedcom.Document, xrefs ...string) (*gedcom.Document, *FoldReport, error) {
+	return foldRepeated(ctx, doc, nameScope, xrefs, foldNames)
 }
 
 // foldNames folds each level-1 NAME of r into the first earlier one left
 // that is the same name (sameName), as FoldSubstructure folds
 // (foldChildren), as foldRecord does. The header is not read.
-func foldNames(_ *gedcom.Header, r *gedcom.Record) ([]*node, []*repeat) {
+func foldNames(ctx context.Context, _ *gedcom.Header, r *gedcom.Record) ([]*node, []*repeat, error) {
 	match := func(kept []*node, n *node) int {
 		if n.tag.Tag != "NAME" {
 			return -1
 		}
 		return slices.IndexFunc(kept, func(k *node) bool { return sameName(k, n) })
 	}
-	return foldRecord(r, match, foldChildren)
+	return foldRecord(ctx, r, match, foldChildren)
 }
 
 // sameName reports whether the level-1 substructures k and d are NAMEs

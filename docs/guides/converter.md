@@ -110,7 +110,8 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 | `AFN`, `RFN`, `RIN` | `IDENTIFIER_TO_EXID` | A record's level-1 `AFN`, `RFN` or `RIN` becomes an `EXID` with the registered `TYPE`: `https://gedcom.io/terms/v7/AFN`; `.../RIN#<HEAD.SOUR>` (no fragment when the header names no source system); `.../RFN#<resource>` with the value after the resource's colon (`RFN Resource:5431` -> `EXID 5431`), or the bare `RFN` URI and the whole value when there is no colon. Each is a `Normalized` note |
 | `FONE`, `ROMN` | `NAME_VARIATION_TO_TRAN` | A phonetic or romanized variation whose `TYPE` names a language becomes a `TRAN` with that `LANG` (`ROMN` + `TYPE romaji` -> `TRAN` + `LANG ja-Latn`), a `Normalized` note each; the rest are dropped. See [Name variations](#name-variations-fone-romn) |
 | `LANG` | -- | `HEAD.LANG` and `SUBM.LANG` language names become BCP 47 tags (`English` -> `en`, case-insensitive), a `Normalized` note each. A value already tag-shaped is left alone; any other name is kept verbatim with an `Approximated` note |
-| 5.5 `OBJE` records | -- | From 5.5: a record written with a `FILE` beside its level-1 `FORM` and `TITL` (5.5 itself has no `FILE` in the record; producers such as Family Historian add one) gets the `FORM` and `TITL` moved under its first `FILE`, a `Normalized` note per record (for a record with no `Tags`, `MediaObject.Form` and `.Title` move to the first file, each where that file has none of its own). A record with no `FILE` is left to the next row, which drops its `BLOB`, `FORM` and `TITL` (for a record with no `Tags`, whatever `MediaObject.Form` and `.Title` could not move) |
+| 5.5 `OBJE` records | -- | From 5.5, or from a 5.5.1 file written in the 5.5 layout: a record written with a `FILE` beside its level-1 `FORM` and `TITL` (5.5 itself has no `FILE` in the record; producers such as Family Historian add one) gets the `FORM` and `TITL` moved under its first `FILE`, a `Normalized` note per record (for a record with no `Tags`, `MediaObject.Form` and `.Title` move to the first file, each where that file has none of its own). From 5.5, a record with no `FILE` is left to the next row, which drops its `BLOB`, `FORM` and `TITL` (for a record with no `Tags`, whatever `MediaObject.Form` and `.Title` could not move); from 5.5.1, which does not define them, what could not move is kept as written |
+| Empty repository citations | `EMPTY_REPO_TO_VOID` | A source record's `REPO` with no pointer (5.5.1 allows one to carry a `NOTE` or `CALN` for an unrecorded repository) points to `@VOID@`, the 7.0 null pointer, keeping its substructures; a `Normalized` note each |
 | Version-foreign structures | `FOREIGN_STRUCTURES_DROPPED` | See [Version-foreign structures](#version-foreign-structures) |
 | `@` escaping | `AT_SIGN_REESCAPED` | 5.x doubles every literal `@` in text, 7.0 only a leading one, so every raw text value is rewritten for 7.0 (`a@@b` -> `a@b`; `@@lead` and a leading `@@` on a `CONT` line stay). Pointers, tag names, XRefs and 5.x escape sequences such as an unmapped `@#DROMAN@` are left as they are; each rewrite is a `Normalized` note |
 | Header update | `VERSION_UPGRADE` | Header version updated to 7.0 |
@@ -136,13 +137,15 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 | Date phrases | `DATE_PHRASE_CONVERTED` | `DATE <date>` + `PHRASE` becomes `INT <date> (<phrase>)`, an empty `DATE` + `PHRASE` becomes `(<phrase>)` |
 | `RESN` | `RESTRICTION_VALUES_MAPPED` | Restriction notice keywords at any level become lower case (`LOCKED` -> `locked`); a `Normalized` note each. 5.x takes one value, so a 7.0 list (`CONFIDENTIAL, LOCKED`) keeps its most protective keyword (privacy, then confidential, then locked) and the rest is reported as `DataLoss` (`RESN restriction lists`) |
 | Enumerations | `ENUMERATION_CONVERTED` | Enumerated payloads translated to the 5.x vocabulary (`PEDI BIRTH` → `PEDI birth`, `ASSO.ROLE` → `RELA`); see [Enumeration Mappings](#enumeration-mappings) |
-| `EXID` to `AFN`, `RFN`, `RIN` | `EXID_TO_IDENTIFIER` | The inverse of the upgrade's `IDENTIFIER_TO_EXID`, so the identifiers survive 5.x -> 7.0 -> 5.x: a record's level-1 `EXID` whose only subordinate is a `TYPE` of `https://gedcom.io/terms/v7/AFN`, `.../RFN` or `.../RFN#<resource>` (`EXID 5431` -> `RFN Resource:5431`), or `.../RIN` with no fragment or the header's `SOUR` as fragment, becomes that tag, where the target grammar defines it on the record (`AFN` on an `INDI`, `RFN` on an `INDI` or `SUBM`, `RIN` on every record). 5.x allows each tag once per record, so only the first such `EXID` per tag is mapped, and none when the record already has the tag. Each is a `Normalized` note, and not data loss. Any other `EXID` (another `TYPE`, a `RIN` from another system, extra subordinates, a second `EXID` for the same tag) is still dropped |
+| `EXID` to `AFN`, `RFN`, `RIN` | `EXID_TO_IDENTIFIER` | The inverse of the upgrade's `IDENTIFIER_TO_EXID`, so the identifiers survive 5.x -> 7.0 -> 5.x: a record's level-1 `EXID` whose only subordinate is a `TYPE` of `https://gedcom.io/terms/v7/AFN`, `.../RFN` or `.../RFN#<resource>` (`EXID 5431` -> `RFN Resource:5431`), or `.../RIN` with no fragment or the header's `SOUR` as fragment, becomes that tag, where the target grammar defines it on the record (`AFN` on an `INDI`, `RFN` on an `INDI` or `SUBM`, `RIN` on every record). 5.x allows each tag once per record, so only the first such `EXID` per tag is mapped, and none when the record already has the tag. Each is a `Normalized` note, and not data loss. Any other `EXID` (another `TYPE`, a `RIN` from another system, extra subordinates, a second `EXID` for the same tag) is still dropped. A record built in code (no `Tags`) whose `ExternalIDs` hold such an identifier is first given the `Tags` the encoder writes for it, read back as `Decode` reads them, since only `Tags` can carry `AFN`, `RFN` and `RIN`; it then converts as a decoded record does, and its converted record has `Tags` |
+| Repository citations of `@VOID@` | `VOID_REPO_TO_EMPTY` | The inverse of the upgrade's `EMPTY_REPO_TO_VOID`: a source record's `REPO @VOID@` with substructures becomes a `REPO` with no pointer, keeping its `NOTE` and `CALN`, so a 5.x round trip through 7.0 keeps them. A `Normalized` note each to 5.5.1; 5.5 requires the pointer, so there the `REPO` is kept with none and each is a `Preserved` note. A bare `REPO @VOID@` has nothing to keep and is dropped as every other `@VOID@` pointer is |
 | `UID` to vendor `_UID` | `UID_TO_VENDOR_TAG` | Every `UID` tag, at any level, becomes `_UID`, the extension 5.5.x producers use for the same identifier; each is a `Normalized` note, and `UID` is not data loss |
 | `LANG` | -- | `HEAD.LANG` and `SUBM.LANG` BCP 47 tags become 5.x language names by primary subtag: `de` -> `German` is `Normalized`, `en-US` -> `English` (region lost) is `Approximated`. A value already a 5.x name is left alone; a tag with no name is kept verbatim with an `Approximated` note |
 | `HEAD.SOUR` | `HEAD_SOUR_ADDED` | Added as `gedcom-go` when the header names no source system (required by 5.5 and 5.5.1) |
 | `HEAD.SUBM` | `HEAD_SUBM_ADDED`, `SUBM_RECORD_ADDED` | Added when missing (required by 5.5 and 5.5.1), pointing at the first `SUBM` record; when there is none, a `SUBM` record with `NAME Unknown` is added at the first free `@SUBM<n>@` |
 | Version-foreign structures | `FOREIGN_STRUCTURES_DROPPED` | See [Version-foreign structures](#version-foreign-structures) |
 | `OBJE` records to inline links | `OBJE_RECORD_TO_INLINE` | To 5.5 only. A 5.5 `OBJE` record has no `FILE` (it embeds a `BLOB`), so each pointer to a record with a `FILE` becomes one inline link per `FILE`, in the 5.5 order `FORM`, `TITL` (the pointer's own, else the file's), `FILE`, then the record's `NOTE`s, and the record is removed. A `Normalized` note per pointer. What no inline link holds (the record's `REFN`, `RIN`, `CHAN`, extensions; a file's `FORM.MEDI`; a file's `TITL` when every pointer has its own) is a `Dropped` note and `OBJE record structures` data loss; a record no structure points to is a `Dropped` note and `Unlinked OBJE records` data loss. A record with no `FILE`, or no `Tags`, is left as it is. So is one a record with no `Tags` points to, since that pointer is written from the entity and would dangle (`OBJE records with typed pointers` data loss), and one whose links would take the document past about a million copied tags (`Oversized OBJE records` data loss); each is a `Preserved` note, as its `FILE` is not valid 5.5 |
+| `TIME` zone | -- | 5.x has no UTC marker, so a `TIME`'s trailing `Z` (`15:43:20.48Z`) is removed from every `TIME` left in the header's and each record's `Tags` (the typed `Header.Time` of a header with no `Tags`), an `Approximated` note each |
 | Header update | `VERSION_DOWNGRADE` | Header version updated |
 | GEDC.FORM | `GEDC_FORM_ADDED` | `2 FORM LINEAGE-LINKED` added under `GEDC` when missing (required by 5.5 and 5.5.1) |
 
@@ -156,7 +159,8 @@ event date, `NOTE.LANG`/`MIME`/`SOUR`, `TEXT.LANG`/`MIME`, `PLAC.LANG`,
 `SUBM.REFN`, `OBJE.RESN`, `NCHI` substructures and the header note's
 `TRAN`, `MIME` and `LANG` on a downgrade; to 5.5 also every event's and the
 family record's `RESN` (5.5 has `RESN` on the individual record only), event
-`EMAIL`/`FAX`/`WWW`/`RELI`, and `PLAC.MAP`. On an upgrade, 5.5.1's and 5.5's
+`EMAIL`/`FAX`/`WWW`/`RELI`, and `PLAC.MAP`; to 5.5.1 also a multimedia
+pointer's `TITL`, since 5.5.1 gives `TITL` to an inline link only. On an upgrade, 5.5.1's and 5.5's
 `HEAD.FILE`; from 5.5 also a family event's `AGE`, `PLAC.SOUR`, `ASSO.TYPE`
 and an `OBJE` record's `BLOB`, `FORM` and `TITL`.
 Each is a `Dropped` note at its full path (`Family @F1@ > MARR > SDATE`), and
@@ -204,8 +208,10 @@ When converting between versions, the `FORM` of each multimedia record's
 `FILE` (and, to 7.0, of each `FILE.TRAN`) is mapped in `Record.Tags`, so the
 output and the re-derived `MediaFile.Form` carry it. To 5.x, so is the `FORM` of
 each inline `OBJE` link, including the links a 7.0 -> 5.5 conversion makes from
-`OBJE` records. A value with no mapping is left as it is, and only a changed
-value is reported:
+`OBJE` records. A changed value is an `Approximated` note. A value with no
+mapping is left as it is and is a `Preserved` note, since it is not a valid
+`FORM` in the target: to 7.0, a legacy value with no IANA media type (5.5.1's
+`pcx` and `ole`); to 5.x, a media type with no legacy format (`audio/mp3`):
 
 | Legacy (5.5/5.5.1) | IANA (7.0) |
 |-------------------|------------|
@@ -376,7 +382,7 @@ converted back down to 5.x (see below).
 | `@VOID@` null pointers | 5.x has no null pointer; a kept `@VOID@` would dangle |
 | SCHMA schema definitions | 5.x has no `SCHMA`; the header's `SCHMA` and its `TAG` lines are removed, a `Dropped` note at `Header > SCHMA` |
 | `<parent>.<tag> structures` (`MARR.SDATE`, `INDI.INIL`, `NOTE.LANG`, ...) | To 5.5.1 or 5.5: a structure the target does not define, removed with its subordinates; see [Version-foreign structures](#version-foreign-structures) |
-| Enumerated values | A valid 7.0 value with no 5.x equivalent (`SEX X`, `PEDI OTHER`) is kept unchanged and is not valid 5.x; each is a `Preserved` note. One 7.0 does not define either (an age that does not parse) is a `Preserved` note only, not data loss. See [Enumeration Mappings](#enumeration-mappings) |
+| Enumerated values | A valid 7.0 value with no 5.x equivalent (`SEX X`, `PEDI OTHER`) is kept unchanged and is not valid 5.x; each is a `Preserved` note. So is an ordinance status the target defines for other ordinances only, since 5.x gives each ordinance its own statuses (`CONL.STAT INFANT` in 5.5.1), written in its 5.x spelling. One 7.0 does not define either (an age that does not parse) is a `Preserved` note only, not data loss. See [Enumeration Mappings](#enumeration-mappings) |
 
 Each `EXID`, `TRAN`, `PHRASE` and `CREA` is removed from the record's
 `Record.Tags` with its subordinate lines, at any level, so the output matches
@@ -391,7 +397,8 @@ is an `EXID` mapped back to `AFN`, `RFN` or `RIN` (`EXID_TO_IDENTIFIER`), and
 neither is `UID`, which is renamed to the vendor tag `_UID`
 (`UID_TO_VENDOR_TAG`) and written as such by the encoder for a 5.x target.
 
-Each `@VOID@` pointer is removed with the structure that holds it: a tag whose
+Each `@VOID@` pointer, other than a repository citation with substructures
+(`VOID_REPO_TO_EMPTY`), is removed with the structure that holds it: a tag whose
 value is `@VOID@` (`1 FAMC @VOID@`, `2 SOUR @VOID@`, ...) goes with its
 subordinate lines, and the matching typed structure (a `FamilyLink`,
 citation, media link, association, repository link or note pointer) is
@@ -420,15 +427,12 @@ document encodes from `Record.Tags`, so remove its level-1 `NO` tags there.
 
 | Feature | Reason |
 |---------|--------|
-| EMAIL | Tag introduced in 5.5.1 |
-| FAX | Tag introduced in 5.5.1 |
-| WWW | Tag introduced in 5.5.1 |
-| FACT | Generic fact tag introduced in 5.5.1 |
-| MAP, LATI, LONG | Geographic coordinates introduced in 5.5.1 |
 | `FONE tags`, `ROMN tags` | Phonetic and romanized variations introduced in 5.5.1; removed (see below) |
 
-Note: The tags other than `FONE` and `ROMN` are preserved but may not be
-recognized by strict 5.5 parsers.
+The other tags 5.5.1 introduced (`EMAIL`, `FAX`, `WWW`, `FACT`, `MAP`,
+`LATI`, `LONG`) are kept, so they are not data loss, but strict 5.5 parsers
+may not recognize them. Each is a `Preserved` note per record that has it, in
+tag then record order (`Individual @I1@ > EMAIL`).
 
 ### Name variations (FONE, ROMN)
 
@@ -524,10 +528,7 @@ line and its subordinate lines, in document order at their original levels.
 `Removed` is nil on the other notes, and for a typed field cleared from a
 record with no `Tags` (a document built in code), which has no lines to give.
 A pass reports its notes in document order. Since `Removed` is a pointer, `==`
-on two notes compares the pointers; compare `Removed.Lines` instead. A
-5.5.1 -> 5.5 conversion keeps the 5.5.1 tags in the table under
-[5.5.1 -> 5.5](#551---55) other than `FONE` and `ROMN`, yet reports each as a
-`Dropped` note per record, with no `Removed`.
+on two notes compares the pointers; compare `Removed.Lines` instead.
 
 ```go
 for _, n := range report.Dropped {

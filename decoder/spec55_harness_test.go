@@ -65,9 +65,9 @@ func TestSpec55AnchorStatuses(t *testing.T) {
 		{
 			version:        "5.5.1",
 			superstructure: "INDIVIDUAL_RECORD.INDI",
-			tag:            "ALIA",
+			tag:            "SUBM",
 			want:           specRawAccepted,
-			because:        "parseIndividual lists ALIA as recognized with no typed field (issue #375)",
+			because:        "parseIndividual lists SUBM as recognized with no typed field (issue #375)",
 		},
 		{
 			version:        "5.5",

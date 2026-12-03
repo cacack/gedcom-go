@@ -92,6 +92,10 @@ const (
 	// its Entity rebuilt from them (decoder.SyncEntities).
 	//
 	// Records keep doc1's order, followed by doc2's records doc1 lacks.
+	// A record without an XRef (such as an extension's level-0 definition)
+	// is one doc1 lacks unless doc1 holds a record without an XRef of the
+	// same type, value and lines that no earlier doc2 record matched, so
+	// a record both documents hold is held once.
 	// Records without raw Tags are compared in full and never unioned,
 	// except one with no Entity, or one whose typed Entity writes no lines
 	// either, such as a family a bounded subset dropped every line from:
@@ -266,7 +270,11 @@ type CombineReport struct {
 // and lists each tag the two map to different URIs as "Schema.<TAG>", with
 // doc1's URI (kept) as Doc1 and doc2's as Doc2. The two schema entries are
 // exclusive: "Schema.<TAG>" comes only from the default policy, and "Schema"
-// (doc2's whole schema dropped) only from KeepFirstHeader.
+// (doc2's whole schema dropped) only from KeepFirstHeader. Under the default
+// policy, each other line of doc2's SCHMA the combined one does not hold (a
+// level-2 line other than TAG, a TAG that maps nothing, a line beneath a TAG
+// doc1 maps that doc1's TAG lacks) is listed as "Tags.SCHMA", one entry per
+// line, with Doc1 "kept" and Doc2 the line ("3 _NOTE text").
 type HeaderConflict struct {
 	// Field is the typed field name, e.g. "SourceSystem", "Language",
 	// "Copyright", "Schema", "Vendor", "Schema.<TAG>" for a tag mapped to
@@ -307,7 +315,11 @@ type HeaderConflict struct {
 //     Language, Copyright, AncestryTreeID, Vendor) doc1's
 //     value is kept. If doc2's value is non-empty AND differs,
 //     a HeaderConflict is recorded in the report, and it stands for the
-//     doc2 structure holding the value (see HeaderConflict).
+//     doc2 structure holding the value (see HeaderConflict). An empty doc1
+//     value takes doc2's, except that SourceSystem, AncestryTreeID and
+//     Vendor, which are read from SOUR, stay doc1's when doc1 has a raw
+//     SOUR: that SOUR is the one the combined Tags carry, so a differing
+//     doc2 value is a HeaderConflict even when doc1's is empty.
 //   - The typed views of header substructures (SourceVersion, SourceName,
 //     SourceCorporation, SourceData, Destination, Time, PlaceForm) follow the raw
 //     structure that holds them (SOUR, DEST, DATE, PLAC): doc1's views are
@@ -336,7 +348,11 @@ type HeaderConflict struct {
 //     does not map are added to doc1's raw SCHMA. A tag both map to
 //     different URIs keeps doc1's URI, so doc2's lines with that tag are
 //     read under it, and is recorded as a HeaderConflict named
-//     "Schema.<TAG>" with both URIs.
+//     "Schema.<TAG>" with both URIs. Every other line of doc2's SCHMA is
+//     either in the combined SCHMA or recorded, one HeaderConflict
+//     "Tags.SCHMA" per line: a level-2 line other than TAG and the lines
+//     beneath it, a TAG that maps nothing, and a line beneath a TAG doc1
+//     already maps that doc1's TAG does not hold.
 //   - Trailer: doc1's wins; if doc1 has none, doc2's is used.
 //
 // opts.KeepFirstHeader replaces this policy with doc1's header alone: every
@@ -493,6 +509,7 @@ func mergeDocMetadata(out, doc1, remappedDoc2 *gedcom.Document, conflicts []Head
 		declareSchemaTags(out.Header, remappedDoc2.Header, out.Schema)
 		conflicts = slices.DeleteFunc(conflicts, func(c HeaderConflict) bool { return c.Field == "Tags.SCHMA" })
 		conflicts = append(conflicts, schemaConflicts...)
+		conflicts = append(conflicts, droppedSchemaLines(out.Header, remappedDoc2.Header)...)
 	case remappedDoc2.Schema != nil && !schemasEqual(doc1.Schema, remappedDoc2.Schema):
 		conflicts = append(conflicts, HeaderConflict{
 			Field: "Schema",
@@ -502,9 +519,11 @@ func mergeDocMetadata(out, doc1, remappedDoc2 *gedcom.Document, conflicts []Head
 	}
 
 	// Vendor: prefer doc1's. Record a conflict if doc2's non-empty
-	// value differs.
+	// value differs. It is read from SOUR, so doc1's stands, even when
+	// unknown, when doc1 has the raw SOUR the combined Tags carry.
+	sourceHeld := doc1.Header != nil && hasLevel1HeaderTag(doc1.Header.Tags, "SOUR")
 	switch {
-	case doc1.Vendor == "" && remappedDoc2.Vendor != "" && !keepFirst:
+	case doc1.Vendor == "" && remappedDoc2.Vendor != "" && !keepFirst && !sourceHeld:
 		out.Vendor = remappedDoc2.Vendor
 	case remappedDoc2.Vendor != "" && doc1.Vendor != remappedDoc2.Vendor:
 		conflicts = append(conflicts, HeaderConflict{
@@ -1432,10 +1451,15 @@ func mergeScalarHeaderFields(out, h1, h2 *gedcom.Header, keepFirst bool) []Heade
 		{"Copyright", h1.Copyright, h2.Copyright, func() { out.Copyright = h2.Copyright }, false},
 		{"AncestryTreeID", h1.AncestryTreeID, h2.AncestryTreeID, func() { out.AncestryTreeID = h2.AncestryTreeID }, false},
 	}
+	// SourceSystem and AncestryTreeID are read from SOUR. When doc1 has a
+	// raw SOUR, it is the one the combined Tags carry, so its values stand
+	// even when empty, and doc2's differing one is a conflict.
+	sourceHeld := hasLevel1HeaderTag(h1.Tags, "SOUR")
 	for _, f := range fields {
+		held := sourceHeld && (f.name == "SourceSystem" || f.name == "AncestryTreeID")
 		// If h1 is empty and h2 is non-empty, promote h2's value
 		// silently — there's no real conflict.
-		if f.v1 == "" && f.v2 != "" && (!keepFirst || f.version) {
+		if f.v1 == "" && f.v2 != "" && (!keepFirst || f.version) && !held {
 			f.set()
 			continue
 		}

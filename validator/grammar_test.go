@@ -167,12 +167,14 @@ func TestGrammar_Payloads(t *testing.T) {
 	}
 	// An event DATE (not DateExact) is left to INVALID_DATE, and an empty
 	// AGE is permitted.
-	// 5.5.1: AGE_AT_EVENT writes the bound against the number; REPO may be
-	// empty; a dual year is part of DATE_EXACT.
+	// 5.5.1: AGE_AT_EVENT's bound may be followed by one space (SI-026), not
+	// two; REPO may be empty; a dual year is part of DATE_EXACT.
 	assertGrammar(t, head551+
 		"0 @I1@ INDI\n1 BIRT\n2 AGE < 8y\n2 DATE 32 FOO 1900\n1 DEAT y\n0 @S1@ SOUR\n1 REPO\n1 CHAN\n2 DATE 1 JAN 1900\n3 TIME 1:02:03Z\n0 TRLR\n",
-		"INVALID_PAYLOAD L12 AGE",
 		"INVALID_PAYLOAD L19 TIME")
+	assertGrammar(t, head551+
+		"0 @I1@ INDI\n1 BIRT\n2 AGE >69y 11m 2d\n1 DEAT\n2 AGE > 69y 11m 2d\n1 BURI\n2 AGE >  69y\n0 TRLR\n",
+		"INVALID_PAYLOAD L16 AGE")
 }
 
 // TestGrammar_ExactDateDay pins that an exact date's day is held to its

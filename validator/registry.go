@@ -33,9 +33,22 @@ import (
 // Common regex patterns for tag value validation.
 var (
 	// XRefPattern matches GEDCOM cross-reference values (e.g., "@I1@", "@F123@").
+	//
+	// Deprecated: No check in this package uses it, it matches neither
+	// version's pointer grammar (it rejects "@I-1@", which 5.5.1 allows, and
+	// accepts "@a1@", which 7.0 does not), and as an exported variable any
+	// package can reassign it. Compile the pattern a
+	// [TagDefinition] needs in your own package, for example
+	// regexp.MustCompile(`^@[A-Za-z0-9_]+@$`). To be removed in the next
+	// major version.
 	XRefPattern = regexp.MustCompile(`^@[A-Za-z0-9_]+@$`)
 
 	// YesNoPattern matches GEDCOM boolean-style values ("Y" or "N").
+	//
+	// Deprecated: As an exported variable any package can reassign it, which
+	// changes what the vendor registries built after the assignment accept.
+	// Compile the pattern in your own package:
+	// regexp.MustCompile(`^[YN]$`). To be removed in the next major version.
 	YesNoPattern = regexp.MustCompile(`^[YN]$`)
 )
 

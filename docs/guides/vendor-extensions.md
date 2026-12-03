@@ -449,7 +449,7 @@ registry = validator.RegistryForVendor(doc.Vendor)
 ```
 
 Available registries: `AncestryRegistry()`, `FamilySearchRegistry()`,
-`RootsMagicRegistry()`, `DefaultVendorRegistry()` (all merged), and
+`RootsMagicRegistry()`, `MyHeritageRegistry()`, `DefaultVendorRegistry()` (all merged), and
 `RegistryForVendor(vendor)`. Combine custom registries with
 `MergeRegistries(...)`.
 
@@ -457,9 +457,14 @@ Registry contents:
 
 | Vendor | Registered tags |
 |--------|-----------------|
-| Ancestry | `_APID`, `_TREE`, `_MILT`, `_DEST`, `_PRIM`, `_PHOTO` |
+| Ancestry | `_APID`, `_TREE`, `_MILT`, `_DEST`, `_PRIM`, `_PHOTO`, plus the media, citation and Family Tree Maker fact tags its exports under `testdata` carry (such as `_OID`, `_USER`, `_CLON`, `_HPID`, `_LINK`, `_DCAUSE`) |
 | FamilySearch | `_FSFTID`, `_FSORD`, `_FSTAG` |
-| RootsMagic | `_PRIM`, `_SDATE`, `_TMPLT` |
+| RootsMagic | `_PRIM`, `_SDATE`, `_TMPLT`, `_SUBQ`, `_BIBL` |
+| MyHeritage | `_MHID`, `_MHPID`, `_MHSID`, `_MHTAG`, `_PHOTO`, `_PHOTO_RIN`, `_UPD`, `_USERNAME`, `_DISABLED` |
+
+Each of these also knows the cross-vendor tags the decoder reads into typed
+fields: `_UID`, `_MARNM`, `_FREL` and `_MREL`. See the source for each tag's
+allowed parents.
 
 ## Lossless guarantee
 

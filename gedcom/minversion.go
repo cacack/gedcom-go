@@ -16,10 +16,12 @@ import "slices"
 //   - NO negative event assertions
 //   - SDATE event sort dates
 //   - TRAN name transliterations
-//   - PHRASE on associations, and the typed PHRASE beside a value
-//     (TypePhrase, PedigreePhrase, RolePhrase, AgePhrase, HusbandAgePhrase
+//   - ASSO on a family (Family.Associations)
+//   - PHRASE on associations and aliases (Alias.Phrase), and the typed
+//     PHRASE beside a value (TypePhrase, PedigreePhrase, StatusPhrase, RolePhrase, AgePhrase, HusbandAgePhrase
 //     and WifeAgePhrase on a family's events and attributes, SortDatePhrase, AdoptedByPhrase, HusbandPhrase,
 //     WifePhrase, MediaPhrase)
+//   - INIL initiatory ordinances (LDSInitiatory)
 //   - TIME beneath an LDS status date (LDSOrdinance.StatusTime)
 //   - any substructure beneath an LDS ordinance PLAC (LDSOrdinance.PlaceDetail
 //     FORM, MAP, EXID or NOTE), which 5.5.1 gives no subordinates
@@ -42,8 +44,8 @@ import "slices"
 //     Language, Translations)
 //   - TIME beneath an event, attribute or LDS ordinance DATE or SDATE
 //     (DateTime, SortDateTime)
-//   - MIME, LANG and TRAN beneath an individual's inline NOTE
-//     (Individual.InlineNoteDetails)
+//   - MIME, LANG, TRAN and SOUR beneath an individual's or family's inline
+//     NOTE (InlineNoteDetails); 5.5 has the SOUR, but 5.5.1 does not
 //   - repeated name pieces (PersonalName.AdditionalGiven and its siblings),
 //     since 5.5.1 allows one of each
 //
@@ -97,7 +99,8 @@ func recordRequiresGEDCOM7(rec *Record) bool {
 		return len(e.ExternalIDs) > 0 || e.CreationDate != nil
 	// REFN is 7.0-only on SUBM; 5.5.1 has only RFN there.
 	case *Submitter:
-		return len(e.ExternalIDs) > 0 || e.CreationDate != nil || len(e.RefNumbers) > 0
+		return len(e.ExternalIDs) > 0 || e.CreationDate != nil || len(e.RefNumbers) > 0 ||
+			mediaLinksRequireGEDCOM7(e.Media)
 	// Note has no CreationDate field (CREA is 7.0-only and the NOTE record is
 	// 5.x-only), so EXID is its only 7.0-only typed signal.
 	case *Note:
@@ -135,7 +138,8 @@ func individualRequiresGEDCOM7(i *Individual) bool {
 	}
 	if namesRequireGEDCOM7(i.Names) || pedigreePhraseRequiresGEDCOM7(i.ChildInFamilies) ||
 		individualAssociationsRequireGEDCOM7(i.Associations) || ldsOrdinancesRequireGEDCOM7(i.LDSOrdinances) ||
-		inlineNoteDetailsRequireGEDCOM7(i.InlineNoteDetails) || sexDetailRequiresGEDCOM7(i.SexDetail) {
+		inlineNoteDetailsRequireGEDCOM7(i.InlineNoteDetails) || sexDetailRequiresGEDCOM7(i.SexDetail) ||
+		slices.ContainsFunc(i.Aliases, func(a *Alias) bool { return a != nil && a.Phrase != "" }) {
 		return true
 	}
 	return slices.ContainsFunc(i.Events, eventRequiresGEDCOM7) ||
@@ -172,10 +176,11 @@ func placeRequiresGEDCOM7(p *PlaceDetail) bool {
 }
 
 // inlineNoteDetailsRequireGEDCOM7 reports whether any inline note carries a
-// MIME, LANG or TRAN, all 7.0-only.
+// MIME, LANG or TRAN, all 7.0-only, or a SOUR, which 5.5 has too but 5.5.1
+// does not.
 func inlineNoteDetailsRequireGEDCOM7(details []*InlineNoteDetail) bool {
 	for _, d := range details {
-		if d != nil && (d.MIME != "" || d.Language != "" || len(d.Translations) > 0) {
+		if d != nil && (d.MIME != "" || d.Language != "" || len(d.Translations) > 0 || len(d.SourceCitations) > 0) {
 			return true
 		}
 	}
@@ -183,10 +188,11 @@ func inlineNoteDetailsRequireGEDCOM7(details []*InlineNoteDetail) bool {
 }
 
 // pedigreePhraseRequiresGEDCOM7 reports whether any child link carries a PEDI
-// PHRASE, which 5.5.1 has no equivalent for.
+// or STAT PHRASE, which 5.5.1 has no equivalent for.
 func pedigreePhraseRequiresGEDCOM7(links []FamilyLink) bool {
-	for _, link := range links {
-		if link.PedigreePhrase != "" {
+	for k := range links {
+		link := &links[k]
+		if link.PedigreePhrase != "" || link.StatusPhrase != "" {
 			return true
 		}
 	}
@@ -200,13 +206,15 @@ func sexDetailRequiresGEDCOM7(d *SexDetail) bool {
 	return d != nil && (d.Phrase != "" || citationsRequireGEDCOM7(d.SourceCitations))
 }
 
-// ldsOrdinancesRequireGEDCOM7 reports whether any LDS ordinance date carries
-// a PHRASE substructure, its status date a TIME, or its place any
-// substructure, which 5.5.1 has no equivalent for.
+// ldsOrdinancesRequireGEDCOM7 reports whether any LDS ordinance is an INIL,
+// its date carries a PHRASE substructure or a TIME, its status date a TIME,
+// its place any substructure, or a citation a 7.0-only substructure, which
+// 5.5.1 has no equivalent for.
 func ldsOrdinancesRequireGEDCOM7(ords []*LDSOrdinance) bool {
 	for _, o := range ords {
-		if o != nil && (o.ParsedDate.PhraseSubstructure(o.Date) != "" || o.StatusTime != "" || o.DateTime != "" ||
-			ldsPlaceRequiresGEDCOM7(o.PlaceDetail)) {
+		if o != nil && (o.Type == LDSInitiatory || o.ParsedDate.PhraseSubstructure(o.Date) != "" ||
+			o.StatusTime != "" || o.DateTime != "" ||
+			ldsPlaceRequiresGEDCOM7(o.PlaceDetail) || citationsRequireGEDCOM7(o.SourceCitations)) {
 			return true
 		}
 	}
@@ -226,7 +234,8 @@ func familyRequiresGEDCOM7(f *Family) bool {
 	if f == nil {
 		return false
 	}
-	if len(f.ExternalIDs) > 0 || f.CreationDate != nil ||
+	if len(f.ExternalIDs) > 0 || f.CreationDate != nil || len(f.Associations) > 0 ||
+		inlineNoteDetailsRequireGEDCOM7(f.InlineNoteDetails) ||
 		f.HusbandPhrase != "" || f.WifePhrase != "" || mediaLinksRequireGEDCOM7(f.Media) ||
 		ldsOrdinancesRequireGEDCOM7(f.LDSOrdinances) || citationsRequireGEDCOM7(f.SourceCitations) {
 		return true

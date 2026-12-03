@@ -109,9 +109,9 @@ func notesToTags(noteXRefs, inlineNotes []string, level int, opts *EncodeOptions
 	return notesWithDetailsToTags(noteXRefs, inlineNotes, nil, level, opts)
 }
 
-// notesWithDetailsToTags is notesToTags for an owner that types the GEDCOM 7.0
+// notesWithDetailsToTags is notesToTags for an owner that types the
 // substructures of its inline notes: details[i], when present, writes the
-// MIME, LANG and TRAN lines beneath InlineNotes[i]. An entry past the end of
+// MIME, LANG, TRAN and SOUR lines beneath InlineNotes[i]. An entry past the end of
 // inlineNotes has no note to qualify and is not written.
 func notesWithDetailsToTags(
 	noteXRefs, inlineNotes []string, details []*gedcom.InlineNoteDetail, level int, opts *EncodeOptions,
@@ -129,9 +129,10 @@ func notesWithDetailsToTags(
 	return tags
 }
 
-// inlineNoteDetailToTags writes an inline note's MIME, LANG and TRAN lines at
-// level, in the order GEDCOM 7.0's NOTE_STRUCTURE gives them. A nil detail
-// writes nothing.
+// inlineNoteDetailToTags writes an inline note's MIME, LANG, TRAN and SOUR
+// lines at level, in the order GEDCOM 7.0's NOTE_STRUCTURE gives them. The
+// citations are dropped for 5.5.1 output, which defines no SOUR beneath a
+// NOTE. A nil detail writes nothing.
 func inlineNoteDetailToTags(detail *gedcom.InlineNoteDetail, level int, opts *EncodeOptions) []*gedcom.Tag {
 	if detail == nil {
 		return nil
@@ -139,6 +140,11 @@ func inlineNoteDetailToTags(detail *gedcom.InlineNoteDetail, level int, opts *En
 	tags := appendTextQualifiers(nil, detail.MIME, detail.Language, level, opts)
 	for _, tran := range detail.Translations {
 		tags = append(tags, sharedNoteTranslationToTags(tran, level, opts)...)
+	}
+	if !opts.outputIs(gedcom.Version551) {
+		for _, cite := range detail.SourceCitations {
+			tags = append(tags, sourceCitationToTags(cite, level, opts)...)
+		}
 	}
 	return tags
 }
@@ -254,7 +260,7 @@ func individualToTags(indi *gedcom.Individual, opts *EncodeOptions) []*gedcom.Ta
 		tags = append(tags, attributeToTags(attr, 1, opts)...)
 	}
 
-	// LDS Ordinances (level 1) - BAPL, CONL, ENDL, SLGC
+	// LDS Ordinances (level 1) - BAPL, CONL, ENDL, INIL, SLGC
 	for _, ord := range indi.LDSOrdinances {
 		tags = append(tags, ldsOrdinanceToTags(ord, 1, opts)...)
 	}
@@ -273,6 +279,17 @@ func individualToTags(indi *gedcom.Individual, opts *EncodeOptions) []*gedcom.Ta
 	for _, assoc := range indi.Associations {
 		tags = append(tags, associationToTags(assoc, 1, opts)...)
 	}
+
+	// Aliases and submitter interests (level 1) - ALIA, ANCI, DESI, in
+	// GEDCOM 7.0 order after ASSO. Each value is a pointer, written as is.
+	for _, alias := range indi.Aliases {
+		if alias != nil {
+			tags = append(tags, &gedcom.Tag{Level: 1, Tag: "ALIA", Value: alias.IndividualXRef})
+			tags = appendPhrase(tags, alias.Phrase, 2, opts)
+		}
+	}
+	tags = appendPointers(tags, "ANCI", indi.AncestorInterestXRefs, 1)
+	tags = appendPointers(tags, "DESI", indi.DescendantInterestXRefs, 1)
 
 	// Source citations (level 1) - SOUR
 	for _, cite := range indi.SourceCitations {
@@ -312,6 +329,15 @@ func individualToTags(indi *gedcom.Individual, opts *EncodeOptions) []*gedcom.Ta
 		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "_FSFTID", Value: opts.text(indi.FamilySearchID)})
 	}
 
+	return tags
+}
+
+// appendPointers appends one tag line at level per pointer, each written as
+// is: a pointer is not text, so it is not escaped.
+func appendPointers(tags []*gedcom.Tag, tag string, xrefs []string, level int) []*gedcom.Tag {
+	for _, xref := range xrefs {
+		tags = append(tags, &gedcom.Tag{Level: level, Tag: tag, Value: xref})
+	}
 	return tags
 }
 
@@ -363,6 +389,13 @@ func familyToTags(fam *gedcom.Family, opts *EncodeOptions) []*gedcom.Tag {
 			attr.HusbandAge, attr.HusbandAgePhrase, attr.WifeAge, attr.WifeAgePhrase, opts)...)
 	}
 
+	// Associations (level 1) - ASSO, which only 7.0 defines on a family
+	if !opts.outputLacks(gedcom.Version70) {
+		for _, assoc := range fam.Associations {
+			tags = append(tags, associationToTags(assoc, 1, opts)...)
+		}
+	}
+
 	// LDS Ordinances (level 1) - SLGS
 	for _, ord := range fam.LDSOrdinances {
 		tags = append(tags, ldsOrdinanceToTags(ord, 1, opts)...)
@@ -374,7 +407,7 @@ func familyToTags(fam *gedcom.Family, opts *EncodeOptions) []*gedcom.Tag {
 	}
 
 	// Notes (level 1) - NOTE (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(fam.NoteXRefs, fam.InlineNotes, 1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(fam.NoteXRefs, fam.InlineNotes, fam.InlineNoteDetails, 1, opts)...)
 
 	// Media links (level 1) - OBJE
 	for _, media := range fam.Media {
@@ -599,14 +632,13 @@ func submitterToTags(subm *gedcom.Submitter, opts *EncodeOptions) []*gedcom.Tag 
 		tags = append(tags, addressToTags(subm.Address, 1, opts)...)
 	}
 
-	// Phone numbers (level 1) - PHON
-	for _, phone := range subm.Phone {
-		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "PHON", Value: opts.text(phone)})
-	}
+	// Contact details (level 1) - PHON, EMAIL, FAX, WWW, in ADDRESS_STRUCTURE
+	// grammar order after ADDR.
+	tags = append(tags, contactTags(subm.Phone, subm.Email, subm.Fax, subm.Website, 1, opts)...)
 
-	// Email addresses (level 1) - EMAIL
-	for _, email := range subm.Email {
-		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "EMAIL", Value: opts.text(email)})
+	// Media links (level 1) - OBJE, before LANG as 5.5.1 and 7.0 order them
+	for _, media := range subm.Media {
+		tags = append(tags, mediaLinkToTags(media, 1, opts)...)
 	}
 
 	// Languages (level 1) - LANG
@@ -1532,15 +1564,17 @@ func coordinatesToTags(coords *gedcom.Coordinates, level int, opts *EncodeOption
 	return tags
 }
 
-// ldsOrdinanceToTags converts an LDSOrdinance to GEDCOM tags at the specified level.
+// ldsOrdinanceToTags converts an LDSOrdinance to GEDCOM tags at the specified
+// level. An INIL, which only 7.0 defines, writes nothing for other known
+// output versions.
 func ldsOrdinanceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions) []*gedcom.Tag {
-	if ord == nil {
+	if ord == nil || (ord.Type == gedcom.LDSInitiatory && opts.outputLacks(gedcom.Version70)) {
 		return nil
 	}
 
 	var tags []*gedcom.Tag
 
-	// Ordinance tag (BAPL, CONL, ENDL, SLGC, SLGS)
+	// Ordinance tag (BAPL, CONL, ENDL, INIL, SLGC, SLGS)
 	tags = append(tags, &gedcom.Tag{Level: level, Tag: string(ord.Type)})
 
 	// Subordinate tags at level+1
@@ -1561,6 +1595,11 @@ func ldsOrdinanceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesToTags(ord.NoteXRefs, ord.InlineNotes, level+1, opts)...)
+
+	// Source citations - SOUR, after the notes as every version orders them
+	for _, cite := range ord.SourceCitations {
+		tags = append(tags, sourceCitationToTags(cite, level+1, opts)...)
+	}
 
 	return tags
 }
@@ -1616,6 +1655,12 @@ func familyLinkToTags(link *gedcom.FamilyLink, tagName string, level int, opts *
 	if link.Pedigree != "" {
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "PEDI", Value: opts.text(link.Pedigree)})
 		tags = appendPhrase(tags, link.PedigreePhrase, level+2, opts)
+	}
+
+	// STAT is 5.5.1 and 7.0, after PEDI; 5.5 defines none.
+	if link.Status != "" && !opts.outputIs(gedcom.Version55) {
+		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "STAT", Value: opts.text(link.Status)})
+		tags = appendPhrase(tags, link.StatusPhrase, level+2, opts)
 	}
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)

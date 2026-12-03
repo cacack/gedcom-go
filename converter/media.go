@@ -161,7 +161,19 @@ func (m *mediaTypeMapper) mapForm(form, path string) string {
 		mapped = toLegacyMediaType(form)
 		reason = "GEDCOM 5.x uses legacy format identifiers instead of IANA media types"
 	}
-	if mapped == "" || mapped == form {
+	if mapped == "" {
+		// A legacy format with no IANA media type (5.5.1's pcx and ole, #1045)
+		// or a media type with no legacy format (audio/mp3, #1044) is kept,
+		// and is not a valid FORM in the target.
+		m.report.AddPreserved(gedcom.ConversionNote{
+			Path:     path,
+			Original: form,
+			Result:   form,
+			Reason:   "No GEDCOM " + m.target.String() + " format for this FORM value; kept as written and not valid " + m.target.String(),
+		})
+		return form
+	}
+	if mapped == form {
 		return form
 	}
 	m.count++

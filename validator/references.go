@@ -61,7 +61,7 @@ func (v *ReferenceValidator) Validate(doc *gedcom.Document) []Issue {
 	}
 
 	var issues []Issue
-	children := childSets{}
+	links := newLinkIndex()
 
 	// Walk the records, not doc.Individuals()/Families(), so each entity's
 	// pointer lines come from the record it was decoded from. Duplicate XRefs
@@ -73,10 +73,10 @@ func (v *ReferenceValidator) Validate(doc *gedcom.Document) []Issue {
 			continue
 		}
 		if ind, ok := record.GetIndividual(); ok {
-			issues = append(issues, v.checkIndividualReferences(doc, record, ind, children)...)
+			issues = append(issues, v.checkIndividualReferences(doc, record, ind, links)...)
 		}
 		if fam, ok := record.GetFamily(); ok {
-			issues = append(issues, v.checkFamilyReferences(doc, record, fam)...)
+			issues = append(issues, v.checkFamilyReferences(doc, record, fam, links)...)
 		}
 	}
 
@@ -86,22 +86,23 @@ func (v *ReferenceValidator) Validate(doc *gedcom.Document) []Issue {
 // checkIndividualReferences validates all cross-references within an individual record.
 // This includes FAMC (child-in-family), FAMS (spouse-in-family), and SOUR references.
 //
-// children answers whether a family names ind as CHIL; it is shared across
-// the Validate call so a family of k children is indexed once, not rescanned
-// by each of its k children.
-func (v *ReferenceValidator) checkIndividualReferences(doc *gedcom.Document, record *gedcom.Record, ind *gedcom.Individual, children childSets) []Issue {
+// links answers the reciprocal-link rule's lookups; it is shared across the
+// Validate call so each family's CHIL list and each individual's FAMC and
+// FAMS lists are indexed once, not rescanned per link.
+func (v *ReferenceValidator) checkIndividualReferences(doc *gedcom.Document, record *gedcom.Record, ind *gedcom.Individual, links *linkIndex) []Issue {
 	var issues []Issue
 
 	lines := newPointerLines(record)
 
 	// Check FAMC references (ChildInFamilies)
-	for i, link := range ind.ChildInFamilies {
+	for i := range ind.ChildInFamilies {
+		link := &ind.ChildInFamilies[i]
 		if skipReference(doc, link.FamilyXRef) {
 			continue
 		}
 		if doc.GetFamily(link.FamilyXRef) == nil {
 			issues = append(issues, orphaned(RefTypeFAMC, ind.XRef, link.FamilyXRef, lines.next("FAMC", link.FamilyXRef), fmt.Sprintf("ChildInFamilies[%d]", i)))
-		} else if fam := doc.GetFamily(link.FamilyXRef); !children.childIn(ind, fam) {
+		} else if fam := doc.GetFamily(link.FamilyXRef); !links.childIn(ind, fam) {
 			issues = append(issues, unreciprocated(CodeUnreciprocatedFAMC, RefTypeFAMC,
 				fmt.Sprintf("FAMC to family %s, which does not name %s as CHIL", link.FamilyXRef, ind.XRef),
 				ind.XRef, link.FamilyXRef, lines.next("FAMC", link.FamilyXRef), fmt.Sprintf("ChildInFamilies[%d]", i)))
@@ -109,13 +110,14 @@ func (v *ReferenceValidator) checkIndividualReferences(doc *gedcom.Document, rec
 	}
 
 	// Check FAMS references (SpouseInFamilies)
-	for i, link := range ind.SpouseInFamilies {
+	for i := range ind.SpouseInFamilies {
+		link := &ind.SpouseInFamilies[i]
 		if skipReference(doc, link.FamilyXRef) {
 			continue
 		}
 		if doc.GetFamily(link.FamilyXRef) == nil {
 			issues = append(issues, orphaned(RefTypeFAMS, ind.XRef, link.FamilyXRef, lines.next("FAMS", link.FamilyXRef), fmt.Sprintf("SpouseInFamilies[%d]", i)))
-		} else if fam := doc.GetFamily(link.FamilyXRef); !ind.IsSpouseIn(fam) {
+		} else if fam := doc.GetFamily(link.FamilyXRef); !links.spouseIn(ind, fam) {
 			issues = append(issues, unreciprocated(CodeUnreciprocatedFAMS, RefTypeFAMS,
 				fmt.Sprintf("FAMS to family %s, which does not name %s as HUSB or WIFE", link.FamilyXRef, ind.XRef),
 				ind.XRef, link.FamilyXRef, lines.next("FAMS", link.FamilyXRef), fmt.Sprintf("SpouseInFamilies[%d]", i)))
@@ -137,7 +139,7 @@ func (v *ReferenceValidator) checkIndividualReferences(doc *gedcom.Document, rec
 
 // checkFamilyReferences validates all cross-references within a family record.
 // This includes HUSB, WIFE, and CHIL references.
-func (v *ReferenceValidator) checkFamilyReferences(doc *gedcom.Document, record *gedcom.Record, fam *gedcom.Family) []Issue {
+func (v *ReferenceValidator) checkFamilyReferences(doc *gedcom.Document, record *gedcom.Record, fam *gedcom.Family, links *linkIndex) []Issue {
 	var issues []Issue
 	lines := newPointerLines(record)
 
@@ -145,7 +147,7 @@ func (v *ReferenceValidator) checkFamilyReferences(doc *gedcom.Document, record 
 	if !skipReference(doc, fam.Husband) {
 		if doc.GetIndividual(fam.Husband) == nil {
 			issues = append(issues, orphaned(RefTypeHUSB, fam.XRef, fam.Husband, lines.next("HUSB", fam.Husband), "Husband"))
-		} else if ind := doc.GetIndividual(fam.Husband); !ind.IsSpouseIn(fam) {
+		} else if ind := doc.GetIndividual(fam.Husband); !links.spouseIn(ind, fam) {
 			issues = append(issues, unreciprocated(CodeUnreciprocatedHUSB, RefTypeHUSB,
 				fmt.Sprintf("HUSB %s in family %s has no FAMS to the family", fam.Husband, fam.XRef),
 				fam.Husband, fam.XRef, lines.next("HUSB", fam.Husband), "Husband"))
@@ -156,7 +158,7 @@ func (v *ReferenceValidator) checkFamilyReferences(doc *gedcom.Document, record 
 	if !skipReference(doc, fam.Wife) {
 		if doc.GetIndividual(fam.Wife) == nil {
 			issues = append(issues, orphaned(RefTypeWIFE, fam.XRef, fam.Wife, lines.next("WIFE", fam.Wife), "Wife"))
-		} else if ind := doc.GetIndividual(fam.Wife); !ind.IsSpouseIn(fam) {
+		} else if ind := doc.GetIndividual(fam.Wife); !links.spouseIn(ind, fam) {
 			issues = append(issues, unreciprocated(CodeUnreciprocatedWIFE, RefTypeWIFE,
 				fmt.Sprintf("WIFE %s in family %s has no FAMS to the family", fam.Wife, fam.XRef),
 				fam.Wife, fam.XRef, lines.next("WIFE", fam.Wife), "Wife"))
@@ -170,7 +172,7 @@ func (v *ReferenceValidator) checkFamilyReferences(doc *gedcom.Document, record 
 		}
 		if doc.GetIndividual(childXRef) == nil {
 			issues = append(issues, orphaned(RefTypeCHIL, fam.XRef, childXRef, lines.next("CHIL", childXRef), fmt.Sprintf("Children[%d]", i)))
-		} else if ind := doc.GetIndividual(childXRef); !hasFAMC(ind, fam) {
+		} else if ind := doc.GetIndividual(childXRef); !links.hasFAMC(ind, fam) {
 			issues = append(issues, unreciprocated(CodeUnreciprocatedCHIL, RefTypeCHIL,
 				fmt.Sprintf("CHIL %s in family %s has no FAMC to the family", childXRef, fam.XRef),
 				childXRef, fam.XRef, lines.next("CHIL", childXRef), fmt.Sprintf("Children[%d]", i)))
@@ -180,43 +182,81 @@ func (v *ReferenceValidator) checkFamilyReferences(doc *gedcom.Document, record 
 	return issues
 }
 
-// childSets maps each family to the set of XRefs its CHIL pointers name,
-// built on first use. Calling gedcom.Individual.IsChildIn from a FAMC check
-// rescans fam.Children for each child, which is quadratic in a large family.
-type childSets map[*gedcom.Family]map[string]struct{}
+// linkIndex answers the reciprocal-link rule's lookups (those of
+// gedcom.Individual.IsSpouseIn and IsChildIn) in O(1), each set built on
+// first use. Calling those methods per pointer rescans a family's CHIL list
+// or an individual's FAMC or FAMS list each time, which is quadratic when
+// one family or individual holds many links (#1055).
+type linkIndex struct {
+	chil       map[*gedcom.Family]map[string]struct{}
+	famc, fams map[*gedcom.Individual]map[string]struct{}
+}
 
-// childIn reports what ind.IsChildIn(fam) does, in O(1) after fam's set is
-// built: ind has a FAMC to fam and fam names ind as CHIL.
-func (c childSets) childIn(ind *gedcom.Individual, fam *gedcom.Family) bool {
-	if !hasFAMC(ind, fam) {
+func newLinkIndex() *linkIndex {
+	return &linkIndex{
+		chil: map[*gedcom.Family]map[string]struct{}{},
+		famc: map[*gedcom.Individual]map[string]struct{}{},
+		fams: map[*gedcom.Individual]map[string]struct{}{},
+	}
+}
+
+// childIn reports what ind.IsChildIn(fam) does: ind has a FAMC to fam and
+// fam names ind as CHIL.
+func (x *linkIndex) childIn(ind *gedcom.Individual, fam *gedcom.Family) bool {
+	if !x.hasFAMC(ind, fam) {
 		return false
 	}
-	set, ok := c[fam]
-	if !ok {
-		set = make(map[string]struct{}, len(fam.Children))
-		for _, x := range fam.Children {
-			set[x] = struct{}{}
-		}
-		c[fam] = set
+	return inSet(x.chil, fam, len(fam.Children), func(k int) string { return fam.Children[k] }, ind.XRef)
+}
+
+// spouseIn reports what ind.IsSpouseIn(fam) does: fam names ind as HUSB or
+// WIFE and ind has a FAMS to fam.
+func (x *linkIndex) spouseIn(ind *gedcom.Individual, fam *gedcom.Family) bool {
+	if !linkable(ind, fam) || (fam.Husband != ind.XRef && fam.Wife != ind.XRef) {
+		return false
 	}
-	_, ok = set[ind.XRef]
-	return ok
+	return inSet(x.fams, ind, len(ind.SpouseInFamilies), func(k int) string { return ind.SpouseInFamilies[k].FamilyXRef }, fam.XRef)
 }
 
 // hasFAMC reports whether ind records its side of being a child in fam: a
 // FAMC to it, both having an XRef. The CHIL loop, which already holds fam's
-// side, checks only this, as gedcom.Family.ChildrenIndividuals does, so the
-// loop stays linear in the number of children.
-func hasFAMC(ind *gedcom.Individual, fam *gedcom.Family) bool {
-	if ind == nil || fam == nil || ind.XRef == "" || fam.XRef == "" {
+// side, checks only this, as gedcom.Family.ChildrenIndividuals does.
+func (x *linkIndex) hasFAMC(ind *gedcom.Individual, fam *gedcom.Family) bool {
+	return linkable(ind, fam) && inSet(x.famc, ind, len(ind.ChildInFamilies), func(k int) string { return ind.ChildInFamilies[k].FamilyXRef }, fam.XRef)
+}
+
+// linkable reports whether ind and fam can be linked at all: both exist and
+// have an XRef, so an empty pointer never matches an empty XRef.
+func linkable(ind *gedcom.Individual, fam *gedcom.Family) bool {
+	return ind != nil && fam != nil && ind.XRef != "" && fam.XRef != ""
+}
+
+// smallList is the longest list inSet scans rather than indexes: a set
+// costs more than a short scan, and most lists hold a link or two.
+const smallList = 8
+
+// inSet reports whether at(k) == xref for some k below n, in the list of n
+// XRefs owner holds. A list longer than smallList is indexed in sets[owner]
+// on first use.
+func inSet[K comparable](sets map[K]map[string]struct{}, owner K, n int, at func(int) string, xref string) bool {
+	if n <= smallList {
+		for k := range n {
+			if at(k) == xref {
+				return true
+			}
+		}
 		return false
 	}
-	for _, link := range ind.ChildInFamilies {
-		if link.FamilyXRef == fam.XRef {
-			return true
+	set, ok := sets[owner]
+	if !ok {
+		set = make(map[string]struct{}, n)
+		for k := range n {
+			set[at(k)] = struct{}{}
 		}
+		sets[owner] = set
 	}
-	return false
+	_, ok = set[xref]
+	return ok
 }
 
 // orphanedCodes maps each typed reference type to the code its orphaned
@@ -361,7 +401,8 @@ func (v *ReferenceValidator) Report(doc *gedcom.Document) *ReferenceReport {
 // countIndividualReferences counts all references in an individual record.
 func (v *ReferenceValidator) countIndividualReferences(doc *gedcom.Document, ind *gedcom.Individual, report *ReferenceReport) {
 	// Count FAMC references
-	for _, link := range ind.ChildInFamilies {
+	for k := range ind.ChildInFamilies {
+		link := &ind.ChildInFamilies[k]
 		if skipReference(doc, link.FamilyXRef) {
 			continue
 		}
@@ -376,7 +417,8 @@ func (v *ReferenceValidator) countIndividualReferences(doc *gedcom.Document, ind
 	}
 
 	// Count FAMS references
-	for _, link := range ind.SpouseInFamilies {
+	for k := range ind.SpouseInFamilies {
+		link := &ind.SpouseInFamilies[k]
 		if skipReference(doc, link.FamilyXRef) {
 			continue
 		}

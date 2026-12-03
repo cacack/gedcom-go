@@ -160,6 +160,8 @@ func escapeEvery(s string) string {
 // character of escape text, and a closing "@" followed by a character other
 // than "@" on the same line -- so "@#DJULIAN@ 1700" begins with one, while a
 // whole value (or line) of "@#X@" does not and is doubled like any other text.
+// Nor does "@#X@" followed by whitespace alone: the decoder trims a value
+// before testing it for a pointer, which "@#X@" is in 5.5.1 (issue #1022).
 func escapeSequenceLen(s string) int {
 	if !strings.HasPrefix(s, "@#") {
 		return 0
@@ -169,7 +171,11 @@ func escapeSequenceLen(s string) int {
 		return 0
 	}
 	n := 2 + end + 1
-	if n >= len(s) || s[n] == '@' || s[n] == '\n' || s[n] == '\r' {
+	rest := s[n:]
+	if i := strings.IndexAny(rest, "\n\r"); i >= 0 {
+		rest = rest[:i]
+	}
+	if strings.TrimSpace(rest) == "" || rest[0] == '@' {
 		return 0
 	}
 	return n

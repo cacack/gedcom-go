@@ -13,6 +13,10 @@ const (
 	// LDSEndowment (ENDL) - LDS endowment
 	LDSEndowment LDSOrdinanceType = "ENDL"
 
+	// LDSInitiatory (INIL) - LDS initiatory, GEDCOM 7.0 only. The encoder
+	// drops an ordinance of this type for 5.5 and 5.5.1 output.
+	LDSInitiatory LDSOrdinanceType = "INIL"
+
 	// LDSSealingChild (SLGC) - LDS sealing of child to parents
 	LDSSealingChild LDSOrdinanceType = "SLGC"
 
@@ -23,7 +27,7 @@ const (
 // LDSOrdinance represents an LDS (Latter-Day Saints) ordinance.
 // Used by FamilySearch and other LDS genealogy software.
 type LDSOrdinance struct {
-	// Type is the ordinance type (BAPL, CONL, ENDL, SLGC, SLGS)
+	// Type is the ordinance type (BAPL, CONL, ENDL, INIL, SLGC, SLGS)
 	Type LDSOrdinanceType `json:",omitempty"`
 
 	// Date is when the ordinance was performed (DATE subordinate)
@@ -78,4 +82,8 @@ type LDSOrdinance struct {
 	// InlineNotes are note text values written directly on this ordinance
 	// (NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
+
+	// SourceCitations are the citations of the ordinance (SOUR), in file
+	// order.
+	SourceCitations []*SourceCitation `json:",omitempty"`
 }

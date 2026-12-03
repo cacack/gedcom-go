@@ -90,9 +90,9 @@ Strict mode (`DecodeOptions{StrictMode: true}`) disables recovery and returns th
 
 | Version | Decoding | Typed coverage | Notes |
 |---------|----------|----------------|-------|
-| GEDCOM 5.5 | Every readable line preserved | [928 of 998 structures](docs/reference/gedcom-5.5-coverage.md) (93.0%) | Legacy format |
-| GEDCOM 5.5.1 | Every readable line preserved | [1,242 of 1,316 structures](docs/reference/gedcom-5.5-coverage.md) (94.4%) | Most common format |
-| GEDCOM 7.0 | Every readable line preserved | [1,320 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (95.0%) | Latest standard |
+| GEDCOM 5.5 | Every readable line preserved | [945 of 998 structures](docs/reference/gedcom-5.5-coverage.md) (94.7%) | Legacy format |
+| GEDCOM 5.5.1 | Every readable line preserved | [1,260 of 1,316 structures](docs/reference/gedcom-5.5-coverage.md) (95.7%) | Most common format |
+| GEDCOM 7.0 | Every readable line preserved | [1,353 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (97.4%) | Latest standard |
 
 - Automatic version detection from header (GEDCOM 7 patch and minor versions such as `VERS 7.0.14` or `7.1` detect as 7.0, with `Header.DeclaredVersion` keeping `7.1`; vendor spellings `5.51`, `551`, `5.5.5`, `55`, `7` and a version followed by text such as `5.5.1 (GEDCOM)` read as the version they mean, with an `INVALID_VALUE` diagnostic on `GEDC.VERS`; a `0 @X1@ HEAD` record is not the header and never sets the version)
 - Heuristic-based detection for malformed headers
@@ -111,8 +111,8 @@ parsing table above, which says which shapes those are.
 **Typed coverage.** How much of a version reaches typed fields rather than raw
 tags. All three versions are measured, not estimated. Every structure each
 specification defines, in every context it defines it, is derived by decoding a
-document built for it: 1,320 of 7.0's structures reach the typed model, 928 of
-5.5's, and 1,242 of 5.5.1's.
+document built for it: 1,353 of 7.0's structures reach the typed model, 945 of
+5.5's, and 1,260 of 5.5.1's.
 The reports say which, and why the rest do not —
 [gedcom-7-coverage.md](docs/reference/gedcom-7-coverage.md) and
 [gedcom-5.5-coverage.md](docs/reference/gedcom-5.5-coverage.md).
@@ -169,13 +169,13 @@ encoder.EncodeWithOptions(w, doc, opts)
 `MinimumVersion` returns `Version551` by default and `Version70` when the document
 uses any 7.0-only feature the library models: `SCHMA`, `SNOTE` records, `EXID`,
 `CREA`, negative events (`NO`), event sort dates (`SDATE`), name transliterations
-(`TRAN`), association `PHRASE` and the other typed `PHRASE` fields, media
+(`TRAN`), `INIL` ordinances, a family's `ASSO`, association `PHRASE` and the other typed `PHRASE` fields, media
 `CROP`, media-file `TRAN`, `SNOTE` references, on source citations
 `TEXT.MIME`/`LANG`, `EVEN`/`ROLE` `PHRASE`, `DATA.DATE` `TIME`/`PHRASE` and
 media `CROP`, `PLAC` `EXID`, `LANG` and `TRAN`, `TIME` beneath an event,
 attribute or LDS ordinance `DATE` or `SDATE`, any substructure under an LDS ordinance `PLAC`,
-repeated name pieces, and the `MIME`/`LANG`/`TRAN`
-of an individual's inline `NOTE`. INT (interpreted) dates and non-Gregorian calendars are **not** 7.0
+repeated name pieces, and the `MIME`/`LANG`/`TRAN`/`SOUR`
+of an individual's or family's inline `NOTE` (5.5 has the `SOUR`, 5.5.1 does not). INT (interpreted) dates and non-Gregorian calendars are **not** 7.0
 triggers — both are valid in 5.5.1.
 
 ## Vendor Detection
@@ -439,8 +439,9 @@ beside it, and written back beneath that value
 | `CALN.MEDI` | `CallNumber.MediaPhrase` |
 | `DATE` | `Date.Phrase` (an empty `DATE`, or one whose value does not parse, with a `PHRASE` is a phrase-only date). `Date.PhraseSubstructure` tells a `PHRASE` apart from a 5.5.1 `(text)` value; the encoder writes it beneath event, attribute and LDS ordinance dates for 7.0 output only |
 
-`PHRASE` under a value with no typed field (`CHIL`, `ALIA`, `FAMC.STAT`, and
-others listed in the ADR) stays in `Record.Tags`.
+`PHRASE` under a value with no typed field (`CHIL` and others listed in the
+ADR) stays in `Record.Tags`. The `PHRASE` under `ALIA` is `Alias.Phrase`,
+and under `FAMC.STAT` `FamilyLink.StatusPhrase`.
 
 ### GEDZIP Archives (.gdz)
 
@@ -621,11 +622,10 @@ refs, err := doc.RemoveRecord("@I2@")   // pointers to @I2@ left behind
   a layout-preserving encode changes only the lines edited — see
   [Editing Lines Within a Record](docs/guides/editing-and-merging.md#editing-lines-within-a-record)
 - `Record.MediaLinks()` returns the record-level media links (the `OBJE`
-  structures directly under the record) of an individual, family or source
-  record, with no switch over the entity type. Its second result is false for
-  a record type whose typed entity holds none, which tells that apart from a
-  record that has none. A submitter record's `OBJE` links are not typed, so it
-  is false there and they are read from `Record.Tags`.
+  structures directly under the record) of an individual, family, source or
+  submitter record, with no switch over the entity type. Its second result is
+  false for a record type whose typed entity holds none, which tells that
+  apart from a record that has none.
   `Record.AddMediaLink(link)` appends one. It returns an error
   wrapping `gedcom.ErrNoMediaLinks` for a record type that cannot carry links
   or a record with no `Entity`, and `gedcom.ErrNilMediaLink` for a nil link.
@@ -901,10 +901,10 @@ combined, report, err := merge.Combine(doc1, doc2, merge.CombineOptions{
 |----------|-------------|
 | `merge.RemapXRefs(doc, transform)`, `merge.RemapXRefsContext(ctx, doc, transform)` | Pure XRef rewrite preserving referential integrity; original document unchanged. The `Context` form stops with an error wrapping `ctx.Err()` once ctx is done. Records whose XRef is not pointer-shaped (e.g. recovered from a malformed line) are left as-is |
 | `merge.Combine(doc1, doc2, opts)` | Merge two documents with a configurable collision strategy (`ErrorOnCollision`, `PrefixDoc2`, `PrefixAllDoc2`, `RenumberDoc2`, `ZipSharedXRefs`) |
-| `merge.Individuals(doc, keep, drop, opts)` | Fold the individual `drop` into `keep`, which the caller names; original document unchanged. A line the record may hold once (`SEX`, `CHAN`) with keep's value is folded into keep's, listed in `RecordMergeReport.Folded`. `RecordMergeOptions.FoldEvents` folds an event or attribute recording the same event (same tag, value, parsed date and `TYPE`; same place or one missing; an event's `Y` flag matches an empty value) into keep's, listed in `RecordMergeReport.Folded` |
+| `merge.Individuals(doc, keep, drop, opts)` | Fold the individual `drop` into `keep`, which the caller names; original document unchanged. A line the record may hold once (`SEX`, `CHAN`) with keep's value is folded into keep's, listed in `RecordMergeReport.Folded`. `RecordMergeOptions.FoldEvents` folds an event or attribute recording the same event (same tag, value, parsed date and `TYPE`; same place or one missing; an event's `Y` flag matches an empty value) into keep's, listed in `RecordMergeReport.Folded`. A pointer the merge leaves naming keep from keep itself (each associate's `ASSO` to the other) is kept and listed in `RecordMergeReport.SelfPointers` |
 | `merge.Families(doc, keep, drop, opts)` | The same for two family records; a child both list is listed once |
-| `merge.RepeatedEvents(doc, xrefs...)`, `merge.FoldRepeatedEvents(doc, xrefs...)` | Find, within each individual or family record (or those named), the events and attributes recorded more than once by the `FoldEvents` rule, as `EventGroup`s; fold each group into its first member, keeping every citation and note, with one `RecordFold` per structure removed in `FoldReport.Folded`. Records with no group keep their lines; original document unchanged |
-| `merge.RepeatedNames(doc, xrefs...)`, `merge.FoldRepeatedNames(doc, xrefs...)` | Find, within each individual record (or those named), the `NAME` structures that are the same name (values equal by `gedcom.SamePersonalName`, `TYPE` and name pieces agreeing), as `NameGroup`s; fold each group into its first member as `FoldSubstructure` does, so each distinct citation is kept once, with one `RecordFold` per name removed in `FoldReport.Folded`. Records with no group keep their lines; original document unchanged |
+| `merge.RepeatedEvents(doc, xrefs...)`, `merge.FoldRepeatedEvents(doc, xrefs...)` | Find, within each individual or family record (or those named), the events and attributes recorded more than once by the `FoldEvents` rule, as `EventGroup`s; fold each group into its first member, keeping every citation and note, with one `RecordFold` per structure removed in `FoldReport.Folded`. Records with no group keep their lines; original document unchanged. `RepeatedEventsContext` and `FoldRepeatedEventsContext` take a `Context`, checked per substructure, to bound the pairwise comparison of a large record |
+| `merge.RepeatedNames(doc, xrefs...)`, `merge.FoldRepeatedNames(doc, xrefs...)` | Find, within each individual record (or those named), the `NAME` structures that are the same name (values equal by `gedcom.SamePersonalName`, `TYPE` and name pieces agreeing), as `NameGroup`s; fold each group into its first member as `FoldSubstructure` does, so each distinct citation is kept once, with one `RecordFold` per name removed in `FoldReport.Folded`. Records with no group keep their lines; original document unchanged. `RepeatedNamesContext` and `FoldRepeatedNamesContext` take a `Context`, checked per substructure |
 | `merge.FoldSubstructure(rec, keep, drop)` | Fold one substructure of a record into a sibling, in place: each line under drop that keep does not hold identically moves under keep, and drop is removed. No line is matched by value, so it works for any tag at any level (a repeated `NAME`, two citations of one source) |
 | `merge.FoldEvent(doc, xref, keep, drop, opts)` | Fold one named event or attribute of an individual or family into another with the same tag. Lines the version's grammar allows once under the event (`PLAC`, `DATE`, `TYPE`, `AGE`, ...) and the event's own value are compared: one keep lacks moves, an identical one is kept once, and one that differs is a conflict, listed in `FoldReport.Conflicts` and written under keep as `NOTE <prefix><TAG> <value>` (lines beneath it following at their relative levels) with `FoldEventOptions.NotePrefix`, or refused with an error wrapping `ErrInvalidMerge` without it. Repeatable lines (`SOUR`, `NOTE`, `OBJE`) move as `FoldSubstructure` moves them; other lines keep their layout; original document unchanged |
 | `merge.Sources(doc, keep, drop, opts)` | Fold the source `drop` into `keep` and repoint every citation of it, at any depth. A line that may occur only once (`TITL`, `AUTH`, ...) is carried when keep lacks it; one that differs stays keep's and is listed in `RecordMergeReport.Conflicts` |
@@ -943,7 +943,8 @@ order when doc2 holds every level-1 pointer line of doc1's. Any other
 difference is a `RecordConflict`: `Combine` fails with `ErrRecordConflict`
 and no output, or keeps doc1's record and reports the conflict in
 `CombineReport.RecordConflicts` when `CombineOptions.KeepFirstOnConflict`
-is set.
+is set. A record without an XRef that doc1 also holds, with the same type,
+value and lines, is held once.
 
 `Combine` returns a `CombineReport` describing the XRefs that were
 remapped on doc2 and any header fields where doc1's value was kept
@@ -960,7 +961,10 @@ the other input with no `FORM` of their own are read under it.
 A GEDCOM 7.0 `SCHMA` is the union of the two documents' tag mappings: doc2's
 `TAG` lines for tags doc1 does not map are added to doc1's `SCHMA`, and a tag
 the two map to different URIs keeps doc1's URI and is reported as a
-`Schema.<tag>` conflict naming both URIs.
+`Schema.<tag>` conflict naming both URIs. Any other doc2 `SCHMA` line the
+result does not hold (a level-2 line other than `TAG`, a `TAG` that maps
+nothing, a line beneath a `TAG` doc1 already maps) is reported as a
+`Tags.SCHMA` conflict giving the line.
 Set `CombineOptions.KeepFirstHeader` to keep doc1's header alone, under any
 strategy: every level-1 structure of doc2's header, including those doc1 lacks
 (a `NOTE`, a `DEST`) and vendor extensions, is dropped and reported as a
@@ -971,7 +975,9 @@ doc1's (`SOUR` as `SourceSystem`, `LANG` as `Language`) is listed under the
 field with both values, not as `Tags.<tag>` too (`DATE`, `SUBM` and `PLAC`
 have typed entries under `KeepFirstHeader` only). A `Vendor` entry, the
 document's detected vendor, accompanies `SourceSystem` when the files come
-from different recognized vendors. The only exception is the
+from different recognized vendors. `SourceSystem`, `AncestryTreeID` and
+`Vendor` are read from `SOUR`, so when doc1 has a raw `SOUR`, even an empty
+one, they stay doc1's and doc2's differing values are reported. The only exception is the
 version: a doc1 header with no `Version` (built in code) takes doc2's.
 Differing non-empty header versions or encodings are refused
 with `ErrIncompatibleHeader`; set `CombineOptions.IgnoreEncodingMismatch`
@@ -1105,9 +1111,10 @@ for _, m := range d.Modified {
 - Sex (M/F/X/U), with the source citations, notes and `PHRASE` producers write beneath `SEX` in `SexDetail` (no GEDCOM version defines them; the opt-in grammar check reports them as `UNEXPECTED_SUBSTRUCTURE`)
 - Events (see Events section)
 - Attributes (see Attributes section)
-- Family links (FAMC, FAMS) with per-link notes; pedigree types on FAMC
+- Family links (FAMC, FAMS) with per-link notes; pedigree types and the 5.5.1/7.0 link status (`STAT`, `FamilyLink.Status`, with its 7.0 `PHRASE`) on FAMC
 - Associations (ASSO) with roles (`RELA`/`ROLE`) and the 5.5 record `TYPE` (`Association.RecordType`)
-- LDS ordinances (BAPL, CONL, ENDL, SLGC), with the 7.0 `DATE.TIME` (`DateTime`), the status date (`STAT.DATE`, `StatusDate`/`StatusTime`) and the place's substructures (`PLAC` `MAP`/`LATI`/`LONG`, `FORM`, `EXID`, `NOTE` in `PlaceDetail`)
+- Aliases (`ALIA`, `Aliases`, with the 7.0 `PHRASE`) and the submitters interested in the person's ancestors and descendants (`ANCI`, `DESI`: `AncestorInterestXRefs`, `DescendantInterestXRefs`)
+- LDS ordinances (BAPL, CONL, ENDL, SLGC, and the 7.0 INIL as `LDSInitiatory`, which the encoder drops for 5.x output), with the 7.0 `DATE.TIME` (`DateTime`), the status date (`STAT.DATE`, `StatusDate`/`StatusTime`), the place's substructures (`PLAC` `MAP`/`LATI`/`LONG`, `FORM`, `EXID`, `NOTE` in `PlaceDetail`) and the source citations (`SOUR`, `SourceCitations`; on a family's SLGS too)
 - Source citations
 - Notes and multimedia references
 - Change dates (CHAN)
@@ -1121,6 +1128,8 @@ for _, m := range d.Modified {
 - Family events (see Events section)
 - Family attributes (`Family.Attributes`, the counterpart of
   `Individual.Attributes`) — see Attributes section
+- Associations (`ASSO`, GEDCOM 7.0, `Family.Associations`), with the same
+  `Association` shape as an individual's; written for 7.0 output only
 - LDS ordinances (SLGS)
 - Source citations
 - Notes
@@ -1154,7 +1163,9 @@ for _, m := range d.Modified {
 ### Submitters (SUBM)
 
 - Cross-reference ID (`@U1@`)
-- Name, address, language
+- Name, address, contact details (`Phone`, `Email`, `Fax`, `Website`), language
+- Media links (`OBJE`, `Media`), listed by `Record.MediaLinks` and added with
+  `AddMediaLink`
 - `ChangeDate` (CHAN), `CreationDate` (CREA, 7.0), `RefNumbers` (REFN, 7.0)
   and `UIDs` (UID)
 
@@ -1181,9 +1192,11 @@ for _, m := range d.Modified {
   `SNOTE @VOID@` is a void pointer in `NoteXRefs` (`SharedNoteXRefs` on a
   MediaObject), written back as `SNOTE @VOID@`; in 5.5/5.5.1, where `@VOID@`
   is an ordinary identifier, `NOTE @VOID@` is likewise a pointer.
-- GEDCOM 7.0 `MIME`, `LANG` and `TRAN` beneath an individual's inline notes:
-  `Individual.InlineNoteDetails[i]` (`InlineNoteDetail`) describes
-  `InlineNotes[i]`
+- GEDCOM 7.0 `MIME`, `LANG` and `TRAN`, and the `SOUR` citations 5.5 and 7.0
+  allow, beneath an individual's or family's inline notes:
+  `InlineNoteDetails[i]` (`InlineNoteDetail`) describes `InlineNotes[i]`;
+  5.5.1 output drops the citations. The 5.5 citations beneath a `NOTE`
+  pointer stay in `Record.Tags` by decision (see the 5.5 coverage report)
 - `AllNotes(doc)` helper returns inline note text plus the resolved text of
   any shared notes referenced by XRef; also available on `Event` and
   `Attribute`
@@ -1503,7 +1516,7 @@ structure as `[]string` fields named `Phone`, `Email`, `Fax` and `Website`:
 
 - `Event` and `Attribute` — all four
 - `Repository` — all four
-- `Submitter` — `Phone` and `Email` (FAX and WWW are kept in `Record.Tags`)
+- `Submitter` — all four (FAX and WWW are 5.5.1 and 7.0)
 
 ## Name Structure
 
@@ -2080,8 +2093,8 @@ reported too.
 
 | Error Code | Severity | Description |
 |------------|----------|-------------|
-| ENTITY_TAGS_DIVERGED | Warning | Typed fields and raw Tags of a decoded record or header disagree; `encoder.SyncTags` rewrites Tags from the typed fields |
-| ENTITY_TAGS_DIVERGED | Info | `encoder.SyncTags` fails on the document, so the comparison was not made; `Details["error"]` holds the error |
+| ENTITY_TAGS_DIVERGED | Warning | Typed fields and raw Tags of a decoded record or header disagree; `encoder.SyncTags` rewrites Tags from the typed fields; also a record whose structures of different tags were reordered, which `SyncTags` cannot carry (`Details["error"]` holds the error) |
+| ENTITY_TAGS_DIVERGED | Info | `encoder.SyncTags` fails on the document for a reason other than a reorder, so the comparison was not made; `Details["error"]` holds the error |
 
 **Grammar Conformance:**
 
@@ -2121,7 +2134,7 @@ malformed `AGE`. Design: [ADR 0011](docs/decisions/0011-grammar-conformance-chec
 
 `ValidateOptions.StyleChecks` turns on, by code, checks for habits in an
 individual's NAME that are valid GEDCOM but usually worth tidying.
-`validator.AllStyleChecks()` lists every code with its severity and
+`validator.AllStyleChecks()` lists every check with its code, severity and
 description; a listed code that names no style check is ignored. Each check
 reads the raw level-1 NAME lines of INDI records, splitting the value with
 `gedcom.SplitPersonalName`, so `GIVN`/`SURN`/`NSFX` never mask what the value
@@ -2363,6 +2376,7 @@ Register and validate vendor-specific custom tags (underscore-prefixed):
 | `AncestryRegistry()` | Pre-built registry for Ancestry.com tags |
 | `FamilySearchRegistry()` | Pre-built registry for FamilySearch tags |
 | `RootsMagicRegistry()` | Pre-built registry for RootsMagic tags |
+| `MyHeritageRegistry()` | Pre-built registry for MyHeritage tags |
 | `MergeRegistries()` | Combine multiple registries |
 | `DefaultVendorRegistry()` | Merged registry with all vendor tags |
 | `RegistryForVendor()` | Get registry for detected vendor |
@@ -2686,7 +2700,7 @@ Decode → modify → encode workflow:
 - Lossless by default: original tags preserved when present
 - Entity conversion: generates tags from typed fields when tags are empty
 - All nested structures supported: events, names, citations, addresses, coordinates
-- `encoder.SyncTags(doc)` carries typed edits on a decoded document into `Record.Tags` and `Header.Tags`, which the encoder writes verbatim. It applies only the difference between what the typed fields encode to now and what the raw tags decode and encode to, structure by structure: untouched structures keep their raw lines (unmodelled tags and original CONT/CONC split included), so an unmodified document is left line-for-line unchanged; a changed value keeps its unchanged substructures; added and removed structures are inserted (after the structure they follow in the typed fields) and removed; structures of one tag reordered in the typed fields are written in the new order, each with its own raw lines; a line read under a spelling the writer does not use for the output version (`_UID`/`UID`, `RELA`/`ROLE` under `ASSO`, `SNOTE`/`NOTE` pointers, `FORM` beside or beneath an inline link's `FILE`) is edited in place under the writer's spelling and removed with its field; a reorder across tags (a `DEAT` moved before a `BIRT`) returns `encoder.ErrSyncReorder` and changes nothing. Afterwards the tags read back as the typed fields. Header fields carried: `SourceSystem`, `Date`, `Submitter`, `Language`, `Version`, and whether `Encoding` is set (the encoder always writes `CHAR UTF-8`; not carried for 7.0, which has no `CHAR`). The typed fields win: an edit made to `Tags` alone is reverted, so call `decoder.SyncEntities` after editing `Tags` and before making typed edits (`converter.Convert` output already agrees). See [docs/guides/decoding.md](docs/guides/decoding.md#modifying-a-decoded-document)
+- `encoder.SyncTags(doc)` carries typed edits on a decoded document into `Record.Tags` and `Header.Tags`, which the encoder writes verbatim. It applies only the difference between what the typed fields encode to now and what the raw tags decode and encode to, structure by structure: untouched structures keep their raw lines (unmodelled tags and original CONT/CONC split included), so an unmodified document is left line-for-line unchanged; a changed value keeps its unchanged substructures; added and removed structures are inserted (after the structure they follow in the typed fields) and removed; structures of one tag reordered in the typed fields are written in the new order, each with its own raw lines; a line read under a spelling the writer does not use for the output version (`_UID`/`UID`, `RELA`/`ROLE` under `ASSO`, `TYPE`/`MEDI` under `FORM`, `SNOTE`/`NOTE` pointers, `FORM` beside or beneath an inline link's `FILE`) is edited in place under the writer's spelling and removed with its field; a reorder across tags (a `DEAT` moved before a `BIRT`) returns `encoder.ErrSyncReorder`, as an `*encoder.SyncReorderError` naming the record, and changes nothing. Afterwards the tags read back as the typed fields. Header fields carried: `SourceSystem`, `Date`, `Submitter`, `Language`, `Version`, and whether `Encoding` is set (the encoder always writes `CHAR UTF-8`; not carried for 7.0, which has no `CHAR`). The typed fields win: an edit made to `Tags` alone is reverted, so call `decoder.SyncEntities` after editing `Tags` and before making typed edits (`converter.Convert` output already agrees). See [docs/guides/decoding.md](docs/guides/decoding.md#modifying-a-decoded-document)
 
 ### Line Continuation (CONT/CONC)
 
@@ -2770,14 +2784,7 @@ for record, err := range parser.Records(reader) {
     fmt.Printf("Record: %s %s\n", record.Type, record.XRef)
 }
 
-// With byte offset tracking for indexing
-for record, err := range parser.RecordsWithOffset(reader) {
-    if err != nil {
-        return err
-    }
-    fmt.Printf("Record %s at byte %d, length %d\n",
-        record.Type, record.ByteOffset, record.ByteLength)
-}
+// Every record carries ByteOffset and ByteLength for indexing
 
 // LazyParser also supports range-over-func
 lp := parser.NewLazyParser(file)
@@ -2792,7 +2799,6 @@ for record, err := range lp.AllRecords() {
 | Function | Description |
 |----------|-------------|
 | `Records(r)` | Iterate records from reader using range-over-func |
-| `RecordsWithOffset(r)` | Iterate with accurate byte offsets for indexing |
 | `LazyParser.Records()` | Iterate from current position |
 | `LazyParser.AllRecords()` | Iterate all records from beginning |
 | `LazyParser.RecordsFrom(offset)` | Iterate from specific byte offset |
@@ -2831,7 +2837,7 @@ if err := it.Err(); err != nil {
 | `RawRecord.ByteOffset` | Starting byte position: absolute in the file for `LazyParser` iterators, relative to the start of the reader for `Records`/`NewRecordIterator` |
 | `RawRecord.ByteLength` | Total bytes for this record |
 
-`parser.NewRecordIteratorWithOffset(r)` is the classic-API counterpart of `RecordsWithOffset`: the same `Next()`/`Record()`/`Err()` loop, reporting the same `ByteOffset` and `ByteLength` relative to the start of the reader. `LazyParser.BuildIndex` uses it.
+`parser.RecordsWithOffset(r)` and `parser.NewRecordIteratorWithOffset(r)` are deprecated: they yield the same records with the same `ByteOffset` and `ByteLength` as `Records` and `NewRecordIterator`, and differ only in reporting an over-long line as `parser.ErrLineTooLong` rather than `bufio.ErrTooLong` (see the [Exported-Name Review](docs/governance/policies/api-stability.md#exported-name-review)).
 
 ### Typed Records
 

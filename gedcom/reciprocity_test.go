@@ -107,6 +107,25 @@ func TestIsSpouseInIsChildIn(t *testing.T) {
 	}
 }
 
+// TestReciprocity_LinkInHandMatchesRule pins the walks over an individual's
+// own links (#1055) to IsSpouseIn and IsChildIn when XRefMap files a family
+// under another XRef than its own: the link names @F1@, the family is @F2@,
+// so neither side links them and no family is returned.
+func TestReciprocity_LinkInHandMatchesRule(t *testing.T) {
+	doc := newLinkTree().indi("@I1@", []string{"@F1@"}, []string{"@F1@"}).doc
+	misfiled := &Family{XRef: "@F2@", Husband: "@I1@", Children: []string{"@I1@"}}
+	doc.XRefMap["@F1@"] = &Record{XRef: "@F1@", Type: RecordTypeFamily, Entity: misfiled}
+	ind := doc.GetIndividual("@I1@")
+	if ind.IsSpouseIn(misfiled) || ind.IsChildIn(misfiled) {
+		t.Fatal("IsSpouseIn or IsChildIn counted a family no link names")
+	}
+	wantXRefs(t, "FamiliesAsSpouse", famXRefs(ind.FamiliesAsSpouse(doc)))
+	wantXRefs(t, "FamiliesAsChild", famXRefs(ind.FamiliesAsChild(doc)))
+	if got := ind.ParentLinks(doc); len(got) != 0 {
+		t.Errorf("ParentLinks = %v, want none", got)
+	}
+}
+
 // TestReciprocity_Issue930 is the fixture from #930: @I2@ carries a FAMS to
 // @F2@, which names @I3@ and @I4@, so @I5@ is not a descendant of @I1@.
 func TestReciprocity_Issue930(t *testing.T) {

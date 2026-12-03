@@ -31,6 +31,12 @@ func TestEscape(t *testing.T) {
 		{"5.5.1 escape followed by at doubled", "@#X@@", gedcom.Version551, "@@#X@@@@"},
 		{"5.5.1 empty escape text doubled", "@#@ x", gedcom.Version551, "@@#@@ x"},
 		{"5.5.1 unterminated escape doubled", "@#DJULIAN", gedcom.Version551, "@@#DJULIAN"},
+		// An escape followed by whitespace alone is a pointer once a reader
+		// trims the value (#1022).
+		{"5.5.1 escape before a tab alone doubled", "@#DJULIAN@\t", gedcom.Version551, "@@#DJULIAN@@\t"},
+		{"5.5.1 escape before spaces alone doubled", "@#DJULIAN@  ", gedcom.Version551, "@@#DJULIAN@@  "},
+		{"5.5.1 escape before whitespace then a line doubled", "@#DJULIAN@ \nx", gedcom.Version551, "@@#DJULIAN@@ \nx"},
+		{"5.5.1 escape before a tab and text kept", "@#DJULIAN@\t1700", gedcom.Version551, "@#DJULIAN@\t1700"},
 		{"5.5.1 escape across line break doubled", "@#D\nX@ y", gedcom.Version551, "@@#D\nX@@ y"},
 	}
 	for _, tt := range tests {
@@ -141,9 +147,20 @@ func FuzzEscape(f *testing.F) {
 				t.Fatalf("Unescape(Escape(%q, %q)) = %q", s, v, got)
 			}
 			for _, line := range strings.FieldsFunc(escaped, func(r rune) bool { return r == '\n' || r == '\r' }) {
-				for _, grammar := range versions {
-					if gedcom.IsPointerXRefForVersion(line, grammar) {
-						t.Fatalf("Escape(%q, %q) line %q is a pointer under %q", s, v, line, grammar)
+				// The decoder tests a trimmed value for a pointer (#426). The
+				// 5.5/5.5.1 rule doubles every "@", so even trimmed a line is
+				// never one (#1022); the 7.0 rule has no escape for an "@"
+				// after leading whitespace, so there only the line as written
+				// is checked.
+				candidates := []string{line}
+				if doublesEvery(v) {
+					candidates = append(candidates, strings.TrimSpace(line))
+				}
+				for _, c := range candidates {
+					for _, grammar := range versions {
+						if gedcom.IsPointerXRefForVersion(c, grammar) {
+							t.Fatalf("Escape(%q, %q) line %q is a pointer under %q", s, v, c, grammar)
+						}
 					}
 				}
 			}

@@ -113,8 +113,10 @@ func TestFacadeSyncTagsErrors(t *testing.T) {
 	if err := SyncTags(doc); !errors.Is(err, ErrSyncReorder) {
 		t.Errorf("SyncTags after a cross-tag reorder = %v, want ErrSyncReorder", err)
 	}
-	if got := CheckEntityTags(doc); len(got) != 1 || got[0].Severity != validator.SeverityInfo || got[0].Details["error"] == "" {
-		t.Errorf("CheckEntityTags = %v, want the Info issue carrying the SyncTags error", got)
+	// Since #1058 the reorder is reported on its record.
+	if got := CheckEntityTags(doc); len(got) != 1 || got[0].Severity != validator.SeverityWarning ||
+		got[0].RecordXRef != "@I1@" || got[0].Details["error"] == "" {
+		t.Errorf("CheckEntityTags = %v, want a warning on @I1@ carrying the SyncTags error", got)
 	}
 	if ErrSyncBaseline != encoder.ErrSyncBaseline || ErrSyncReorder != encoder.ErrSyncReorder {
 		t.Error("ErrSyncBaseline and ErrSyncReorder must be the encoder sentinels")

@@ -2,6 +2,7 @@ package decoder
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -358,7 +359,7 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 			event.IsNegative = true
 			indi.Events = append(indi.Events, event)
 
-		case "BAPL", "CONL", "ENDL", "SLGC":
+		case "BAPL", "CONL", "ENDL", "INIL", "SLGC":
 			ord := parseLDSOrdinance(record.Tags, i, ldsOrdinanceType(tag.Tag), collector)
 			indi.LDSOrdinances = append(indi.LDSOrdinances, ord)
 
@@ -420,18 +421,23 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 		case "RESN":
 			indi.Restriction = collector.text(tag.Value)
 
-		case "ALIA", "AFN", "RFN", "RIN", "ANCI", "DESI", "SUBM", "INIL":
+		case "ALIA":
+			indi.Aliases = append(indi.Aliases, &gedcom.Alias{
+				IndividualXRef: tagToken(tag.Value),
+				Phrase:         collector.text(findSubordinate(record.Tags, i, "PHRASE")),
+			})
+
+		case "ANCI":
+			indi.AncestorInterestXRefs = append(indi.AncestorInterestXRefs, tagToken(tag.Value))
+
+		case "DESI":
+			indi.DescendantInterestXRefs = append(indi.DescendantInterestXRefs, tagToken(tag.Value))
+
+		case "AFN", "RFN", "RIN", "SUBM":
 			// Standard INDI substructures not yet parsed into typed fields; the
 			// raw tags remain on Individual.Tags (ADR 0003). Recognizing them
 			// keeps UNKNOWN_TAG meaning "nonstandard tag" for callers who filter
-			// on it (issue #375). AFN/RFN/RIN are 5.5/5.5.1, INIL is 7.0.
-			// INIL stays here by decision (issue #386), not for want of a
-			// fixture — maximal70.ged and maximal70-lds.ged both carry one.
-			// A typed INIL needs a sixth gedcom.LDSOrdinanceType constant, but
-			// nothing in this repo switches on that type and the downstream
-			// consumer drops unrecognized ordinances at its default case, so
-			// the constant would ship for no reader. Revisit when a consumer
-			// grows a domain type for the initiatory ordinance.
+			// on it (issue #375). AFN/RFN/RIN are 5.5/5.5.1.
 			// FACT is deliberately absent: it now decodes into
 			// Individual.Attributes, its subordinate TYPE landing in
 			// Attribute.TypeDetail.
@@ -651,7 +657,8 @@ func parseFamilyLink(tags []*gedcom.Tag, linkIdx int, tagName string, collector 
 				famLink.NoteXRefs, famLink.InlineNotes = appendRecordNote(
 					tags, i, famLink.NoteXRefs, famLink.InlineNotes, collector)
 			case "STAT":
-				// Known tag not yet parsed into a typed field
+				famLink.Status = collector.text(tag.Value)
+				famLink.StatusPhrase = collector.text(findSubordinate(tags, i, "PHRASE"))
 			default:
 				if !strings.HasPrefix(tag.Tag, "_") {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
@@ -1135,7 +1142,9 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 // date in prose — into a typed Date. A value spelled out in English
 // (gedcom.ParseDateLenient) is parsed and reported as CodeNonStandardDate.
 // When the payload does not parse, it reports the raw value (which stays in
-// Tags) and returns nil, unless a PHRASE carries the date.
+// Tags), unless it is a 5.x date in an uninterpreted calendar
+// (gedcom.ErrUninterpretedCalendar), and returns nil, unless a PHRASE
+// carries the date.
 //
 // A PHRASE is kept whatever the value: beside a value that does not parse
 // (including the empty DateValue 7.0 permits when a PHRASE carries the date),
@@ -1158,7 +1167,11 @@ func parseDateValue(tags []*gedcom.Tag, i int, collector *diagnosticCollector) *
 		}
 		return parsed
 	}
-	if tag.Value != "" || phrase == "" {
+	// A date in the @#DROMAN@ or @#DUNKNOWN@ calendar is valid 5.5/5.5.1 the
+	// library does not interpret; only 7.0, which has no such escape,
+	// reports it (#1032).
+	uninterpreted := errors.Is(err, gedcom.ErrUninterpretedCalendar) && collector.version != gedcom.Version70
+	if (tag.Value != "" || phrase == "") && !uninterpreted {
 		collector.addInvalidValue(tag.LineNumber, "DATE", tag.Value, err.Error())
 	}
 	if phrase == "" {
@@ -1446,6 +1459,8 @@ func ldsOrdinanceType(tag string) gedcom.LDSOrdinanceType {
 		return gedcom.LDSConfirmation
 	case "ENDL":
 		return gedcom.LDSEndowment
+	case "INIL":
+		return gedcom.LDSInitiatory
 	case "SLGC":
 		return gedcom.LDSSealingChild
 	case "SLGS":
@@ -1493,7 +1508,7 @@ func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinan
 			case "NOTE", "SNOTE":
 				ord.NoteXRefs, ord.InlineNotes = appendRecordNote(tags, i, ord.NoteXRefs, ord.InlineNotes, collector)
 			case "SOUR":
-				// Known tag not yet parsed into typed fields
+				ord.SourceCitations = append(ord.SourceCitations, parseSourceCitation(tags, i, tag.Level, collector))
 			default:
 				if !strings.HasPrefix(tag.Tag, "_") {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
@@ -1570,7 +1585,11 @@ func parseFamily(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 			fam.SourceCitations = append(fam.SourceCitations, cite)
 
 		case "NOTE", "SNOTE":
+			inline := len(fam.InlineNotes)
 			fam.NoteXRefs, fam.InlineNotes = appendRecordNote(record.Tags, i, fam.NoteXRefs, fam.InlineNotes, collector)
+			if len(fam.InlineNotes) > inline {
+				fam.InlineNoteDetails = appendInlineNoteDetail(fam.InlineNoteDetails, inline, record.Tags, i, collector)
+			}
 
 		case "OBJE":
 			link := parseMediaLink(record.Tags, i, tag.Level, collector)
@@ -1594,7 +1613,11 @@ func parseFamily(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 		case "RESN":
 			fam.Restriction = collector.text(tag.Value)
 
-		case "SUBM", "ASSO", "RIN":
+		case "ASSO":
+			// GEDCOM 7.0; typed whatever the version, as an event's ASSO is.
+			fam.Associations = append(fam.Associations, parseAssociation(record.Tags, i, collector))
+
+		case "SUBM", "RIN":
 			// Known tags not yet parsed into typed fields; the raw tags remain
 			// on Family.Tags (ADR 0003). Recognizing them keeps UNKNOWN_TAG
 			// meaning "nonstandard tag" for callers who filter on it (#375).
@@ -1921,6 +1944,15 @@ func parseSubmitter(record *gedcom.Record, collector *diagnosticCollector) *gedc
 		case "EMAIL":
 			subm.Email = append(subm.Email, collector.text(tag.Value))
 
+		case "FAX":
+			subm.Fax = append(subm.Fax, collector.text(tag.Value))
+
+		case "WWW":
+			subm.Website = append(subm.Website, collector.text(tag.Value))
+
+		case "OBJE":
+			subm.Media = append(subm.Media, parseMediaLink(record.Tags, i, tag.Level, collector))
+
 		case "LANG":
 			subm.Language = append(subm.Language, collector.text(tag.Value))
 
@@ -1942,7 +1974,7 @@ func parseSubmitter(record *gedcom.Record, collector *diagnosticCollector) *gedc
 		case "UID", "_UID":
 			subm.UIDs = append(subm.UIDs, collector.text(tag.Value))
 
-		case "FAX", "WWW", "OBJE", "RIN", "RFN":
+		case "RIN", "RFN":
 			// Known tags not yet parsed into typed fields. RFN is 5.5/5.5.1
 			// (#730).
 
@@ -2143,7 +2175,7 @@ func appendInlineNoteDetail(
 	baseLevel := tags[noteIdx].Level
 	for i := noteIdx + 1; i < len(tags) && tags[i].Level > baseLevel; i++ {
 		tag := tags[i]
-		if tag.Level != baseLevel+1 || (tag.Tag != "MIME" && tag.Tag != "LANG" && tag.Tag != "TRAN") {
+		if tag.Level != baseLevel+1 || (tag.Tag != "MIME" && tag.Tag != "LANG" && tag.Tag != "TRAN" && tag.Tag != "SOUR") {
 			continue
 		}
 		if detail == nil {
@@ -2156,6 +2188,8 @@ func appendInlineNoteDetail(
 			detail.Language = collector.text(tag.Value)
 		case "TRAN":
 			detail.Translations = append(detail.Translations, parseSharedNoteTranslation(tags, i, collector))
+		case "SOUR":
+			detail.SourceCitations = append(detail.SourceCitations, parseSourceCitation(tags, i, tag.Level, collector))
 		}
 	}
 	if detail == nil {

@@ -305,10 +305,14 @@ Each is what the product exported after importing **seed-for-import.ged** (5.4K,
 | File | Source | Version | Records |
 |------|--------|---------|---------|
 | ancestry-2025-export.ged | Ancestry.com | 2025.08 | 14 indi, 5 fam |
-| familysearch-2025-export.ged | FamilySearch.org | 2025 | 14 indi, 5 fam |
+| familysearch-2025-export.ged | FamilySearch.org (seed imported, then exported; see below) | 2025 | 14 indi, 5 fam |
 | gramps-2025-export.ged | Gramps | 6.0.6 | 14 indi, 5 fam |
 | myheritage-2025-export.ged | MyHeritage.com | 5.5.1 | 14 indi, 5 fam |
 | rootsmagic-2026-export.ged | RootsMagic | 11 Essentials (2026) | 14 indi, 5 fam, 2 sour, 1 repo |
+
+**FamilySearch 2025 Export Details:**
+- Produced by importing the seed into FamilySearch.org and exporting it again (2025, GEDCOM 5.5.1). FamilySearch kept the seed's header, `HEAD.SOUR GEDCOM-GO`, and added only its `NOTE Unified System GEDCOM Standardizer 1.0` and per-record `_HASH`/`_LHASH`
+- So `Document.Vendor` is unknown on it, and it does not test FamilySearch vendor detection; `decoder/integration_test.go` (`TestFamilySearchRealExport`) pins both. No header FamilySearch writes as its own `HEAD.SOUR` is held, and FamilySearch has retired its tree download (see [compatibility.md](../docs/governance/policies/compatibility.md#familysearch)); `edge-cases/familysearch-extensions.ged`'s `SOUR FamilySearch` header is synthetic
 
 **RootsMagic 11 Essentials Export Details:**
 - GEDCOM 5.5.1, UTF-8 with BOM

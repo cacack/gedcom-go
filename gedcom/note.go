@@ -39,13 +39,13 @@ type Note struct {
 	Tags []*Tag `json:",omitempty"`
 }
 
-// InlineNoteDetail holds the GEDCOM 7.0 substructures of one inline note
-// (NOTE <text>) beyond its text, which stays in the owner's InlineNotes:
-// the MIME type and language of the text and its translations. It mirrors
-// the same fields of SharedNote. Citations beneath an inline note are not
-// typed; they stay in Record.Tags (ADR 0003).
+// InlineNoteDetail holds the substructures of one inline note (NOTE <text>)
+// beyond its text, which stays in the owner's InlineNotes: the GEDCOM 7.0
+// MIME type and language of the text and its translations, which mirror the
+// same fields of SharedNote, and the citations of the note (SOUR, GEDCOM 5.5
+// and 7.0).
 //
-// Only Individual carries it (Individual.InlineNoteDetails) so far; the same
+// Only Individual and Family carry it (InlineNoteDetails) so far; the same
 // substructures beneath any other owner's inline note stay in Record.Tags.
 type InlineNoteDetail struct {
 	// MIME is the media type of the note text (NOTE.MIME), e.g. "text/html".
@@ -56,4 +56,9 @@ type InlineNoteDetail struct {
 
 	// Translations are the note's translations (NOTE.TRAN), in file order.
 	Translations []*SharedNoteTranslation `json:",omitempty"`
+
+	// SourceCitations are the note's citations (NOTE.SOUR), in file order.
+	// GEDCOM 5.5 and 7.0 define them and 5.5.1 does not, so 5.5.1 output
+	// drops them.
+	SourceCitations []*SourceCitation `json:",omitempty"`
 }

@@ -481,7 +481,7 @@ This library follows [Semantic Versioning](https://semver.org/). We do not break
 | `decoder` | Decode(), DecodeWithOptions(), DecodeWithDiagnostics(), DecodeRecord(), DecodeRecords(), DecodeHeader() |
 | `encoder` | Encode(), EncodeWithOptions(), EncodeRecord(), NewStreamEncoder(), NewStreamEncoderWithOptions(), EncodeStreaming(), EncodeStreamingWithOptions() |
 | `converter` | Convert(), ConvertWithOptions() |
-| `parser` | NewParser(), Parser.Parse(), Parser.ParseLine(), NewRecordIterator(), NewRecordIteratorWithOffset(), Records(), RecordsWithOffset(), NewLazyParser() |
+| `parser` | NewParser(), Parser.Parse(), Parser.ParseLine(), NewRecordIterator(), Records(), NewLazyParser() |
 | `validator` | New(), Validator.Validate(), Validator.ValidateAll(), NewStreamingValidator() |
 | `merge` | Combine(), Individuals(), Families(), RemapXRefs() |
 | `gedzip` | OpenReader(), NewReader(), Write() |

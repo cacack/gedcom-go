@@ -196,3 +196,130 @@ func citationTextToData(block []*gedcom.Tag, citeLevel int) []*gedcom.Tag {
 	data := &gedcom.Tag{Level: citeLevel + 1, Tag: "DATA"}
 	return slices.Concat(rest[:firstText], []*gedcom.Tag{data}, texts, rest[firstText:])
 }
+
+// pointEmptyRepositoryCitations points each repository citation with no
+// pointer -- a SOUR record's level-1 REPO with an empty payload, which 5.5.1
+// allows to carry a NOTE or CALN for an unrecorded repository -- at @VOID@,
+// the 7.0 null pointer, on an upgrade to 7.0, where REPO requires a pointer
+// (#1045). Its substructures are kept. Each is a Normalized note, with one
+// aggregate transformation.
+func pointEmptyRepositoryCitations(doc *gedcom.Document, report *gedcom.ConversionReport) {
+	count := 0
+	for _, record := range doc.Records {
+		if record == nil || record.Type != gedcom.RecordTypeSource {
+			continue
+		}
+		for _, tag := range record.Tags {
+			if tag == nil || tag.Level != 1 || tag.Tag != "REPO" || strings.TrimSpace(tag.Value) != "" {
+				continue
+			}
+			tag.Value = v7NullXRef
+			count++
+			report.AddNormalized(gedcom.ConversionNote{
+				Path:     BuildNestedPath(string(record.Type), record.XRef, "REPO"),
+				Original: "REPO (empty)",
+				Result:   "REPO " + v7NullXRef,
+				Reason:   "GEDCOM 7.0 requires a pointer; a citation of no repository record points to @VOID@",
+			})
+		}
+	}
+	if count > 0 {
+		report.AddTransformation(gedcom.Transformation{
+			Type:        "EMPTY_REPO_TO_VOID",
+			Description: "Pointed empty repository citations at @VOID@",
+			Count:       count,
+		})
+	}
+}
+
+// restoreEmptyRepositoryCitations turns each source record's level-1
+// repository citation of @VOID@ that carries substructures back into the
+// 5.x REPO with no pointer on a 7.0 -> 5.5/5.5.1 downgrade, the inverse of
+// pointEmptyRepositoryCitations, so the NOTE and CALN of an unrecorded
+// repository survive (#1045). It runs before dropVoidPointers, which removes
+// every other @VOID@ pointer with its block; a bare REPO @VOID@ has nothing
+// to keep and is left to it. 5.5.1 allows the empty REPO, a Normalized note
+// each; 5.5 requires the pointer, so there the REPO is kept as it is and
+// each is a Preserved note. Both representations are rewritten: the Tags,
+// and each Source.RepositoryLinks entry, whose XRef is cleared and which
+// gets the empty Inline repository Decode gives a REPO with no pointer. A
+// record without Tags is reported from its entity.
+func restoreEmptyRepositoryCitations(doc *gedcom.Document, report *gedcom.ConversionReport, targetVersion gedcom.Version) {
+	count := 0
+	for _, record := range doc.Records {
+		if record == nil || record.Type != gedcom.RecordTypeSource {
+			continue
+		}
+		restored := restoreEmptyRepositoryTags(record.Tags)
+		entityRestored := 0
+		if src, ok := record.Entity.(*gedcom.Source); ok && src != nil {
+			entityRestored = restoreEmptyRepositoryLinks(src.RepositoryLinks)
+		}
+		if len(record.Tags) == 0 {
+			restored = entityRestored
+		}
+		for range restored {
+			note := gedcom.ConversionNote{
+				Path:     BuildNestedPath(string(record.Type), record.XRef, "REPO"),
+				Original: "REPO " + v7NullXRef,
+				Result:   "REPO (empty)",
+				Reason:   "GEDCOM 5.5.1 has no null pointer; a REPO with no pointer cites an unrecorded repository and keeps its substructures",
+			}
+			if targetVersion == gedcom.Version55 {
+				note.Reason = "GEDCOM 5.5 has no null pointer and requires REPO's; kept with none so its substructures are not lost"
+				report.AddPreserved(note)
+			} else {
+				report.AddNormalized(note)
+			}
+		}
+		count += restored
+	}
+	if count > 0 {
+		report.AddTransformation(gedcom.Transformation{
+			Type:        "VOID_REPO_TO_EMPTY",
+			Description: "Restored repository citations of @VOID@ as REPO with no pointer",
+			Count:       count,
+		})
+	}
+}
+
+// restoreEmptyRepositoryTags clears the pointer of each level-1 REPO @VOID@
+// in a source record's tags that has substructures, returning how many.
+func restoreEmptyRepositoryTags(tags []*gedcom.Tag) int {
+	count := 0
+	for i, tag := range tags {
+		if tag == nil || tag.Level != 1 || tag.Tag != "REPO" || strings.TrimSpace(tag.Value) != v7NullXRef ||
+			blockEnd(tags, i) == i+1 {
+			continue
+		}
+		tag.Value = ""
+		count++
+	}
+	return count
+}
+
+// restoreEmptyRepositoryLinks clears the XRef of each repository link of
+// @VOID@ with content, giving it the empty Inline repository Decode gives a
+// REPO with no pointer, and returns how many.
+func restoreEmptyRepositoryLinks(links []*gedcom.SourceRepositoryLink) int {
+	count := 0
+	for _, link := range links {
+		if link == nil || link.XRef != v7NullXRef || !repositoryLinkHasContent(link) {
+			continue
+		}
+		link.XRef = ""
+		if link.Inline == nil {
+			link.Inline = &gedcom.InlineRepository{}
+		}
+		count++
+	}
+	return count
+}
+
+// repositoryLinkHasContent reports whether link carries a call number, a
+// note or an inline repository name, which a REPO with no pointer keeps.
+func repositoryLinkHasContent(link *gedcom.SourceRepositoryLink) bool {
+	return slices.ContainsFunc(link.CallNumbers, func(c *gedcom.CallNumber) bool { return c != nil }) ||
+		len(link.NoteXRefs) > 0 || len(link.InlineNotes) > 0 ||
+		(link.Inline != nil && link.Inline.Name != "")
+}

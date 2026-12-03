@@ -102,6 +102,8 @@ func fullyPopulatedRecords() []*Record {
 			NoteXRefs:   []string{"@" + prefix + "_ORD_NX@"},
 			Place:       "Anytown",
 			PlaceDetail: place(prefix + "_ORD"),
+
+			SourceCitations: []*SourceCitation{cite("@" + prefix + "_ORD_SOUR@")},
 		}
 	}
 
@@ -120,7 +122,12 @@ func fullyPopulatedRecords() []*Record {
 			NoteXRefs:       []string{"@I_SEX_NX@"},
 			SourceCitations: []*SourceCitation{cite("@I_SEX_SOUR@")},
 		},
-		Associations:    []*Association{assoc("@I_ASSO@")},
+		Associations: []*Association{assoc("@I_ASSO@")},
+		Aliases:      []*Alias{{IndividualXRef: "@I_ALIA@"}},
+		InlineNotes:  []string{"An inline note"},
+		InlineNoteDetails: []*InlineNoteDetail{{
+			SourceCitations: []*SourceCitation{cite("@I_NOTE_SOUR@")},
+		}},
 		SourceCitations: []*SourceCitation{cite("@I_SOUR@")},
 		Media:           []*MediaLink{medialink("@I_OBJE@", "@I_OBJE_NX@")},
 		Events:          []*Event{event("I")},
@@ -129,6 +136,9 @@ func fullyPopulatedRecords() []*Record {
 		ChangeDate:      chg("I"),
 		CreationDate:    chg("ICREA"),
 		Tags:            rawTags("I"),
+
+		AncestorInterestXRefs:   []string{"@I_ANCI@"},
+		DescendantInterestXRefs: []string{"@I_DESI@"},
 	}
 
 	fam := &Family{
@@ -141,7 +151,12 @@ func fullyPopulatedRecords() []*Record {
 			XRef: "@F_CHIL_EXT@",
 			Tags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@F_CHIL_EXT_TAG_X@", Value: "@F_CHIL_EXT_TAG@"}},
 		}},
-		NoteXRefs:       []string{"@F_NX@"},
+		NoteXRefs:    []string{"@F_NX@"},
+		Associations: []*Association{assoc("@F_ASSO@")},
+		InlineNotes:  []string{"An inline note"},
+		InlineNoteDetails: []*InlineNoteDetail{{
+			SourceCitations: []*SourceCitation{cite("@F_NOTE_SOUR@")},
+		}},
 		SourceCitations: []*SourceCitation{cite("@F_SOUR@")},
 		Media:           []*MediaLink{medialink("@F_OBJE@", "@F_OBJE_NX@")},
 		Events:          []*Event{event("F")},
@@ -183,6 +198,7 @@ func fullyPopulatedRecords() []*Record {
 	repo := &Repository{XRef: "@R1@", NoteXRefs: []string{"@R_NX@"},
 		ChangeDate: chg("R"), CreationDate: chg("RCREA"), Tags: rawTags("R")}
 	subm := &Submitter{XRef: "@U1@", NoteXRefs: []string{"@U_NX@"},
+		Media:      []*MediaLink{medialink("@U_OBJE@", "@U_OBJE_NX@")},
 		ChangeDate: chg("U"), CreationDate: chg("UCREA"), Tags: rawTags("U")}
 	note := &Note{
 		XRef:            "@T1@",

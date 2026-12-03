@@ -2,6 +2,7 @@ package converter_test
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 
@@ -366,9 +367,24 @@ func TestEnumTablesRoundTrip(t *testing.T) {
 		cases = append(cases, struct{ record, v7 string }{"1 FAMC @F1@\n2 ADOP %s", v})
 	}
 	// Not INIL: 5.5.1 does not define it, so the downgrade drops it (#705).
+	// 5.5.1 gives each ordinance its own statuses; one it does not define
+	// for that ordinance still round-trips, but is data loss (#1044).
+	// The 5.5.1 statuses each ordinance defines, by 7.0 spelling
+	// (testdata/spec/gedcom-5.5.1/primitives.tsv).
+	defined := map[string]string{
+		"BAPL": "CHILD COMPLETED EXCLUDED PRE_1970 STILLBORN SUBMITTED UNCLEARED",
+		"CONL": "CHILD COMPLETED EXCLUDED PRE_1970 STILLBORN SUBMITTED UNCLEARED",
+		"ENDL": "CHILD COMPLETED EXCLUDED INFANT PRE_1970 STILLBORN SUBMITTED UNCLEARED",
+		"SLGC": "BIC COMPLETED EXCLUDED DNS PRE_1970 STILLBORN SUBMITTED UNCLEARED",
+	}
+	undefined := map[string]bool{}
 	for _, ord := range []string{"BAPL", "CONL", "ENDL", "SLGC"} {
 		for _, v := range []string{"BIC", "CANCELED", "CHILD", "COMPLETED", "DNS", "DNS_CAN", "EXCLUDED", "INFANT", "PRE_1970", "STILLBORN", "SUBMITTED", "UNCLEARED"} {
-			cases = append(cases, struct{ record, v7 string }{"1 " + ord + "\n2 STAT %s", v})
+			record := "1 " + ord + "\n2 STAT %s"
+			cases = append(cases, struct{ record, v7 string }{record, v})
+			if !slices.Contains(strings.Fields(defined[ord]), v) {
+				undefined[strings.Replace(record, "%s", v, 1)] = true
+			}
 		}
 	}
 	for _, v := range []string{"AUDIO", "BOOK", "CARD", "ELECTRONIC", "FICHE", "FILM", "MAGAZINE", "MANUSCRIPT", "MAP", "NEWSPAPER", "PHOTO", "TOMBSTONE", "VIDEO"} {
@@ -378,10 +394,8 @@ func TestEnumTablesRoundTrip(t *testing.T) {
 		line := strings.Replace(c.record, "%s", c.v7, 1)
 		doc := decodeEnumInput(t, "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n"+line+"\n0 @F1@ FAM\n0 @S1@ SOUR\n0 TRLR\n")
 		down, report, _ := convertAndEncode(t, doc, gedcom.Version551)
-		for _, d := range report.DataLoss {
-			if d.Feature == "Enumerated values" {
-				t.Errorf("%q has no 5.5.1 spelling: %+v", line, report.Preserved)
-			}
+		if hasDataLoss(report, "Enumerated values", "@I1@") != undefined[line] {
+			t.Errorf("%q: Enumerated values data loss = %v, want %v: %+v", line, !undefined[line], undefined[line], report.Preserved)
 		}
 		_, _, out := convertAndEncode(t, down, gedcom.Version70)
 		if !strings.Contains(out, line+"\n") {

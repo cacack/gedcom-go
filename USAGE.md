@@ -833,8 +833,8 @@ if err != nil {
 several records, take one `doc.NewXRefAllocator()` and call its
 `Next(prefix)` for each.
 
-`Record.AddMediaLink` then links the new record from an individual, family or
-source record. The link is added to the typed entity, and a decoded record is
+`Record.AddMediaLink` then links the new record from an individual, family,
+source or submitter record. The link is added to the typed entity, and a decoded record is
 written from its raw `Tags`, so call `encoder.SyncTags` before encoding:
 
 ```go

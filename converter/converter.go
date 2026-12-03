@@ -56,7 +56,9 @@ func Convert(doc *gedcom.Document, targetVersion gedcom.Version) (*gedcom.Docume
 // Normalized notes instead of DataLoss. This mapping is skipped when
 // opts.MapEXIDToVendorTags is false, and has no inverse on the upgrade path.
 // An EXID the upgrade wrote for an AFN, RFN or RIN becomes that tag again
-// (see transformEXIDToIdentifiers), whatever the options.
+// (see transformEXIDToIdentifiers), whatever the options, and so does such an
+// ExternalID on a record with no Tags, which is given Tags to carry the tag
+// (see materializeIdentifierRecords).
 //
 //nolint:gocyclo // Routing to 6 conversion paths requires this branching structure
 func ConvertWithOptions(doc *gedcom.Document, targetVersion gedcom.Version, opts *ConvertOptions) (*gedcom.Document, *gedcom.ConversionReport, error) {
@@ -265,6 +267,7 @@ func convert55To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		// promotion, and before dropForeignStructures, which would otherwise
 		// drop the citation's TEXT.
 		func() { promoteInlineSourceCitations(doc, report) },
+		func() { pointEmptyRepositoryCitations(doc, report) },
 		func() { transformIdentifiersToEXID(doc, report) },
 		func() { transformLanguages(doc, gedcom.Version70, report) },
 		func() { upgradeNoteRecordsForV7(doc, report) },
@@ -330,10 +333,13 @@ func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		// against final ones, and before the media type translation, so its FORM
 		// is translated with every other record's.
 		func() { promoteInlineMediaLinks(doc, report) },
+		// A 5.5.1 file can carry the 5.5 OBJE record layout too (#1045).
+		func() { nestMediaRecordForms(doc, report) },
 		// After text consolidation and XRef normalization, like the media
 		// promotion, and before dropForeignStructures, which would otherwise
 		// drop the citation's TEXT.
 		func() { promoteInlineSourceCitations(doc, report) },
+		func() { pointEmptyRepositoryCitations(doc, report) },
 		func() { transformIdentifiersToEXID(doc, report) },
 		func() { transformLanguages(doc, gedcom.Version70, report) },
 		func() { upgradeNoteRecordsForV7(doc, report) },
@@ -366,6 +372,10 @@ func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 // convert70To55 converts GEDCOM 7.0 to 5.5.
 func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *ConvertOptions) error {
 	return opts.runSteps(
+		// First, so every pass below sees such a record as Tags (#1069).
+		func() { materializeIdentifierRecords(doc, gedcom.Version55) },
+		// Before dropVoidPointers, which would drop the REPO with its block.
+		func() { restoreEmptyRepositoryCitations(doc, report, gedcom.Version55) },
 		// Drop negative assertions and @VOID@ pointers first, so no later
 		// transform reports a change to text inside a block that is then removed.
 		func() { dropNegativeAssertions(doc, report, gedcom.Version55) },
@@ -402,6 +412,8 @@ func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		// Last of the structural passes, so only what no pass above mapped
 		// into a 5.5 form is dropped.
 		func() { dropForeignStructures(doc, foreign70To55, report, gedcom.Version55) },
+		// After the drop, so no TIME it removes is reported here.
+		func() { stripTimeZones(doc, report, gedcom.Version55) },
 		// After the drop, which leaves each OBJE record's FILE for it and
 		// cleans the NOTEs it copies into the inline links.
 		func() { demoteMediaRecords(doc, report) },
@@ -424,6 +436,10 @@ func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 // convert70To551 converts GEDCOM 7.0 to 5.5.1.
 func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts *ConvertOptions) error {
 	return opts.runSteps(
+		// First, so every pass below sees such a record as Tags (#1069).
+		func() { materializeIdentifierRecords(doc, gedcom.Version551) },
+		// Before dropVoidPointers, which would drop the REPO with its block.
+		func() { restoreEmptyRepositoryCitations(doc, report, gedcom.Version551) },
 		// Drop negative assertions and @VOID@ pointers first, so no later
 		// transform reports a change to text inside a block that is then removed.
 		func() { dropNegativeAssertions(doc, report, gedcom.Version551) },
@@ -458,6 +474,8 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		// Last of the structural passes, so only what no pass above mapped
 		// into a 5.5.1 form is dropped.
 		func() { dropForeignStructures(doc, foreign70To551, report, gedcom.Version551) },
+		// After the drop, so no TIME it removes is reported here.
+		func() { stripTimeZones(doc, report, gedcom.Version551) },
 		// After the drop, so no RESN it removes (OBJE.RESN) is reported here.
 		func() { transformRestrictions(doc, report, gedcom.Version551) },
 		func() { opts.reportPreservedTags(doc, report) },
@@ -472,28 +490,21 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 }
 
 // record551Tags notes 5.5.1-specific tags that may not be recognized in 5.5.
-// The tags are kept, not removed: each is a DataLoss item and a Dropped note
-// per record that has it, with no Removed lines, in tag then record order.
+// The tags are kept, not removed, so none is data loss: each is a Preserved
+// note per record that has it, in tag then record order (#1070).
 func record551Tags(doc *gedcom.Document, report *gedcom.ConversionReport) {
-	reason := "Tag introduced in GEDCOM 5.5.1, may not be recognized by strict 5.5 parsers"
+	reason := "Tag introduced in GEDCOM 5.5.1, kept; strict 5.5 parsers may not recognize it"
 	for _, tag := range []string{"EMAIL", "FAX", "WWW", "FACT", "MAP", "LATI", "LONG"} {
-		var notes []gedcom.ConversionNote
 		for _, record := range doc.Records {
 			if record == nil || !slices.ContainsFunc(record.Tags, func(t *gedcom.Tag) bool { return t != nil && t.Tag == tag }) {
 				continue
 			}
-			notes = append(notes, gedcom.ConversionNote{
+			report.AddPreserved(gedcom.ConversionNote{
 				Path:     BuildNestedPath(string(record.Type), record.XRef, tag),
 				Original: tag,
+				Result:   tag,
 				Reason:   reason,
 			})
-		}
-		if len(notes) == 0 {
-			continue
-		}
-		report.AddDataLoss(gedcom.DataLossItem{Feature: tag + " tags", Reason: reason})
-		for _, note := range notes {
-			report.AddDropped(note)
 		}
 	}
 }

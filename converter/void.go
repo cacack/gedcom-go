@@ -118,6 +118,7 @@ func pruneVoidEntity(entity any) bool {
 	case *gedcom.Submitter:
 		if e != nil {
 			e.NoteXRefs = p.strings(e.NoteXRefs)
+			e.Media = p.mediaLinks(e.Media)
 			p.changeDate(e.ChangeDate)
 			p.changeDate(e.CreationDate)
 			e.Tags = p.tags(e.Tags)
@@ -177,11 +178,20 @@ func (p *voidPruner) individual(i *gedcom.Individual) {
 		}
 	}
 	i.NoteXRefs = p.strings(i.NoteXRefs)
+	p.inlineNoteDetails(i.InlineNoteDetails)
 	if i.SexDetail != nil {
 		i.SexDetail.NoteXRefs = p.strings(i.SexDetail.NoteXRefs)
 		i.SexDetail.SourceCitations = p.citations(i.SexDetail.SourceCitations)
 	}
 	i.Associations = p.associations(i.Associations)
+	i.Aliases = deleteVoid(p, i.Aliases, func(a *gedcom.Alias) string {
+		if a == nil {
+			return ""
+		}
+		return a.IndividualXRef
+	})
+	i.AncestorInterestXRefs = p.strings(i.AncestorInterestXRefs)
+	i.DescendantInterestXRefs = p.strings(i.DescendantInterestXRefs)
 	i.SourceCitations = p.citations(i.SourceCitations)
 	i.Media = p.mediaLinks(i.Media)
 	p.events(i.Events)
@@ -205,6 +215,8 @@ func (p *voidPruner) family(f *gedcom.Family) {
 		f.ChildExtensions[k].Tags = p.tags(f.ChildExtensions[k].Tags)
 	}
 	f.NoteXRefs = p.strings(f.NoteXRefs)
+	p.inlineNoteDetails(f.InlineNoteDetails)
+	f.Associations = p.associations(f.Associations)
 	f.SourceCitations = p.citations(f.SourceCitations)
 	f.Media = p.mediaLinks(f.Media)
 	p.events(f.Events)
@@ -273,6 +285,14 @@ func (p *voidPruner) familyLinks(links []gedcom.FamilyLink) []gedcom.FamilyLink 
 		links[k].NoteXRefs = p.strings(links[k].NoteXRefs)
 	}
 	return links
+}
+
+func (p *voidPruner) inlineNoteDetails(details []*gedcom.InlineNoteDetail) {
+	for _, d := range details {
+		if d != nil {
+			d.SourceCitations = p.citations(d.SourceCitations)
+		}
+	}
 }
 
 func (p *voidPruner) associations(assocs []*gedcom.Association) []*gedcom.Association {
@@ -363,6 +383,7 @@ func (p *voidPruner) ordinances(ords []*gedcom.LDSOrdinance) {
 			p.clear(&o.FamilyXRef)
 			o.NoteXRefs = p.strings(o.NoteXRefs)
 			p.place(o.PlaceDetail)
+			o.SourceCitations = p.citations(o.SourceCitations)
 		}
 	}
 }

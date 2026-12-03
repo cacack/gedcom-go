@@ -39,6 +39,27 @@ func hasChildSide(i *Individual, fam *Family) bool {
 	return linkable(i, fam) && hasFamilyLink(i.ChildInFamilies, fam.XRef)
 }
 
+// isSpouseVia reports what i.IsSpouseIn(fam) does, given linkXRef, the
+// FamilyXRef of one of i's own FAMS links, which names fam. A walk over
+// i.SpouseInFamilies already has i's side, so it checks only the family's
+// and stays linear in the number of links, where IsSpouseIn per link would
+// rescan them each time (#1055).
+func (i *Individual) isSpouseVia(linkXRef string, fam *Family) bool {
+	if fam == nil || linkXRef != fam.XRef {
+		return i.IsSpouseIn(fam)
+	}
+	return linkable(i, fam) && (fam.Husband == i.XRef || fam.Wife == i.XRef)
+}
+
+// isChildVia is isSpouseVia for IsChildIn: linkXRef is from one of i's own
+// FAMC links.
+func (i *Individual) isChildVia(linkXRef string, fam *Family) bool {
+	if fam == nil || linkXRef != fam.XRef {
+		return i.IsChildIn(fam)
+	}
+	return linkable(i, fam) && slices.Contains(fam.Children, i.XRef)
+}
+
 // linkable reports whether i and fam can be linked at all: both exist and
 // have an XRef, so an empty pointer never matches an empty XRef.
 func linkable(i *Individual, fam *Family) bool {

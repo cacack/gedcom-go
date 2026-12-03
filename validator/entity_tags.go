@@ -10,6 +10,7 @@
 package validator
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/cacack/gedcom-go/v3/encoder"
@@ -20,9 +21,14 @@ import (
 // record whose typed fields would encode differently from its raw Tags: those
 // encoder.SyncTags would change. It runs SyncTags on a shallow copy of the
 // header and records, which is enough because SyncTags replaces their Value
-// and Tags rather than editing a Tag, so the document is never modified. A
-// document SyncTags cannot process gets one Info issue under the same code,
-// carrying the error, since the comparison could not be made.
+// and Tags rather than editing a Tag, so the document is never modified.
+//
+// A record whose typed structures of different tags were reordered, which
+// SyncTags cannot carry (encoder.SyncReorderError), gets its own warning, and
+// the check runs again without syncing that record, so the other records are
+// still compared. A document SyncTags cannot process for any other reason
+// gets one Info issue under the same code, carrying the error, since the
+// comparison could not be made.
 func validateEntityTags(doc *gedcom.Document) []Issue {
 	synced := &gedcom.Document{Records: make([]*gedcom.Record, len(doc.Records))}
 	if doc.Header != nil {
@@ -35,13 +41,25 @@ func validateEntityTags(doc *gedcom.Document) []Issue {
 			synced.Records[i] = &copied
 		}
 	}
-	if err := encoder.SyncTags(synced); err != nil {
-		return []Issue{{
-			Severity: SeverityInfo,
-			Code:     CodeEntityTagsDiverged,
-			Message:  "typed fields could not be compared with Record.Tags; encoder.SyncTags fails: " + err.Error(),
-			Details:  map[string]string{"error": err.Error()},
-		}}
+	reordered := make(map[int]error)
+	for {
+		err := encoder.SyncTags(synced)
+		if err == nil {
+			break
+		}
+		i := reorderedRecord(synced.Records, reordered, err)
+		if i < 0 {
+			return []Issue{{
+				Severity: SeverityInfo,
+				Code:     CodeEntityTagsDiverged,
+				Message:  "typed fields could not be compared with Record.Tags; encoder.SyncTags fails: " + err.Error(),
+				Details:  map[string]string{"error": err.Error()},
+			}}
+		}
+		// SyncTags syncs only a record with a typed Entity, so dropping the
+		// copy's leaves this record out and keeps it in the document.
+		reordered[i] = err
+		synced.Records[i].Entity = nil
 	}
 
 	var issues []Issue
@@ -55,6 +73,17 @@ func validateEntityTags(doc *gedcom.Document) []Issue {
 	}
 	for i, record := range doc.Records {
 		if record == nil {
+			continue
+		}
+		if err, ok := reordered[i]; ok {
+			issues = append(issues, Issue{
+				Severity:   SeverityWarning,
+				Code:       CodeEntityTagsDiverged,
+				Message:    fmt.Sprintf("%s record %s: typed structures of different tags were reordered, which encoder.SyncTags cannot carry into Record.Tags; reorder Record.Tags instead", record.Type, record.XRef),
+				RecordXRef: record.XRef,
+				LineNumber: record.LineNumber,
+				Details:    map[string]string{"record": string(record.Type), "error": err.Error()},
+			})
 			continue
 		}
 		got := synced.Records[i]
@@ -71,6 +100,23 @@ func validateEntityTags(doc *gedcom.Document) []Issue {
 		})
 	}
 	return issues
+}
+
+// reorderedRecord returns the index in records of the record err, an error
+// from encoder.SyncTags, names as reordered, or -1 when err is another error
+// or names no record still synced (one not in done, with an Entity).
+func reorderedRecord(records []*gedcom.Record, done map[int]error, err error) int {
+	var reorder *encoder.SyncReorderError
+	if !errors.As(err, &reorder) {
+		return -1
+	}
+	for i, record := range records {
+		if _, skipped := done[i]; !skipped && record != nil && record.Entity != nil &&
+			record.XRef == reorder.XRef && record.Type == reorder.Type {
+			return i
+		}
+	}
+	return -1
 }
 
 // sameTags reports whether two tag lists write the same lines.

@@ -39,7 +39,10 @@ var oxidgedUnknownTagGaps = map[string]string{}
 // typed but which do not reach the typed model in these files, keyed
 // "file:line CONTEXT.TAG", with the issue responsible.
 var oxidgedTypedGaps = map[string]string{
-	"full70.ged:196 INDI.INIL.STAT.DATE": "#386: INIL left raw by decision",
+	// The 7.0 report measures NOTE's MIME and LANG beneath FAM.NOTE, where
+	// they are typed (#1066); the header's NOTE has no typed field at all.
+	"full70.ged:31 HEAD.NOTE.MIME": "#676: HEAD.NOTE has no typed field",
+	"full70.ged:32 HEAD.NOTE.LANG": "#676: HEAD.NOTE has no typed field",
 }
 
 // oxidgedFiles returns the vendored .ged files, failing if there are none.

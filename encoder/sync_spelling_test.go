@@ -20,10 +20,11 @@ const (
 
 // TestSyncTagsAlternateSpellings enumerates every alternate spelling the
 // decoder reads into a typed field -- _UID/UID on records and events,
-// RELA/ROLE beneath ASSO, SNOTE/NOTE pointers, and FORM beside or beneath an
-// inline link's FILE -- in each version whose writer uses the other, and
-// asserts that an edit and a removal through SyncTags each read back as the
-// typed field and nothing else.
+// RELA/ROLE beneath ASSO, MEDI/TYPE beneath FORM, SNOTE/NOTE pointers, and
+// FORM beside or beneath an inline link's FILE -- in each version whose
+// writer uses the other, and asserts that an edit and a removal through
+// SyncTags each read back as the typed field and nothing else.
+// TestSpellingKeyMatchesDecoderAliases checks that the list is complete.
 func TestSyncTagsAlternateSpellings(t *testing.T) {
 	indi := func(doc *gedcom.Document) *gedcom.Individual { return doc.GetIndividual("@I1@") }
 	uids := func(doc *gedcom.Document) any { return indi(doc).UIDs }
@@ -37,6 +38,12 @@ func TestSyncTagsAlternateSpellings(t *testing.T) {
 		}
 		return out
 	}
+	mediaRecord := func(doc *gedcom.Document) *gedcom.MediaObject {
+		media, _ := doc.GetRecord("@O1@").GetMediaObject()
+		return media
+	}
+	recordMediaType := func(doc *gedcom.Document) any { return mediaRecord(doc).Files[0].MediaType }
+	linkMediaType := func(doc *gedcom.Document) any { return indi(doc).Media[0].Files[0].MediaType }
 
 	tests := []struct {
 		name       string
@@ -136,6 +143,38 @@ func TestSyncTagsAlternateSpellings(t *testing.T) {
 			wantEdit:   "0 @I1@ INDI\n1 OBJE\n2 FILE a.jpg\n3 FORM png\n2 FILE b.jpg\n3 FORM jpg\n2 TITL Photos\n",
 			remove:     func(doc *gedcom.Document) { indi(doc).Media[0].Files[0].Form = "" },
 			wantRemove: "0 @I1@ INDI\n1 OBJE\n2 FILE a.jpg\n2 FILE b.jpg\n3 FORM jpg\n2 TITL Photos\n",
+		},
+		{
+			// #1059: MEDI and TYPE beneath FORM, written TYPE in a 5.x OBJE
+			// record and MEDI elsewhere.
+			name:       "5.5.1 record FORM.MEDI",
+			head:       spellingHead551,
+			in:         "0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n3 MEDI photo\n3 _X 1\n",
+			field:      recordMediaType,
+			edit:       func(doc *gedcom.Document) { mediaRecord(doc).Files[0].MediaType = "book" },
+			wantEdit:   "0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n3 TYPE book\n3 _X 1\n",
+			remove:     func(doc *gedcom.Document) { mediaRecord(doc).Files[0].MediaType = "" },
+			wantRemove: "0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n3 _X 1\n",
+		},
+		{
+			name:       "7.0 record FORM.TYPE",
+			head:       spellingHead70,
+			in:         "0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM image/jpeg\n3 TYPE PHOTO\n3 _X 1\n",
+			field:      recordMediaType,
+			edit:       func(doc *gedcom.Document) { mediaRecord(doc).Files[0].MediaType = "BOOK" },
+			wantEdit:   "0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM image/jpeg\n3 MEDI BOOK\n3 _X 1\n",
+			remove:     func(doc *gedcom.Document) { mediaRecord(doc).Files[0].MediaType = "" },
+			wantRemove: "0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM image/jpeg\n3 _X 1\n",
+		},
+		{
+			name:       "5.5.1 link FORM.TYPE",
+			head:       spellingHead551,
+			in:         "0 @I1@ INDI\n1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n4 TYPE photo\n4 _X 1\n",
+			field:      linkMediaType,
+			edit:       func(doc *gedcom.Document) { indi(doc).Media[0].Files[0].MediaType = "book" },
+			wantEdit:   "0 @I1@ INDI\n1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n4 MEDI book\n4 _X 1\n",
+			remove:     func(doc *gedcom.Document) { indi(doc).Media[0].Files[0].MediaType = "" },
+			wantRemove: "0 @I1@ INDI\n1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n4 _X 1\n",
 		},
 		{
 			name:     "5.5 FORM beneath FILE",

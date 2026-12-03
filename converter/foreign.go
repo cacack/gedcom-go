@@ -48,6 +48,10 @@ type foreignStructures struct {
 	// holds them is not converted yet, so dropping its parts alone would
 	// lose data without making the output valid.
 	exempt map[structurePair]bool
+	// byForm are foreign pairs the generated tables cannot see: the target
+	// defines the tag only under a form of the superstructure the source's
+	// never takes, and the tables match structures by tag, not by payload.
+	byForm map[structurePair]bool
 }
 
 // foreign70To551 is the 7.0 -> 5.5.1 direction.
@@ -61,6 +65,9 @@ var foreign70To551 = &foreignStructures{
 	// ASSO.ROLE and FORM.MEDI become RELA and TYPE (the enumeration
 	// translation, #704).
 	mappedElsewhere: map[string]bool{"ROLE": true, "MEDI": true},
+	// A 7.0 multimedia link is always a pointer, and 5.5.1 gives TITL only to
+	// the inline link (#1044).
+	byForm: map[structurePair]bool{{"OBJE", "TITL"}: true},
 }
 
 // foreign551To70 is the 5.5.1 -> 7.0 direction.
@@ -374,7 +381,7 @@ func (dir *foreignStructures) classify(parents []candidate, tag string) (candida
 		}
 		defined = true
 		pair := structurePair{p.structure, tag}
-		lacks := dir.foreign[pair] || dir.foreignIn[structureTriple{p.parent, p.structure, tag}]
+		lacks := dir.foreign[pair] || dir.foreignIn[structureTriple{p.parent, p.structure, tag}] || dir.byForm[pair]
 		if !lacks || dir.exempt[pair] {
 			allForeign = false
 		}

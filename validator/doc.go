@@ -97,7 +97,8 @@
 // List codes in [ValidatorConfig.StyleChecks] to report habits in personal
 // names that are valid GEDCOM, such as a surname in capitals or a nickname in
 // quotes ([CodeNameAllCaps] and the codes listed with it). Each is off until
-// listed; [AllStyleChecks] lists them all.
+// listed; [AllStyleChecks] lists them all, each check's Code being the value to
+// list (see its example for turning on every one).
 //
 //	v := validator.NewWithOptions(&validator.ValidateOptions{
 //		StyleChecks: []string{validator.CodeNameAllCaps},

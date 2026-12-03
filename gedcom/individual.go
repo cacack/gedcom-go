@@ -54,6 +54,18 @@ type Individual struct {
 	// Associations are links to associated individuals (godparents, witnesses, etc.)
 	Associations []*Association `json:",omitempty"`
 
+	// Aliases are links to other individual records that may describe the
+	// same person (ALIA), in file order.
+	Aliases []*Alias `json:",omitempty"`
+
+	// AncestorInterestXRefs are pointers to submitters interested in this
+	// person's ancestors (ANCI), in file order.
+	AncestorInterestXRefs []string `json:",omitempty"`
+
+	// DescendantInterestXRefs are pointers to submitters interested in this
+	// person's descendants (DESI), in file order.
+	DescendantInterestXRefs []string `json:",omitempty"`
+
 	// SourceCitations are source citations with page/quality details
 	SourceCitations []*SourceCitation `json:",omitempty"`
 
@@ -64,8 +76,8 @@ type Individual struct {
 	// (1 NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
 
-	// InlineNoteDetails holds the GEDCOM 7.0 substructures of the inline
-	// notes (MIME, LANG and TRAN): InlineNoteDetails[i] describes
+	// InlineNoteDetails holds the substructures of the inline notes (the
+	// 7.0 MIME, LANG and TRAN, and SOUR): InlineNoteDetails[i] describes
 	// InlineNotes[i]. It is nil when no inline note has any; otherwise an
 	// entry is nil, or absent past the end, for a note without them. An entry
 	// past the end of InlineNotes is not written. Keep the two slices in step
@@ -75,7 +87,8 @@ type Individual struct {
 	// Media are references to media objects with optional crop/title
 	Media []*MediaLink `json:",omitempty"`
 
-	// LDSOrdinances are LDS (Latter-Day Saints) ordinances (BAPL, CONL, ENDL, SLGC)
+	// LDSOrdinances are LDS (Latter-Day Saints) ordinances (BAPL, CONL, ENDL,
+	// SLGC, and the 7.0 INIL)
 	LDSOrdinances []*LDSOrdinance `json:",omitempty"`
 
 	// ChangeDate is when the record was last modified (CHAN tag)
@@ -147,7 +160,13 @@ type PersonalName struct {
 	// AdditionalGiven.
 	Given string `json:",omitempty"`
 
-	// Surname is the family name
+	// Surname is the family name: the first SURN value, trimmed, else the
+	// text between the surname slashes in Full, kept as written
+	// (SplitPersonalName). The two readings differ on whitespace, so
+	// a name written from its entity (Record.Tags empty) may read back with
+	// a different Surname: one padded with whitespace ("Evan /van Langel /")
+	// is written on a SURN line and reads back trimmed, and an empty one is
+	// not written and reads back from Full, as a whitespace-only SURN does.
 	Surname string `json:",omitempty"`
 
 	// Prefix is the name prefix (e.g., "Dr.", "Sir")
@@ -305,6 +324,16 @@ type FamilyLink struct {
 	// describing a PEDI OTHER. Written only beneath a Pedigree.
 	PedigreePhrase string `json:",omitempty"`
 
+	// Status is the confidence in the child-to-family link (STAT, GEDCOM
+	// 5.5.1 and 7.0): "challenged", "disproven" or "proven" in 5.5.1, upper
+	// case in 7.0, kept as written. Like Pedigree it applies to a child link
+	// only. 5.5 defines no STAT here, so 5.5 output drops it.
+	Status string `json:",omitempty"`
+
+	// StatusPhrase is the PHRASE under STAT (GEDCOM 7.0). Written only
+	// beneath a Status.
+	StatusPhrase string `json:",omitempty"`
+
 	// NoteXRefs are XRef pointers to shared NOTE/SNOTE records (e.g. "@N1@").
 	NoteXRefs []string `json:",omitempty"`
 
@@ -350,6 +379,19 @@ type Association struct {
 	// InlineNotes are note text values written directly on this association
 	// (NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
+}
+
+// Alias is a link from an individual to another individual record that may
+// describe the same person (ALIA).
+type Alias struct {
+	// IndividualXRef is the pointer to the other individual record, kept as
+	// written. Some producers write a name here instead of a pointer; it is
+	// kept, and written back, as is.
+	IndividualXRef string `json:",omitempty"`
+
+	// Phrase is the PHRASE under ALIA (GEDCOM 7.0), describing the link.
+	// Written only beneath the ALIA.
+	Phrase string `json:",omitempty"`
 }
 
 // AttributeType represents the type of a personal or family attribute.
@@ -794,8 +836,9 @@ func (i *Individual) FamiliesAsChild(doc *Document) []*Family {
 	}
 
 	var families []*Family
-	for _, link := range i.ChildInFamilies {
-		if fam := doc.GetFamily(link.FamilyXRef); i.IsChildIn(fam) {
+	for k := range i.ChildInFamilies {
+		link := &i.ChildInFamilies[k]
+		if fam := doc.GetFamily(link.FamilyXRef); i.isChildVia(link.FamilyXRef, fam) {
 			families = append(families, fam)
 		}
 	}
@@ -819,8 +862,9 @@ func (i *Individual) FamiliesAsSpouse(doc *Document) []*Family {
 	}
 
 	var families []*Family
-	for _, link := range i.SpouseInFamilies {
-		if fam := doc.GetFamily(link.FamilyXRef); i.IsSpouseIn(fam) {
+	for k := range i.SpouseInFamilies {
+		link := &i.SpouseInFamilies[k]
+		if fam := doc.GetFamily(link.FamilyXRef); i.isSpouseVia(link.FamilyXRef, fam) {
 			families = append(families, fam)
 		}
 	}
@@ -856,9 +900,10 @@ func (i *Individual) ParentLinks(doc *Document) []ParentLink {
 	}
 
 	var links []ParentLink
-	for _, link := range i.ChildInFamilies {
+	for k := range i.ChildInFamilies {
+		link := &i.ChildInFamilies[k]
 		fam := doc.GetFamily(link.FamilyXRef)
-		if !i.IsChildIn(fam) {
+		if !i.isChildVia(link.FamilyXRef, fam) {
 			continue
 		}
 		for _, parent := range []*Individual{fam.HusbandIndividual(doc), fam.WifeIndividual(doc)} {
@@ -945,9 +990,10 @@ func (i *Individual) Siblings(doc *Document) []Sibling {
 
 	var own []*Family
 	ownPedigrees := make(map[*Family]string)
-	for _, link := range i.ChildInFamilies {
+	for k := range i.ChildInFamilies {
+		link := &i.ChildInFamilies[k]
 		fam := doc.GetFamily(link.FamilyXRef)
-		if !i.IsChildIn(fam) {
+		if !i.isChildVia(link.FamilyXRef, fam) {
 			continue
 		}
 		prev, ok := ownPedigrees[fam]

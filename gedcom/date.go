@@ -431,6 +431,10 @@ func parseDate(s string) (*Date, error) {
 		return date, nil
 	}
 
+	if escape := uninterpretedCalendarEscape(s); escape != "" {
+		return nil, fmt.Errorf("%w: %s", ErrUninterpretedCalendar, escape)
+	}
+
 	// Check for a leading calendar escape sequence. The grammar puts the escape
 	// inside each <date> production, so this only seeds the default calendar for
 	// the components below; parseDateComponents strips a per-component escape of
@@ -478,6 +482,23 @@ var gedcom7Calendars = map[string]Calendar{
 	"JULIAN":    CalendarJulian,
 	"HEBREW":    CalendarHebrew,
 	"FRENCH_R":  CalendarFrenchRepublican,
+}
+
+// uninterpretedCalendarEscape returns @#DROMAN@ or @#DUNKNOWN@ when the date
+// components of s hold that escape, in any case (SI-003), or "" when they hold
+// neither. GEDCOM 5.5 and 5.5.1 define both calendars but give neither a date
+// structure, so the library does not interpret a date in one
+// (ErrUninterpretedCalendar). Text from the first "(" on is an INT phrase, not
+// a date component, so an escape named there does not count.
+func uninterpretedCalendarEscape(s string) string {
+	components, _, _ := strings.Cut(s, "(")
+	upper := strings.ToUpper(components)
+	for _, escape := range []string{"@#DROMAN@", "@#DUNKNOWN@"} {
+		if strings.Contains(upper, escape) {
+			return escape
+		}
+	}
+	return ""
 }
 
 // parseCalendarEscape parses a leading calendar marker and returns the calendar
