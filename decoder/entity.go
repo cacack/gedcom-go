@@ -336,6 +336,17 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 			event := parseEvent(record.Tags, i, tag.Tag, individualOwner, collector)
 			indi.Events = append(indi.Events, event)
 
+		case "MARR", "DIV", "ENGA", "ANUL", "MARB", "MARC", "MARL", "MARS", "DIVF":
+			// A family event written on the individual, as Ancestry exports
+			// "1 MARR" (#1020). No version allows it here, so it is still
+			// reported (MISPLACED_TAG), but it is typed into Events like an
+			// individual event so its DATE and PLAC survive a typed rewrite,
+			// which writes it back where it was. As on any individual event,
+			// a HUSB/WIFE spouse age beneath it is not typed.
+			collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
+			event := parseEvent(record.Tags, i, tag.Tag, individualOwner, collector)
+			indi.Events = append(indi.Events, event)
+
 		case "NO":
 			// GEDCOM 7.0: NO tag indicates event did not occur
 			// tag.Value contains the event type (e.g., "MARR", "DEAT")

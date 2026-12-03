@@ -32,6 +32,11 @@ type Individual struct {
 	// events with IsNegative set: a record that an event did NOT happen, not a
 	// fact that it did. Use OccurredEvents for the events that happened and
 	// NegativeAssertions for the NO assertions.
+	//
+	// A family event a producer wrote on the individual (Ancestry's "1 MARR"
+	// on INDI), which no version allows there, is decoded here too, so its
+	// date and place are not lost; the decoder still reports it as
+	// MISPLACED_TAG, and the encoder writes it back on the individual.
 	Events []*Event `json:",omitempty"`
 
 	// Attributes contains personal attributes (occupation, education, etc.)
