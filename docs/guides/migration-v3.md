@@ -863,6 +863,8 @@ reported; now each link is checked. The issue's `Details["field"]` reads
 `RepositoryLinks[N].XRef` rather than `RepositoryLink.XRef`, where `N` is the
 link's position in `RepositoryLinks`. Code matching that string should match
 the `"RepositoryLinks["` prefix.
+Since v3.26.0 `StreamingValidator` reports these as `BROKEN_XREF` instead; see
+the [#1028 row](../governance/policies/api-stability.md#behavior-changes-in-minor-releases).
 The batch `Validator.Validate` already checked every `REPO` line through the raw
 tags, so its output does not change.
 
@@ -1086,6 +1088,10 @@ value, not a source line, and `CodeBannedControlCharacter` now carries both:
 `LineNumber` for the line, `Details["position"]` for the offset within it.
 
 ### `StreamingValidator` reports fewer `ORPHANED_NOTE` issues
+
+Since v3.26.0 `StreamingValidator` reports a dangling note pointer as
+`BROKEN_XREF`, not `ORPHANED_NOTE`; see the
+[#1028 row](../governance/policies/api-stability.md#behavior-changes-in-minor-releases).
 
 No code change is needed for this one. It is listed because it changes the
 issues a document produces, which a caller may have snapshotted or suppressed.
