@@ -113,12 +113,19 @@ func SyncTags(doc *gedcom.Document) error {
 		copied := *header
 		header = &copied
 	}
-	var originals, records []*gedcom.Record
+	// all is every record, synced ones as their copies: the lines the decoder
+	// guessed the document's version from when its header declares none it
+	// recognizes.
+	var originals, records, all []*gedcom.Record
 	for _, record := range doc.Records {
-		if syncable(record) {
+		switch {
+		case syncable(record):
 			copied := *record
 			originals = append(originals, record)
 			records = append(records, &copied)
+			all = append(all, &copied)
+		case record != nil:
+			all = append(all, record)
 		}
 	}
 
@@ -127,7 +134,7 @@ func SyncTags(doc *gedcom.Document) error {
 	// back and synced again, record by record, until nothing changes.
 	pending := records
 	for round := 0; round < maxSyncRounds && (syncHead || len(pending) > 0); round++ {
-		headChanged, changed, err := syncRound(header, syncHead, pending, opts, sharedNotes)
+		headChanged, changed, err := syncRound(header, syncHead, pending, all, opts, sharedNotes)
 		if err != nil {
 			return err
 		}
@@ -149,11 +156,12 @@ func SyncTags(doc *gedcom.Document) error {
 const maxSyncRounds = 4
 
 // syncRound applies one round of SyncTags to records, and to header when
-// syncHead is set, and reports which of them changed.
-func syncRound(header *gedcom.Header, syncHead bool, records []*gedcom.Record, opts *EncodeOptions,
+// syncHead is set, and reports which of them changed. all is every record of
+// the document, records among them, for decodeBaseline.
+func syncRound(header *gedcom.Header, syncHead bool, records, all []*gedcom.Record, opts *EncodeOptions,
 	sharedNotes *sharedNoteSet,
 ) (bool, []*gedcom.Record, error) {
-	baseline, err := decodeBaseline(header, records)
+	baseline, err := decodeBaseline(header, records, all)
 	if err != nil {
 		return false, nil, err
 	}
@@ -236,7 +244,41 @@ func syncable(record *gedcom.Record) bool {
 // decoder, giving the typed fields those tags decode to: the baseline the
 // current typed fields are compared against. The decoded document's records
 // are records, in order.
-func decodeBaseline(header *gedcom.Header, records []*gedcom.Record) (*gedcom.Document, error) {
+//
+// The version the decoder reads by is the header's when it declares one the
+// decoder recognizes. Otherwise the decoder guesses it from the tags of the
+// whole document, so records alone, without a 7.0-only record they are not
+// among, can read back under another version and seem edited (issue #1018).
+// For such a header the document's other records, those of all that are not
+// among records, are read back after records, so the guess is the
+// document's.
+func decodeBaseline(header *gedcom.Header, records, all []*gedcom.Record) (*gedcom.Document, error) {
+	baseline, err := decodeRecords(header, records)
+	if err != nil || baseline.Header == nil || baseline.Header.DeclaredVersion != "" || len(all) == len(records) {
+		return baseline, err
+	}
+	synced := make(map[*gedcom.Record]bool, len(records))
+	for _, record := range records {
+		synced[record] = true
+	}
+	withRest := slices.Clone(records)
+	for _, record := range all {
+		if !synced[record] {
+			withRest = append(withRest, record)
+		}
+	}
+	baseline, err = decodeRecords(header, withRest)
+	if err != nil {
+		return nil, err
+	}
+	baseline.Records = baseline.Records[:len(records)]
+	return baseline, nil
+}
+
+// decodeRecords reads the raw tags of header and records back through the
+// decoder, checking that the decoded document's records are records, in
+// order.
+func decodeRecords(header *gedcom.Header, records []*gedcom.Record) (*gedcom.Document, error) {
 	var buf bytes.Buffer
 	// Raw tags the encoder refuses (ErrMalformedLine, ErrInvalidUTF8: #726)
 	// are tags that do not read back either, so the error carries both.

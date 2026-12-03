@@ -50,7 +50,7 @@ func TestSyncRoundUnmodifiedConverges(t *testing.T) {
 				records = append(records, &copied)
 			}
 		}
-		headChanged, changed, err := syncRound(header, syncHead, records, opts, sharedNotePointers(doc, opts))
+		headChanged, changed, err := syncRound(header, syncHead, records, records, opts, sharedNotePointers(doc, opts))
 		if err != nil {
 			continue // a fixture SyncTags cannot baseline; covered by TestSyncTagsUnmodifiedIsNoOp
 		}
