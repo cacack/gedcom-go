@@ -35,8 +35,6 @@ func TestMaximal70To551Grammar(t *testing.T) {
 		{"SLGC requires a FAMC", "@I1@", "Dropped", "Individual @I1@ > SLGC > FAMC", "FAMC @VOID@"},
 		{"SLGC requires a FAMC", "@I1@", "Dropped", "Individual @I1@ > SLGC > FAMC", "FAMC @VOID@"},
 		{`SEX value "X"`, "@I3@", "Preserved", "Individual @I3@ > SEX", "X"},
-		{`TYPE value "Portrait"`, "@O1@", "Normalized", "MediaObject @O1@ > FILE > FORM > TYPE", "MEDI OTHER + PHRASE Portrait"},
-		{`TYPE value "Transcript"`, "@O1@", "Normalized", "MediaObject @O1@ > FILE > FORM > TYPE", "MEDI OTHER + PHRASE Transcript"},
 		{`FORM value "TXT"`, "@O1@", "Approximated", "MediaObject @O1@ > FILE[1] > FORM", "text/plain"},
 		{`FORM value "audio/mp3"`, "@O1@", "Preserved", "MediaObject @O1@ > FILE[2] > FORM", "audio/mp3"},
 		{`FORM value "TXT"`, "@O2@", "Approximated", "MediaObject @O2@ > FILE[0] > FORM", "text/plain"},

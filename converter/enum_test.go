@@ -347,6 +347,63 @@ func TestConvertRecordMediaTypeTyped(t *testing.T) {
 	}
 }
 
+// TestConvertMediaOtherDropped pins #1074: 5.x SOURCE_MEDIA_TYPE is closed
+// and has no OTHER, so a 7.0 MEDI OTHER, with or without a PHRASE, is removed
+// on a downgrade and reported as Dropped with data loss, never Normalized.
+func TestConvertMediaOtherDropped(t *testing.T) {
+	doc := decodeEnumInput(t, `0 HEAD
+1 GEDC
+2 VERS 7.0
+0 @O1@ OBJE
+1 FILE a.jpg
+2 FORM image/jpeg
+3 MEDI OTHER
+4 PHRASE Portrait
+0 @S1@ SOUR
+1 REPO @R1@
+2 CALN 12
+3 MEDI OTHER
+0 @R1@ REPO
+1 NAME Archive
+0 TRLR
+`)
+	for _, target := range []gedcom.Version{gedcom.Version551, gedcom.Version55} {
+		t.Run(target.String(), func(t *testing.T) {
+			_, report, out := convertAndEncode(t, doc, target)
+			for _, gone := range []string{"OTHER", "Portrait"} {
+				if strings.Contains(out, gone) {
+					t.Errorf("output keeps %q:\n%s", gone, out)
+				}
+			}
+			for _, n := range report.Normalized {
+				if strings.Contains(n.Original, "MEDI OTHER") {
+					t.Errorf("MEDI OTHER reported as Normalized: %+v", n)
+				}
+			}
+			if !slices.ContainsFunc(report.Dropped, func(n gedcom.ConversionNote) bool {
+				return n.Path == "Source @S1@ > REPO > CALN > MEDI" && n.Original == "MEDI OTHER"
+			}) {
+				t.Errorf("no Dropped note for CALN MEDI OTHER: %+v", report.Dropped)
+			}
+			if !hasDataLoss(report, "MEDI OTHER", "@S1@") {
+				t.Errorf("MEDI OTHER not reported as data loss: %+v", report.DataLoss)
+			}
+		})
+	}
+	// On 5.5.1 the FORM.MEDI becomes no TYPE; 5.5 has no FORM.TYPE and
+	// demoteMediaRecords reports the OBJE record's loss instead.
+	_, report, _ := convertAndEncode(t, doc, gedcom.Version551)
+	if !slices.ContainsFunc(report.Dropped, func(n gedcom.ConversionNote) bool {
+		return n.Path == "MediaObject @O1@ > FILE > FORM > MEDI" && n.Original == "MEDI OTHER + PHRASE Portrait" &&
+			n.Removed != nil && len(n.Removed.Lines) == 2
+	}) {
+		t.Errorf("no Dropped note for FORM MEDI OTHER + PHRASE: %+v", report.Dropped)
+	}
+	if !hasDataLoss(report, "MEDI OTHER", "@O1@") {
+		t.Errorf("FORM MEDI OTHER not reported as data loss: %+v", report.DataLoss)
+	}
+}
+
 // TestEnumTablesRoundTrip walks the vocabulary tables: every 7.0 value with a
 // 5.x spelling converts down to it and back up to itself.
 func TestEnumTablesRoundTrip(t *testing.T) {

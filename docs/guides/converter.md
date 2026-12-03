@@ -316,7 +316,7 @@ Converting to or from 7.0 translates every enumerated payload in
 | `FAMC.PEDI` | `adopted`, `birth`, `foster`, `sealing` | `ADOPTED` ... `SEALING`, `OTHER` + `PHRASE` |
 | `FAMC.STAT` | `challenged`, `disproven`, `proven` | `CHALLENGED`, `DISPROVEN`, `PROVEN` |
 | LDS ordinance `STAT` | `PRE-1970`, `DNS/CAN`, ... | `PRE_1970`, `DNS_CAN`, ... |
-| `MEDI` (and 5.5.1 `OBJE.FILE.FORM.TYPE`) | `audio`, `photo`, ..., free text | `AUDIO`, `PHOTO`, ..., `OTHER` + `PHRASE` (`OBJE.FILE.FORM.MEDI`) |
+| `MEDI` (and 5.5.1 `OBJE.FILE.FORM.TYPE`) | `audio`, `photo`, ... | `AUDIO`, `PHOTO`, ..., `OTHER` + `PHRASE` (`OBJE.FILE.FORM.MEDI`) |
 | `ASSO` role | `RELA <text>` | `ROLE <enum>` |
 | `SOUR.EVEN.ROLE` | `CHIL` ... `SPOU`, `(<descriptor>)` | `ROLE <enum>` |
 | `AGE` | `CHILD`, `INFANT`, `STILLBORN`, `<8`, `11m99y` | `< 8y`, `< 1y`, `0y` + `PHRASE <keyword>`; `< 8y`, `99y 11m` |
@@ -332,9 +332,11 @@ syntax: a bare count is years, units are lowercased and ordered, and the bound
 is followed by a space.
 
 To 5.x, a 7.0 value takes the 5.x spelling. `OTHER` + `PHRASE` in a payload
-that admits free text (`NAME.TYPE`, `MEDI`) becomes the phrase; a 7.0 value
+that admits free text (`NAME.TYPE`) becomes the phrase; a 7.0 value
 5.x does not define but whose payload admits free text (`NAME.TYPE
-PROFESSIONAL`) is kept as that text. `ASSO.ROLE` becomes `RELA`, written as
+PROFESSIONAL`) is kept as that text. 5.x `SOURCE_MEDIA_TYPE` is closed and
+has no `OTHER`, so a `MEDI OTHER` is removed with its `PHRASE`, a `Dropped`
+note and `MEDI OTHER` data loss. `ASSO.ROLE` becomes `RELA`, written as
 its `PHRASE` when it has one and the role's word (`WITN` → `witness`)
 otherwise; a `SOUR.EVEN.ROLE` other than `CHIL`, `HUSB`, `WIFE`, `MOTH`,
 `FATH`, `SPOU` becomes a parenthesised descriptor (`CLERGY` → `(clergy)`). An
@@ -383,6 +385,7 @@ converted back down to 5.x (see below).
 | SCHMA schema definitions | 5.x has no `SCHMA`; the header's `SCHMA` and its `TAG` lines are removed, a `Dropped` note at `Header > SCHMA` |
 | `<parent>.<tag> structures` (`MARR.SDATE`, `INDI.INIL`, `NOTE.LANG`, ...) | To 5.5.1 or 5.5: a structure the target does not define, removed with its subordinates; see [Version-foreign structures](#version-foreign-structures) |
 | Enumerated values | A valid 7.0 value with no 5.x equivalent (`SEX X`, `PEDI OTHER`) is kept unchanged and is not valid 5.x; each is a `Preserved` note. So is an ordinance status the target defines for other ordinances only, since 5.x gives each ordinance its own statuses (`CONL.STAT INFANT` in 5.5.1), written in its 5.x spelling. One 7.0 does not define either (an age that does not parse) is a `Preserved` note only, not data loss. See [Enumeration Mappings](#enumeration-mappings) |
+| MEDI OTHER | 5.x `SOURCE_MEDIA_TYPE` has no `OTHER` and no place for its phrase; the `MEDI` (5.5.1 `FORM.TYPE`) and its `PHRASE` are removed, a `Dropped` note each |
 
 Each `EXID`, `TRAN`, `PHRASE` and `CREA` is removed from the record's
 `Record.Tags` with its subordinate lines, at any level, so the output matches
