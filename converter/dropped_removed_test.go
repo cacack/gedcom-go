@@ -198,26 +198,6 @@ func TestDroppedNotesCarryRemovedLines(t *testing.T) {
 			},
 		},
 		{
-			name: "kept 5.5.1 tags on a conversion to 5.5, in tag then record order",
-			input: `0 HEAD
-1 GEDC
-2 VERS 5.5.1
-2 FORM LINEAGE-LINKED
-1 CHAR UTF-8
-0 @I1@ INDI
-1 WWW https://example.com
-0 @I2@ INDI
-1 EMAIL a@example.com
-1 EMAIL b@example.com
-0 TRLR
-`,
-			target: gedcom.Version55,
-			want: []string{
-				"Individual @I2@ > EMAIL: <nil>",
-				"Individual @I1@ > WWW: <nil>",
-			},
-		},
-		{
 			name: "the header SCHMA removed on a downgrade from 7.0",
 			input: `0 HEAD
 1 GEDC

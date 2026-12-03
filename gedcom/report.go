@@ -85,10 +85,6 @@ type ConversionReport struct {
 	// the target version cannot represent it: actual information loss. Each
 	// note carries the removed lines in Removed.Lines. A pass reports its
 	// notes in document order; the order across passes is not specified.
-	// The exception is a 5.5.1 -> 5.5 conversion, which keeps the 5.5.1 tags
-	// (EMAIL, FAX, WWW, FACT, MAP, LATI, LONG) that strict 5.5 readers may
-	// not recognize, and reports each as a Dropped note per record with no
-	// Removed.
 	Dropped []ConversionNote
 
 	// Normalized contains notes for formatting or structural changes.
@@ -99,8 +95,10 @@ type ConversionReport struct {
 	// The meaning is similar but not identical after conversion.
 	Approximated []ConversionNote
 
-	// Preserved contains notes for unknown tags kept through conversion.
-	// These elements passed through unchanged despite being non-standard.
+	// Preserved contains notes for tags kept through conversion that the
+	// target version does not define, such as vendor tags or the 5.5.1 tags
+	// (EMAIL, FAX, WWW, FACT, MAP, LATI, LONG) a 5.5.1 -> 5.5 conversion
+	// keeps. These elements passed through unchanged.
 	Preserved []ConversionNote
 }
 

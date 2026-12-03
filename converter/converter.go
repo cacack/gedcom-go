@@ -472,28 +472,21 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 }
 
 // record551Tags notes 5.5.1-specific tags that may not be recognized in 5.5.
-// The tags are kept, not removed: each is a DataLoss item and a Dropped note
-// per record that has it, with no Removed lines, in tag then record order.
+// The tags are kept, not removed, so none is data loss: each is a Preserved
+// note per record that has it, in tag then record order (#1070).
 func record551Tags(doc *gedcom.Document, report *gedcom.ConversionReport) {
-	reason := "Tag introduced in GEDCOM 5.5.1, may not be recognized by strict 5.5 parsers"
+	reason := "Tag introduced in GEDCOM 5.5.1, kept; strict 5.5 parsers may not recognize it"
 	for _, tag := range []string{"EMAIL", "FAX", "WWW", "FACT", "MAP", "LATI", "LONG"} {
-		var notes []gedcom.ConversionNote
 		for _, record := range doc.Records {
 			if record == nil || !slices.ContainsFunc(record.Tags, func(t *gedcom.Tag) bool { return t != nil && t.Tag == tag }) {
 				continue
 			}
-			notes = append(notes, gedcom.ConversionNote{
+			report.AddPreserved(gedcom.ConversionNote{
 				Path:     BuildNestedPath(string(record.Type), record.XRef, tag),
 				Original: tag,
+				Result:   tag,
 				Reason:   reason,
 			})
-		}
-		if len(notes) == 0 {
-			continue
-		}
-		report.AddDataLoss(gedcom.DataLossItem{Feature: tag + " tags", Reason: reason})
-		for _, note := range notes {
-			report.AddDropped(note)
 		}
 	}
 }

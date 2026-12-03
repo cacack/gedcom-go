@@ -1,6 +1,7 @@
 package converter
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
@@ -287,54 +288,58 @@ func TestConvertDoesNotMutateOriginal(t *testing.T) {
 	}
 }
 
+// TestRecord551Tags pins #1070: a 5.5.1 -> 5.5 conversion keeps each tag
+// 5.5.1 introduced, so it reports each as Preserved, not Dropped, and none as
+// data loss.
 func TestRecord551Tags(t *testing.T) {
-	doc := &gedcom.Document{
-		Header: &gedcom.Header{Version: gedcom.Version551},
-		Records: []*gedcom.Record{
-			{
-				XRef: "@I1@",
-				Tags: []*gedcom.Tag{
-					{Level: 0, Tag: "INDI"},
-					{Level: 1, Tag: "EMAIL", Value: "test@example.com"},
-					{Level: 1, Tag: "FAX", Value: "123-456-7890"},
-					{Level: 1, Tag: "WWW", Value: "http://example.com"},
-				},
-			},
-		},
-	}
-
+	doc := decodeText(t, `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 EMAIL test@example.com
+1 FAX 123-456-7890
+1 WWW http://example.com
+1 FACT Farmer
+2 TYPE Occupation
+1 RESI
+2 PLAC Boston
+3 MAP
+4 LATI N42.36
+4 LONG W71.06
+0 TRLR
+`)
 	_, report, err := Convert(doc, gedcom.Version55)
 	if err != nil {
 		t.Fatalf("Convert() error = %v", err)
 	}
-
-	// Should record data loss for 5.5.1 tags
-	if !report.HasDataLoss() {
-		t.Error("Convert() should report data loss for 5.5.1 tags")
+	if report.HasDataLoss() {
+		t.Errorf("DataLoss = %v, want none", report.DataLoss)
 	}
-
-	foundEmailLoss := false
-	foundFaxLoss := false
-	foundWWWLoss := false
-	for _, loss := range report.DataLoss {
-		if contains(loss.Feature, "EMAIL") {
-			foundEmailLoss = true
-		}
-		if contains(loss.Feature, "FAX") {
-			foundFaxLoss = true
-		}
-		if contains(loss.Feature, "WWW") {
-			foundWWWLoss = true
-		}
+	if len(report.Dropped) != 0 {
+		t.Errorf("Dropped = %v, want none", report.Dropped)
 	}
-	if !foundEmailLoss {
-		t.Error("Should report EMAIL tag data loss")
+	var got []string
+	for _, note := range report.Preserved {
+		got = append(got, note.Path+": "+note.Result)
 	}
-	if !foundFaxLoss {
-		t.Error("Should report FAX tag data loss")
+	want := []string{
+		"Individual @I1@ > EMAIL: EMAIL",
+		"Individual @I1@ > FAX: FAX",
+		"Individual @I1@ > WWW: WWW",
+		"Individual @I1@ > FACT: FACT",
+		"Individual @I1@ > MAP: MAP",
+		"Individual @I1@ > LATI: LATI",
+		"Individual @I1@ > LONG: LONG",
 	}
-	if !foundWWWLoss {
-		t.Error("Should report WWW tag data loss")
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("Preserved notes:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	opts := DefaultOptions()
+	opts.StrictDataLoss = true
+	if _, _, err := ConvertWithOptions(doc, gedcom.Version55, opts); err != nil {
+		t.Errorf("ConvertWithOptions(StrictDataLoss) error = %v, want nil", err)
 	}
 }
 
@@ -736,18 +741,18 @@ func TestConversionNotes_DroppedTags(t *testing.T) {
 			wantDropped:   true,
 		},
 		{
-			name:          "EMAIL dropped in 5.5.1 to 5.5 conversion",
+			name:          "EMAIL kept in 5.5.1 to 5.5 conversion",
 			sourceVersion: gedcom.Version551,
 			targetVersion: gedcom.Version55,
 			tagToAdd:      "EMAIL",
-			wantDropped:   true,
+			wantDropped:   false,
 		},
 		{
-			name:          "WWW dropped in 5.5.1 to 5.5 conversion",
+			name:          "WWW kept in 5.5.1 to 5.5 conversion",
 			sourceVersion: gedcom.Version551,
 			targetVersion: gedcom.Version55,
 			tagToAdd:      "WWW",
-			wantDropped:   true,
+			wantDropped:   false,
 		},
 	}
 

@@ -420,15 +420,12 @@ document encodes from `Record.Tags`, so remove its level-1 `NO` tags there.
 
 | Feature | Reason |
 |---------|--------|
-| EMAIL | Tag introduced in 5.5.1 |
-| FAX | Tag introduced in 5.5.1 |
-| WWW | Tag introduced in 5.5.1 |
-| FACT | Generic fact tag introduced in 5.5.1 |
-| MAP, LATI, LONG | Geographic coordinates introduced in 5.5.1 |
 | `FONE tags`, `ROMN tags` | Phonetic and romanized variations introduced in 5.5.1; removed (see below) |
 
-Note: The tags other than `FONE` and `ROMN` are preserved but may not be
-recognized by strict 5.5 parsers.
+The other tags 5.5.1 introduced (`EMAIL`, `FAX`, `WWW`, `FACT`, `MAP`,
+`LATI`, `LONG`) are kept, so they are not data loss, but strict 5.5 parsers
+may not recognize them. Each is a `Preserved` note per record that has it, in
+tag then record order (`Individual @I1@ > EMAIL`).
 
 ### Name variations (FONE, ROMN)
 
@@ -524,10 +521,7 @@ line and its subordinate lines, in document order at their original levels.
 `Removed` is nil on the other notes, and for a typed field cleared from a
 record with no `Tags` (a document built in code), which has no lines to give.
 A pass reports its notes in document order. Since `Removed` is a pointer, `==`
-on two notes compares the pointers; compare `Removed.Lines` instead. A
-5.5.1 -> 5.5 conversion keeps the 5.5.1 tags in the table under
-[5.5.1 -> 5.5](#551---55) other than `FONE` and `ROMN`, yet reports each as a
-`Dropped` note per record, with no `Removed`.
+on two notes compares the pointers; compare `Removed.Lines` instead.
 
 ```go
 for _, n := range report.Dropped {
