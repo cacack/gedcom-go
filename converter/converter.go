@@ -374,6 +374,8 @@ func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 	return opts.runSteps(
 		// First, so every pass below sees such a record as Tags (#1069).
 		func() { materializeIdentifierRecords(doc, gedcom.Version55) },
+		// Before dropVoidPointers, which would drop the REPO with its block.
+		func() { restoreEmptyRepositoryCitations(doc, report, gedcom.Version55) },
 		// Drop negative assertions and @VOID@ pointers first, so no later
 		// transform reports a change to text inside a block that is then removed.
 		func() { dropNegativeAssertions(doc, report, gedcom.Version55) },
@@ -436,6 +438,8 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 	return opts.runSteps(
 		// First, so every pass below sees such a record as Tags (#1069).
 		func() { materializeIdentifierRecords(doc, gedcom.Version551) },
+		// Before dropVoidPointers, which would drop the REPO with its block.
+		func() { restoreEmptyRepositoryCitations(doc, report, gedcom.Version551) },
 		// Drop negative assertions and @VOID@ pointers first, so no later
 		// transform reports a change to text inside a block that is then removed.
 		func() { dropNegativeAssertions(doc, report, gedcom.Version551) },

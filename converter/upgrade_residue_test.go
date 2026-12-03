@@ -62,6 +62,86 @@ func TestUpgradeEmptyRepoFrom55(t *testing.T) {
 	}
 }
 
+// TestEmptyRepoRoundTrip pins that the mapping is undone on the way back: a
+// 5.x REPO with no pointer comes back from 7.0 as one, its substructures
+// kept, rather than dropped as a @VOID@ pointer. 5.5, which requires the
+// pointer, keeps it as a Preserved note; a bare REPO @VOID@ is still dropped.
+func TestEmptyRepoRoundTrip(t *testing.T) {
+	for _, tc := range []struct {
+		version gedcom.Version
+		channel func(*gedcom.ConversionReport) []gedcom.ConversionNote
+	}{
+		{gedcom.Version551, func(r *gedcom.ConversionReport) []gedcom.ConversionNote { return r.Normalized }},
+		{gedcom.Version55, func(r *gedcom.ConversionReport) []gedcom.ConversionNote { return r.Preserved }},
+	} {
+		t.Run(tc.version.String(), func(t *testing.T) {
+			up, _, _ := convertText(t, `0 HEAD
+1 GEDC
+2 VERS `+tc.version.String()+`
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @S1@ SOUR
+1 REPO
+2 NOTE Informal repository
+2 CALN 123
+1 REPO
+0 TRLR
+`, gedcom.Version70)
+			down, report, err := Convert(up, tc.version)
+			if err != nil {
+				t.Fatalf("Convert: %v", err)
+			}
+			var buf bytes.Buffer
+			if err := encoder.Encode(&buf, down); err != nil {
+				t.Fatalf("encode: %v", err)
+			}
+			out := buf.String()
+			if !strings.Contains(out, "0 @S1@ SOUR\n1 REPO\n2 NOTE Informal repository\n2 CALN 123\n0 @SUBM1@ SUBM\n") {
+				t.Errorf("REPO not restored, or the bare one kept:\n%s", out)
+			}
+			if !hasNoteAtPath(tc.channel(report), "Source @S1@ > REPO", "REPO @VOID@", "REPO (empty)") {
+				t.Errorf("no note for the restored REPO: %+v", report)
+			}
+			if transformationCount(report, "VOID_REPO_TO_EMPTY") != 1 {
+				t.Errorf("VOID_REPO_TO_EMPTY count = %d, want 1", transformationCount(report, "VOID_REPO_TO_EMPTY"))
+			}
+			if links := down.GetSource("@S1@").RepositoryLinks; len(links) != 1 || links[0].XRef != "" || links[0].Inline == nil {
+				t.Errorf("RepositoryLinks = %+v, want one empty inline link", links)
+			}
+		})
+	}
+}
+
+// TestEmptyRepoRestoredFromEntity covers a source built in code with no
+// Tags: its repository link of @VOID@ with a call number loses the pointer
+// and is written as a REPO with none, reported from the entity.
+func TestEmptyRepoRestoredFromEntity(t *testing.T) {
+	src := &gedcom.Source{XRef: "@S1@", RepositoryLinks: []*gedcom.SourceRepositoryLink{
+		{XRef: v7NullXRef, CallNumbers: []*gedcom.CallNumber{{Value: "123"}}},
+		{XRef: v7NullXRef},
+	}}
+	rec := &gedcom.Record{XRef: "@S1@", Type: gedcom.RecordTypeSource, Entity: src}
+	doc := &gedcom.Document{
+		Header:  &gedcom.Header{Version: gedcom.Version70},
+		Records: []*gedcom.Record{rec},
+		XRefMap: map[string]*gedcom.Record{"@S1@": rec},
+	}
+	down, report, err := Convert(doc, gedcom.Version551)
+	if err != nil {
+		t.Fatalf("Convert: %v", err)
+	}
+	var buf bytes.Buffer
+	if err := encoder.Encode(&buf, down); err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	if out := buf.String(); !strings.Contains(out, "0 @S1@ SOUR\n1 REPO\n2 CALN 123\n0 @SUBM1@ SUBM\n") {
+		t.Errorf("output:\n%s", out)
+	}
+	if transformationCount(report, "VOID_REPO_TO_EMPTY") != 1 {
+		t.Errorf("VOID_REPO_TO_EMPTY count = %d, want 1", transformationCount(report, "VOID_REPO_TO_EMPTY"))
+	}
+}
+
 // TestUpgradeUnmappedLegacyForms is the issue's second criterion: a legacy
 // FORM with no IANA media type (5.5.1's pcx and ole) is kept and listed in
 // the report as Preserved.
