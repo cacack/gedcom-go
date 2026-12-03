@@ -2413,7 +2413,7 @@ Custom tag validation error codes:
 
 | Error Code | Severity | Description |
 |------------|----------|-------------|
-| UNKNOWN_CUSTOM_TAG | Warning | Underscore-prefixed tag not in registry |
+| UNKNOWN_CUSTOM_TAG | Warning | Underscore-prefixed tag not in registry (and, in 7.0, not declared in `HEAD.SCHMA`) |
 | INVALID_TAG_PARENT | Error | Custom tag used under wrong parent |
 | INVALID_TAG_VALUE | Error | Custom tag value doesn't match pattern |
 

@@ -38,7 +38,8 @@ func NewTagValidator(registry *TagRegistry, validateUnknown bool) *TagValidator 
 // Validation logic:
 //   - Only underscore-prefixed tags (custom/vendor tags) are checked
 //   - If a tag is in the registry, validate parent and value constraints
-//   - If a tag is NOT in the registry and validateUnknown is true, report as warning
+//   - If a tag is NOT in the registry and validateUnknown is true, report as warning,
+//     unless a GEDCOM 7.0 document declares it in HEAD.SCHMA (Document.Schema)
 //   - Standard GEDCOM tags (non-underscore) are not checked
 func (v *TagValidator) Validate(doc *gedcom.Document) []Issue {
 	if doc == nil {
@@ -46,6 +47,7 @@ func (v *TagValidator) Validate(doc *gedcom.Document) []Issue {
 	}
 
 	var issues []Issue
+	declared := schemaDeclaredTags(doc)
 
 	for _, record := range doc.Records {
 		if record == nil {
@@ -56,7 +58,7 @@ func (v *TagValidator) Validate(doc *gedcom.Document) []Issue {
 		recordTypeTag := string(record.Type)
 
 		// Scan all tags in the record
-		v.scanTags(record.Tags, recordTypeTag, record.XRef, &issues)
+		v.scanTags(record.Tags, recordTypeTag, record.XRef, declared, &issues)
 	}
 
 	return issues
@@ -65,7 +67,7 @@ func (v *TagValidator) Validate(doc *gedcom.Document) []Issue {
 // scanTags recursively scans tags and validates custom tags.
 // Tags are stored in a flat list with Level indicating hierarchy.
 // We use the level to track parent context.
-func (v *TagValidator) scanTags(tags []*gedcom.Tag, recordType, recordXRef string, issues *[]Issue) {
+func (v *TagValidator) scanTags(tags []*gedcom.Tag, recordType, recordXRef string, declared map[string]string, issues *[]Issue) {
 	if len(tags) == 0 {
 		return
 	}
@@ -92,7 +94,7 @@ func (v *TagValidator) scanTags(tags []*gedcom.Tag, recordType, recordXRef strin
 
 		// Validate if it's a custom tag (underscore-prefixed)
 		if strings.HasPrefix(tag.Tag, "_") {
-			v.validateCustomTag(tag, parent, recordXRef, issues)
+			v.validateCustomTag(tag, parent, recordXRef, declared, issues)
 		}
 
 		// Update parent stack for subsequent tags
@@ -109,8 +111,19 @@ func (v *TagValidator) scanTags(tags []*gedcom.Tag, recordType, recordXRef strin
 	}
 }
 
+// schemaDeclaredTags returns the extension tags a GEDCOM 7.0 document declares
+// in HEAD.SCHMA, or nil for any other version. A declaration documents the tag
+// but does not constrain its placement or payload.
+func schemaDeclaredTags(doc *gedcom.Document) map[string]string {
+	if doc.Header == nil || doc.Header.Version != gedcom.Version70 || doc.Schema == nil {
+		return nil
+	}
+	return doc.Schema.TagMappings
+}
+
 // validateCustomTag validates a single custom tag against the registry.
-func (v *TagValidator) validateCustomTag(tag *gedcom.Tag, parent, recordXRef string, issues *[]Issue) {
+// A tag in declared (HEAD.SCHMA) is not reported as unknown.
+func (v *TagValidator) validateCustomTag(tag *gedcom.Tag, parent, recordXRef string, declared map[string]string, issues *[]Issue) {
 	// Check if tag is known in the registry
 	if v.registry != nil && v.registry.IsKnown(tag.Tag) {
 		// Tag is registered - validate against definition
@@ -128,6 +141,9 @@ func (v *TagValidator) validateCustomTag(tag *gedcom.Tag, parent, recordXRef str
 	}
 
 	// Tag is not in registry
+	if _, ok := declared[tag.Tag]; ok {
+		return
+	}
 	if v.validateUnknown {
 		issue := NewIssue(
 			SeverityWarning,
