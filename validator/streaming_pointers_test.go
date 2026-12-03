@@ -143,8 +143,8 @@ func TestStreamingValidator_PointersMatchValidateAll(t *testing.T) {
 2 DATE 1 JAN 1850
 `,
 			want: []string{
-				"ERROR DEATH_BEFORE_BIRTH @I2@ ->  line 0",
-				"WARNING IMPOSSIBLE_AGE @I1@ ->  line 0",
+				"ERROR DEATH_BEFORE_BIRTH @I2@ ->  line 18",
+				"WARNING IMPOSSIBLE_AGE @I1@ ->  line 12",
 			},
 		},
 	} {

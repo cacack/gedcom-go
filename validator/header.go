@@ -33,6 +33,9 @@ func NewHeaderValidator() *HeaderValidator {
 // version's requirements. A header counts as decoded when it has a
 // DetectedEncoding, which the decoder sets on every header it builds and a
 // header built in memory leaves empty.
+//
+// A missing SUBM is reported on the header's "0 HEAD" line
+// (Header.LineNumber), or line 0 for a header not read from a file.
 func (h *HeaderValidator) ValidateHeader(doc *gedcom.Document) []Issue {
 	if doc == nil || doc.Header == nil {
 		return nil
@@ -52,7 +55,8 @@ func (h *HeaderValidator) ValidateHeader(doc *gedcom.Document) []Issue {
 			CodeMissingSUBM,
 			fmt.Sprintf("GEDCOM %s requires SUBM reference in header", version),
 			"",
-		).WithDetail("version", string(version)))
+		).WithLineNumber(doc.Header.LineNumber).
+			WithDetail("version", string(version)))
 	}
 
 	return issues

@@ -439,11 +439,13 @@ type Issue struct {
 	// when the check has no single line in hand.
 	//
 	// 0 is common and is not a defect. Checks that compare whole entities
-	// (date logic, duplicate detection) or the document as a whole (a missing
-	// header SUBM) have no single line to point at, and the typed Header
-	// fields are not attributed to one. Codes raised while walking raw tags --
-	// the custom-tag and control-character checks, the XRef-length check, and
-	// the broken-pointer and record-structure checks -- do carry it.
+	// (duplicate detection) have no single line to point at, and the typed
+	// Header fields are not attributed to one. Codes raised while walking raw
+	// tags -- the custom-tag and control-character checks, the XRef-length
+	// check, and the broken-pointer and record-structure checks -- do carry
+	// it. The date-logic codes carry the line of the event they are about
+	// (see DateLogicValidator) and MISSING_SUBM the "0 HEAD" line, when the
+	// document was decoded; a hand-built one has no lines, so they report 0.
 	//
 	// Do not read 0 as "line 1".
 	LineNumber int

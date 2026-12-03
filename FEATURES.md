@@ -1850,7 +1850,7 @@ is the complementary days.
 - Header SUBM cardinality (required for 5.5/5.5.1, optional for 7.0; `MISSING_SUBM`, warning). A header is held to its `Version`, except a decoded one that declares no version (`DeclaredVersion` empty): a file with no `HEAD`, no `GEDC.VERS` or an unknown version, whose `Version` is only the decoder's guess
 
 ### Error Reporting
-- Line numbers for all errors
+- Line numbers (`Issue.LineNumber`) on a decoded file: checks that walk raw tags give the offending line; the date-logic codes give the line of the event they are about (see Date Logic Validation below); `MISSING_SUBM` gives the `0 HEAD` line (`Header.LineNumber`). A document built in code has no lines, so its issues report 0; duplicate detection and the typed header fields have no single line and report 0 too
 - Error categorization (error, warning)
 - Clear error messages with context
 
@@ -1867,6 +1867,8 @@ Comprehensive data quality validation beyond structural correctness:
 | Marriage before birth (`MARRIAGE_BEFORE_BIRTH`) | Error / Warning | Marriage date before spouse's birth |
 | Impossible age (`IMPOSSIBLE_AGE`) | Warning | Age exceeds configurable maximum (default: 120) |
 | Unreasonable parent age (`UNREASONABLE_PARENT_AGE`) | Warning | Birth parent's age at child's birth outside normal range; a child linked only by a non-birth `PEDI` (`ADOPTED`, `FOSTER`, `OTHER`, ...) is skipped |
+
+On a decoded file each issue carries the line of the event that is out of place (`Event.LineNumber`): the death for `DEATH_BEFORE_BIRTH` and `IMPOSSIBLE_AGE`, the child's birth for `CHILD_BEFORE_PARENT` and `UNREASONABLE_PARENT_AGE`, and the marriage, in the family record, for `MARRIAGE_BEFORE_BIRTH`. An event built in code has no line, so its issue reports 0.
 
 ```go
 v := validator.New()
