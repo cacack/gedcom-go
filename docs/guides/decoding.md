@@ -367,8 +367,18 @@ decode and encode to, and applies the difference:
   split. On an unmodified document it changes nothing.
 - A structure whose value changed takes the new value and keeps its unchanged
   substructures: the header `SOUR` above keeps its `VERS`, `NAME` and `CORP`.
-- A structure added to the typed model is inserted beside its siblings; one
-  removed from it is removed, with everything beneath it.
+- A structure added to the typed model is inserted after the structure it
+  follows there, of whatever tag; one removed from it is removed, with
+  everything beneath it.
+- Structures of one tag reordered in the typed model (`Individual.Events`
+  holding two `RESI` swapped, or `Names` sorted) are written in the new order
+  in the places that tag's structures held, each with its own raw lines,
+  untyped tags included.
+- Structures of different tags reordered relative to each other (a `DEAT`
+  moved before a `BIRT`) cannot be placed, since raw structures are matched to
+  typed ones tag by tag: `SyncTags` returns `encoder.ErrSyncReorder` and
+  changes nothing. Move the lines with `Record.MoveSubstructure` instead (see
+  [editing lines within a record](editing-and-merging.md#editing-lines-within-a-record)).
 - Afterwards the tags read back as the typed fields. The decoder fills
   `PersonalName.Given`, `Surname` and `Suffix` from the `NAME` value when
   there is no `GIVN`, `SURN` or `NSFX`, so editing `Full` alone writes the old
