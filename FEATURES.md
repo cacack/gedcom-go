@@ -12,6 +12,7 @@ Single-import facade for common GEDCOM operations:
 import gedcomgo "github.com/cacack/gedcom-go/v3"
 
 doc, err := gedcomgo.Decode(file)           // Parse GEDCOM
+err = gedcomgo.SyncTags(doc)                // Carry typed edits into raw Tags before encoding
 err = gedcomgo.Encode(writer, doc)          // Write GEDCOM
 errs := gedcomgo.Validate(doc)              // Validation as []error (*Issue elements)
 issues := gedcomgo.ValidateAll(doc)         // Comprehensive validation
@@ -22,7 +23,9 @@ converted, report, err := gedcomgo.Convert(doc, gedcomgo.Version70)  // Version 
 |----------|-------------|
 | `Decode(r)` | Parse GEDCOM file with default options |
 | `DecodeWithDiagnostics(r)` | Parse with error collection for lenient mode |
-| `Encode(w, doc)` | Write GEDCOM file with default options |
+| `Encode(w, doc)` | Write GEDCOM file with default options; a decoded record is written from its raw `Tags`, so call `SyncTags` first after typed edits |
+| `SyncTags(doc)` | Carry typed edits on a decoded document into its raw `Tags` (`encoder.SyncTags`); returns `ErrSyncReorder` or `ErrSyncBaseline`, changing nothing, when it cannot |
+| `CheckEntityTags(doc)` | The `ENTITY_TAGS_DIVERGED` check alone, at every severity: the records whose typed edits `Encode` would drop (`validator.Validator.ValidateEntityTags` runs it with a validator's strictness) |
 | `Validate(doc)` | `ValidateAll` as `[]error`; each element is a `*validator.Issue` |
 | `ValidateAll(doc)` | Comprehensive validation with severity levels (returns `[]Issue`) |
 | `WithoutDiagnosed(issues, diagnostics)` | Validation issues minus those the decode diagnostics already report (`DUPLICATE_XREF`), for callers that report both lists |
@@ -2019,8 +2022,10 @@ check reads the raw tags back through the decoder, about doubling
 `ValidateAll`'s time, so it is opt-in: `ValidateOptions.CheckEntityTags` turns
 it on for `ValidateAll` and `QualityReport` (which lists the findings under
 `ConformanceIssues`), and `validator.WithEntityTagsCheck()` for a
-`QualityAnalyzer`. The check has no direction: `Tags` edited without the
-typed fields (by hand) are reported too.
+`QualityAnalyzer`. `Validator.ValidateEntityTags(doc)` runs it alone, opt-in
+or not, and `gedcomgo.CheckEntityTags(doc)` does so at every severity. The
+check has no direction: `Tags` edited without the typed fields (by hand) are
+reported too.
 
 | Error Code | Severity | Description |
 |------------|----------|-------------|
@@ -2618,7 +2623,7 @@ Decode → modify → encode workflow:
 - Lossless by default: original tags preserved when present
 - Entity conversion: generates tags from typed fields when tags are empty
 - All nested structures supported: events, names, citations, addresses, coordinates
-- `encoder.SyncTags(doc)` carries typed edits on a decoded document into `Record.Tags` and `Header.Tags`, which the encoder writes verbatim. It applies only the difference between what the typed fields encode to now and what the raw tags decode and encode to, structure by structure: untouched structures keep their raw lines (unmodelled tags and original CONT/CONC split included), so an unmodified document is left line-for-line unchanged; a changed value keeps its unchanged substructures; added and removed structures are inserted and removed. Afterwards the tags read back as the typed fields. Header fields carried: `SourceSystem`, `Date`, `Submitter`, `Language`, `Version`, and whether `Encoding` is set (the encoder always writes `CHAR UTF-8`; not carried for 7.0, which has no `CHAR`). The typed fields win: an edit made to `Tags` alone is reverted, so call `decoder.SyncEntities` after editing `Tags` and before making typed edits (`converter.Convert` output already agrees). See [docs/guides/decoding.md](docs/guides/decoding.md#modifying-a-decoded-document)
+- `encoder.SyncTags(doc)` carries typed edits on a decoded document into `Record.Tags` and `Header.Tags`, which the encoder writes verbatim. It applies only the difference between what the typed fields encode to now and what the raw tags decode and encode to, structure by structure: untouched structures keep their raw lines (unmodelled tags and original CONT/CONC split included), so an unmodified document is left line-for-line unchanged; a changed value keeps its unchanged substructures; added and removed structures are inserted (after the structure they follow in the typed fields) and removed; structures of one tag reordered in the typed fields are written in the new order, each with its own raw lines; a line read under a spelling the writer does not use for the output version (`_UID`/`UID`, `RELA`/`ROLE` under `ASSO`, `SNOTE`/`NOTE` pointers, `FORM` beside or beneath an inline link's `FILE`) is edited in place under the writer's spelling and removed with its field; a reorder across tags (a `DEAT` moved before a `BIRT`) returns `encoder.ErrSyncReorder` and changes nothing. Afterwards the tags read back as the typed fields. Header fields carried: `SourceSystem`, `Date`, `Submitter`, `Language`, `Version`, and whether `Encoding` is set (the encoder always writes `CHAR UTF-8`; not carried for 7.0, which has no `CHAR`). The typed fields win: an edit made to `Tags` alone is reverted, so call `decoder.SyncEntities` after editing `Tags` and before making typed edits (`converter.Convert` output already agrees). See [docs/guides/decoding.md](docs/guides/decoding.md#modifying-a-decoded-document)
 
 ### Line Continuation (CONT/CONC)
 

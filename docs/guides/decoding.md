@@ -367,8 +367,29 @@ decode and encode to, and applies the difference:
   split. On an unmodified document it changes nothing.
 - A structure whose value changed takes the new value and keeps its unchanged
   substructures: the header `SOUR` above keeps its `VERS`, `NAME` and `CORP`.
-- A structure added to the typed model is inserted beside its siblings; one
-  removed from it is removed, with everything beneath it.
+- A structure added to the typed model is inserted after the structure it
+  follows there, of whatever tag; one removed from it is removed, with
+  everything beneath it.
+- Structures of one tag reordered in the typed model (`Individual.Events`
+  holding two `RESI` swapped, or `Names` sorted) are written in the new order
+  in the places that tag's structures held, each with its own raw lines,
+  untyped tags included.
+- Structures of different tags reordered relative to each other (a `DEAT`
+  moved before a `BIRT`) cannot be placed, since raw structures are matched to
+  typed ones tag by tag: `SyncTags` returns `encoder.ErrSyncReorder` and
+  changes nothing. Move the lines with `Record.MoveSubstructure` instead (see
+  [editing lines within a record](editing-and-merging.md#editing-lines-within-a-record)).
+- A line the decoder read under a spelling the writer does not use for the
+  output version (`_UID` in a 7.0 file, `UID` in a 5.5.1 one, `RELA` under a
+  7.0 `ASSO`, a `SNOTE` pointer naming no shared note record) is edited in
+  place, under the writer's spelling, and removed with its field, rather than
+  left beside the line written for the edit. A line left unedited keeps the
+  spelling it was read under. `SNOTE` under a `SUBN` or `OBJE` record is not
+  paired with `NOTE`, since those records read the two differently. A `FORM`
+  beside an inline `OBJE` link's `FILE` (the 5.5 layout) or beneath it
+  (5.5.1) is moved to the output version's layout, with the lines beneath it,
+  when the files' forms change; for 5.5 output only the first `FILE`'s
+  `FORM` is kept, as the 5.5 writer keeps it.
 - Afterwards the tags read back as the typed fields. The decoder fills
   `PersonalName.Given`, `Surname` and `Suffix` from the `NAME` value when
   there is no `GIVN`, `SURN` or `NSFX`, so editing `Full` alone writes the old

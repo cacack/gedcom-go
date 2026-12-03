@@ -23,6 +23,17 @@
 //	file, _ := os.Create("output.ged")
 //	err := gedcomgo.Encode(file, doc)
 //
+// Edit a decoded document, then write it. A decoded record is written from its
+// raw Tags, not its typed fields, so a typed edit reaches the output only
+// after [SyncTags] carries it there ([CheckEntityTags] reports the edits it
+// would carry):
+//
+//	doc.GetIndividual("@I1@").Sex = "F"
+//	if err := gedcomgo.SyncTags(doc); err != nil {
+//	    log.Fatal(err)
+//	}
+//	err := gedcomgo.Encode(file, doc)
+//
 // Validate a document:
 //
 //	errors := gedcomgo.Validate(doc)
@@ -112,6 +123,15 @@ var (
 	// name or cross-reference identifier contains a line break.
 	// See [encoder.ErrLineBreak].
 	ErrLineBreak = encoder.ErrLineBreak
+
+	// ErrSyncBaseline is returned by SyncTags when the document's raw tags do
+	// not read back as the same records. See [encoder.ErrSyncBaseline].
+	ErrSyncBaseline = encoder.ErrSyncBaseline
+
+	// ErrSyncReorder is returned by SyncTags when a record's typed structures
+	// of different tags were reordered relative to each other.
+	// See [encoder.ErrSyncReorder].
+	ErrSyncReorder = encoder.ErrSyncReorder
 )
 
 // DefaultDecodeOptions returns the default decoding options.
@@ -177,6 +197,10 @@ func DecodeWithDiagnostics(r io.Reader) (*DecodeResult, error) {
 // For custom options (line endings, target version, line wrapping, custom-tag
 // preservation), use [EncodeWithOptions].
 //
+// A decoded header or record is written from its raw Tags, not its typed
+// fields, so a typed edit on a decoded document (ind.Sex = "F") is not written
+// and no error says so. Call [SyncTags] after editing and before encoding.
+//
 // Returns [ErrNilDocument] if doc is nil, and an error wrapping [ErrLineBreak]
 // if a tag name or identifier contains a line break. See the [encoder] package
 // documentation for how nil values inside a document are handled.
@@ -185,13 +209,37 @@ func Encode(w io.Writer, doc *Document) error {
 }
 
 // EncodeWithOptions writes a GEDCOM document with the given options.
-// If opts is nil, default options are used.
+// If opts is nil, default options are used. As with [Encode], call [SyncTags]
+// first if typed fields of a decoded document were edited.
 //
 // Returns [ErrNilDocument] if doc is nil, and an error wrapping [ErrLineBreak]
 // if a tag name or identifier contains a line break. See the [encoder] package
 // documentation for how nil values inside a document are handled.
 func EncodeWithOptions(w io.Writer, doc *Document, opts *EncodeOptions) error {
 	return encoder.EncodeWithOptions(w, doc, opts)
+}
+
+// SyncTags carries typed edits on a decoded document into its raw Tags, so
+// [Encode] writes them. Call it after editing typed fields (a name, an event, a
+// header SOUR) and before encoding; on an unedited document it changes
+// nothing. It returns [ErrSyncBaseline] or [ErrSyncReorder], changing nothing,
+// when it cannot apply the edits. See [encoder.SyncTags] for which lines it
+// keeps and rewrites.
+func SyncTags(doc *Document) error {
+	return encoder.SyncTags(doc)
+}
+
+// CheckEntityTags reports, as ENTITY_TAGS_DIVERGED issues, the header and each
+// record whose typed fields would encode differently from its raw Tags: the
+// typed edits [Encode] would drop and [SyncTags] would carry. It returns every
+// severity, including the Info issue saying SyncTags fails on the document,
+// and never modifies doc. It encodes and decodes the document to compare, so
+// it costs about a round trip. [ValidateOptions].CheckEntityTags adds the
+// same check to [ValidateAllWithOptions]. See
+// [validator.Validator.ValidateEntityTags].
+func CheckEntityTags(doc *Document) []Issue {
+	// Strict keeps every severity; the default would drop the Info issue.
+	return validator.NewWithOptions(&ValidateOptions{Strictness: validator.StrictnessStrict}).ValidateEntityTags(doc)
 }
 
 // Validate validates a GEDCOM document with default options and returns its

@@ -143,9 +143,11 @@ an unedited copy of its own text writes the file unchanged.
 
 Use this to change some lines of a record and keep the rest as read: reorder
 a person's names, set a name's `TYPE` or `NICK`, drop a vendor tag. Editing
-`Individual.Names` and calling `encoder.SyncTags` rewrites each name it
-touches from the typed fields, which do not hold every line (a `_CUSTOM`
-under a `NAME`, say). These helpers edit `Record.Tags` directly:
+`Individual.Names` and calling `encoder.SyncTags` carries a typed edit, and
+reordering names keeps each name's own lines, but the typed fields do not
+hold every line (a `_CUSTOM` under a `NAME`, say), so they cannot set or drop
+one, and `SyncTags` refuses to move a structure past one of another tag
+(`encoder.ErrSyncReorder`). These helpers edit `Record.Tags` directly:
 
 ```go
 rec := doc.GetRecord("@I1@")
