@@ -515,7 +515,10 @@ What happens:
 - **Every pointer to `drop` now names `keep`**, in families, associations and
   vendor tags alike. A level-1 line that would then repeat a sibling exactly,
   such as the second `CHIL` of a family that listed both individuals, is
-  removed and listed in `report.Collapsed`.
+  removed and listed in `report.Collapsed`. A line that would then name
+  `keep` from `keep` itself, such as the `ASSO` each of two associates held to
+  the other, is kept and listed in `report.SelfPointers`; remove it if the
+  association meant nothing once the two are one person.
 - **`drop` is gone** from `Records` and `XRefMap`.
 - **The input is not modified.** The result is a new document.
 

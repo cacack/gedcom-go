@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -113,6 +114,14 @@ type RecordMergeReport struct {
 	// same lines in the same record: the second CHIL of a family that listed
 	// both merged individuals, say.
 	Collapsed []gedcom.Reference
+	// SelfPointers lists the structures of the merged Keep, at any level
+	// and in document order, whose line the merge left naming Keep itself:
+	// a pointer Keep held to Drop or Drop held to Keep, such as the ASSO
+	// each of two associates held to the other. Each is listed from its
+	// line down, with the tags of the merged document. They are kept, not
+	// removed: deciding what such a line meant is the caller's job. A line
+	// that named its own record before the merge is not listed.
+	SelfPointers []Substructure
 	// Conflicts lists Drop's substructures that were not carried to Keep
 	// because the line may occur only once in the record and Keep holds a
 	// different one (its own, or the first of Drop's it was given), in
@@ -174,7 +183,9 @@ type Fold struct {
 //     raw Tags alike (FAMS, FAMC, HUSB, WIFE, CHIL, ASSO, ALIA, vendor
 //     tags), is rewritten to name keep, except a level-1 line that would
 //     then repeat a sibling line for line, which is removed (see
-//     RecordMergeReport.Collapsed).
+//     RecordMergeReport.Collapsed). A line that then names keep from keep
+//     itself, such as the ASSO each of two associates held to the other,
+//     is kept and listed in RecordMergeReport.SelfPointers.
 //   - drop is removed from Records and XRefMap.
 //
 // The merged records' raw Tags are authoritative: keep's Entity, and that
@@ -231,6 +242,11 @@ func mergeRecords(doc *gedcom.Document, typ gedcom.RecordType, keep, drop string
 		return nil, nil, err
 	}
 
+	// Lines that already point at their own record are not the merge's
+	// doing, so SelfPointers leaves them out.
+	ownPointers := selfPointing(keepRec, keep)
+	maps.Copy(ownPointers, selfPointing(dropRec, drop))
+
 	refs, err := out.RemoveRecord(drop)
 	if err != nil {
 		return nil, nil, err // unreachable: checkMerge found drop
@@ -250,6 +266,7 @@ func mergeRecords(doc *gedcom.Document, typ gedcom.RecordType, keep, drop string
 	if err != nil {
 		return nil, nil, err
 	}
+	report.SelfPointers = newSelfPointers(keepRec, ownPointers)
 
 	decoder.SyncEntities(&gedcom.Document{Header: out.Header, Records: synced})
 	// A deadline that passed during the last of the work is still an error.
@@ -257,6 +274,35 @@ func mergeRecords(doc *gedcom.Document, typ gedcom.RecordType, keep, drop string
 		return nil, nil, err
 	}
 	return out, report, nil
+}
+
+// selfPointing returns the lines of r whose value is xref.
+func selfPointing(r *gedcom.Record, xref string) map[*gedcom.Tag]bool {
+	out := make(map[*gedcom.Tag]bool)
+	for _, t := range r.Tags {
+		if t != nil && t.Value == xref {
+			out[t] = true
+		}
+	}
+	return out
+}
+
+// newSelfPointers returns each structure of r, at any level, whose line
+// names r and is not one of own, with its subordinate lines.
+func newSelfPointers(r *gedcom.Record, own map[*gedcom.Tag]bool) []Substructure {
+	var out []Substructure
+	var walk func(nodes []*node)
+	walk = func(nodes []*node) {
+		for _, n := range nodes {
+			if n.tag.Value == r.XRef && !own[n.tag] {
+				out = append(out, Substructure{Tags: flatten([]*node{n}, nil)})
+				continue
+			}
+			walk(n.children)
+		}
+	}
+	walk(buildTree(r.Tags))
+	return out
 }
 
 // collapseAll removes from each record of out but dropRec the lines that
