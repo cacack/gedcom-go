@@ -223,6 +223,12 @@ func (it *RecordIterator) Err() error {
 // reader). [LazyParser.BuildIndex] uses it. It counts line terminators
 // independently of [RecordIterator], so the two must agree;
 // TestRecordIterators_ExactByteOffsets enforces that.
+//
+// Deprecated: Use [RecordIterator] from [NewRecordIterator], which reports the
+// same records with the same ByteOffset and ByteLength values. The one
+// difference is a line longer than [MaxLineBytes]: [RecordIterator.Err]
+// reports [bufio.ErrTooLong] where this type reports [ErrLineTooLong]. To be
+// removed in the next major version.
 type RecordIteratorWithOffset struct {
 	reader  *bufio.Reader
 	parser  *Parser
@@ -242,6 +248,9 @@ type lineWithPos struct {
 // NewRecordIteratorWithOffset creates a [RecordIteratorWithOffset]. Record
 // ByteOffset values are relative to the start of r. A UTF-8 BOM at the start
 // of r is skipped and counted, as [NewRecordIterator] does.
+//
+// Deprecated: Use [NewRecordIterator]; see [RecordIteratorWithOffset]. To be
+// removed in the next major version.
 func NewRecordIteratorWithOffset(r io.Reader) *RecordIteratorWithOffset {
 	br, pos := skipUTF8BOM(r)
 	return &RecordIteratorWithOffset{
@@ -508,6 +517,11 @@ func recordsAt(r io.Reader, base int64) iter.Seq2[*RawRecord, error] {
 //	    fmt.Printf("Record %s at offset %d, length %d\n",
 //	        record.Type, record.ByteOffset, record.ByteLength)
 //	}
+//
+// Deprecated: Use [Records], which yields the same records with the same
+// ByteOffset and ByteLength values. The one difference is a line longer than
+// [MaxLineBytes]: [Records] yields [bufio.ErrTooLong] where this yields
+// [ErrLineTooLong]. To be removed in the next major version.
 func RecordsWithOffset(r io.Reader) iter.Seq2[*RawRecord, error] {
 	return func(yield func(*RawRecord, error) bool) {
 		it := NewRecordIteratorWithOffset(r)

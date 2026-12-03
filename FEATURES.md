@@ -2771,14 +2771,7 @@ for record, err := range parser.Records(reader) {
     fmt.Printf("Record: %s %s\n", record.Type, record.XRef)
 }
 
-// With byte offset tracking for indexing
-for record, err := range parser.RecordsWithOffset(reader) {
-    if err != nil {
-        return err
-    }
-    fmt.Printf("Record %s at byte %d, length %d\n",
-        record.Type, record.ByteOffset, record.ByteLength)
-}
+// Every record carries ByteOffset and ByteLength for indexing
 
 // LazyParser also supports range-over-func
 lp := parser.NewLazyParser(file)
@@ -2793,7 +2786,6 @@ for record, err := range lp.AllRecords() {
 | Function | Description |
 |----------|-------------|
 | `Records(r)` | Iterate records from reader using range-over-func |
-| `RecordsWithOffset(r)` | Iterate with accurate byte offsets for indexing |
 | `LazyParser.Records()` | Iterate from current position |
 | `LazyParser.AllRecords()` | Iterate all records from beginning |
 | `LazyParser.RecordsFrom(offset)` | Iterate from specific byte offset |
@@ -2832,7 +2824,7 @@ if err := it.Err(); err != nil {
 | `RawRecord.ByteOffset` | Starting byte position: absolute in the file for `LazyParser` iterators, relative to the start of the reader for `Records`/`NewRecordIterator` |
 | `RawRecord.ByteLength` | Total bytes for this record |
 
-`parser.NewRecordIteratorWithOffset(r)` is the classic-API counterpart of `RecordsWithOffset`: the same `Next()`/`Record()`/`Err()` loop, reporting the same `ByteOffset` and `ByteLength` relative to the start of the reader. `LazyParser.BuildIndex` uses it.
+`parser.RecordsWithOffset(r)` and `parser.NewRecordIteratorWithOffset(r)` are deprecated: they yield the same records with the same `ByteOffset` and `ByteLength` as `Records` and `NewRecordIterator`, and differ only in reporting an over-long line as `parser.ErrLineTooLong` rather than `bufio.ErrTooLong` (see the [Exported-Name Review](docs/governance/policies/api-stability.md#exported-name-review)).
 
 ### Typed Records
 

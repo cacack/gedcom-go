@@ -445,6 +445,29 @@ it is evidence per
 files that use `NO`, or a downstream consumer misreading negated events despite
 the helpers.
 
+## Exported-Name Review
+
+The 2026-12 engineering review
+([#1048](https://github.com/cacack/gedcom-go/issues/1048)) listed exported
+names that look accidental or duplicated. Each gets a decision here, so the
+next major removes what is marked and does not reopen what is kept.
+
+**Status: proposed.** These decisions are proposed in the pull request that
+closes #1048 and stand once the maintainer approves it there. Deprecating is
+additive (a minor release); removal waits for the next major and goes through
+the [deprecation process](#deprecation-process), with each removed symbol's
+`Deprecated:` marker released first, as `scripts/check-api-compat.sh` requires.
+
+| Item | Decision | Replacement or reason |
+|------|----------|-----------------------|
+| `gedcomgo.DecodeWithDiagnostics(r)` and `decoder.DecodeWithDiagnostics(r, opts)` | Keep | The facade's functions are the default-options forms of the package ones (as `Decode` is), and its doc points to `decoder.DecodeWithDiagnostics` for options. Renaming either to make the arities match would break every caller to fix a name that already reads correctly in both packages. |
+| `converter.BuildPath`, `BuildNestedPath`, `BuildRecordPath`, `AppendToPath`, `RecordTypeLabel`, `PathSeparator` | Keep | They state the grammar of `ConversionNote.Path` and `DataLoss` paths, so a caller can build the path of a note it is looking for, or split one, with the converter's own rules instead of copying them. |
+| `validator.XRefPattern` | Deprecate | No check uses it, it matches neither version's pointer grammar (it rejects `@I-1@`, which 5.5.1 allows, and accepts `@a1@`, which 7.0 does not), and any package can reassign it. Replacement: compile the pattern a `TagDefinition` needs in the caller's package. |
+| `validator.YesNoPattern` | Deprecate | Any package can reassign it, which changes what the vendor registries built after the assignment accept. Replacement: compile `^[YN]$` with `regexp.MustCompile` in the caller's package. On removal the vendor registries use an unexported copy, so their results do not change. |
+| `merge.FoldSubstructure` editing its record in place | Keep | It works on one record the caller holds, below the document level, and is the primitive the document-level operations use: `FoldEvent` clones the document and folds its copy's record in place the same way. A caller who must keep the original does the same — `Document.Clone`, then pass the copy's record and tags. The godoc states the difference. |
+| `parser.Records` and `parser.RecordIterator` | Keep | The range-over-func and classic forms of one iterator. `RecordIterator` is also what `LazyParser.IterateFrom` returns. |
+| `parser.RecordsWithOffset`, `parser.RecordIteratorWithOffset`, `parser.NewRecordIteratorWithOffset` | Deprecate | They yield the same records with the same `ByteOffset` and `ByteLength` as `Records` and `NewRecordIterator` (`TestRecordIterators_ExactByteOffsets`). Replacement: `Records` and `NewRecordIterator`; a caller matching the long-line error with `errors.Is(err, parser.ErrLineTooLong)` matches `bufio.ErrTooLong` instead. `ErrLineTooLong` itself stays: `LazyParser.BuildIndex` returns it. |
+
 ## Stability Guarantees
 
 ### Stable (Full Compatibility Promise)
@@ -457,7 +480,7 @@ These packages/APIs are stable and follow semver strictly:
 | `decoder` | Stable | `Decode()`, `DecodeWithOptions()`, `DecodeWithDiagnostics()`, `DecodeRecord()`, `DecodeRecords()`, `DecodeHeader()` |
 | `encoder` | Stable | `Encode()`, `EncodeWithOptions()`, `EncodeRecord()`, `NewStreamEncoder()`, `NewStreamEncoderWithOptions()`, `EncodeStreaming()`, `EncodeStreamingWithOptions()` |
 | `converter` | Stable | `Convert()`, `ConvertWithOptions()` |
-| `parser` | Stable | `Parse()`, `ParseLine()`, `NewRecordIterator()`, `NewRecordIteratorWithOffset()`, `Records()`, `RecordsWithOffset()`, `NewLazyParser()` |
+| `parser` | Stable | `Parse()`, `ParseLine()`, `NewRecordIterator()`, `Records()`, `NewLazyParser()`; `NewRecordIteratorWithOffset()` and `RecordsWithOffset()` are deprecated ([Exported-Name Review](#exported-name-review)) |
 | `validator` | Stable | `Validate()`, `ValidateAll()`, `NewStreamingValidator()` |
 | `merge` | Stable | `Combine()`, `Individuals()`, `Families()`, `RemapXRefs()` |
 | `gedzip` | Stable | `OpenReader()`, `NewReader()`, `Write()` |
