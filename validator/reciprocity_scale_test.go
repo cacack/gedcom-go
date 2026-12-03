@@ -2,8 +2,10 @@ package validator
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
 	"github.com/cacack/gedcom-go/v3/internal/scalecheck"
 )
@@ -51,4 +53,29 @@ func BenchmarkReferenceValidator_LargeFamily(b *testing.B) {
 	for b.Loop() {
 		_ = v.Validate(doc)
 	}
+}
+
+// TestValidateAll_LinearInRecordSize guards that ValidateAll stays linear in
+// the lines of one record full of pointers (#1051): each unresolved typed
+// pointer once had its line looked for through the whole record. The family
+// holds n CHIL lines, half naming no record and half the one child.
+func TestValidateAll_LinearInRecordSize(t *testing.T) {
+	scalecheck.Linear(t, "ValidateAll", 6250, 100000, func(n int) func() {
+		var b strings.Builder
+		b.WriteString("0 HEAD\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n0 @I1@ INDI\n1 FAMC @F1@\n0 @F1@ FAM\n")
+		for i := range n / 2 {
+			fmt.Fprintf(&b, "1 CHIL @I%d@\n1 CHIL @I1@\n", i+2)
+		}
+		b.WriteString("0 TRLR\n")
+		doc, err := decoder.Decode(strings.NewReader(b.String()))
+		if err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		v := New()
+		return func() {
+			if issues := v.ValidateAll(doc); len(issues) < n/2 {
+				t.Fatalf("ValidateAll reported %d issues, want at least %d", len(issues), n/2)
+			}
+		}
+	})
 }
