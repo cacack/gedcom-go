@@ -204,7 +204,14 @@ func TestSpecPaths(t *testing.T) {
 	if testing.Short() {
 		return
 	}
+	// An empty paths or messages list matches anything and has the one slot,
+	// so an unused slot there means the whole entry is stale.
 	for i, gap := range specKnownGaps {
+		if len(gap.paths) == 0 && !usedPath[i][0] || len(gap.messages) == 0 && !usedMessage[i][0] {
+			t.Errorf("specKnownGaps %s %s %s (%s): the entry explains no failure; remove it",
+				gap.check, gap.version, gap.target, gap.issue)
+			continue
+		}
 		for j, used := range usedPath[i] {
 			if !used {
 				t.Errorf("specKnownGaps %s %s %s (%s): path %q explains no failure; remove it",
@@ -239,9 +246,17 @@ func specRun(index int, c *decoder.SpecCase) []specFailure {
 	}
 	model := specModel(doc)
 
-	if c.Shape == decoder.SpecShapeMultiline &&
-		strings.Contains(model, c.Payload) && !strings.Contains(model, c.Folded) {
-		fail(checkMultiline, "", "the typed model holds %q but not the folded %q", c.Payload, c.Folded)
+	// A structure the typed model holds must hold the folded value there; one
+	// it does not (raw only) must keep it in its raw tag. Neither is a loss of
+	// the whole value, which no guard on the payload may excuse.
+	if c.Shape == decoder.SpecShapeMultiline {
+		if strings.Contains(model, c.Payload) {
+			if !strings.Contains(model, c.Folded) {
+				fail(checkMultiline, "", "the typed model holds %q but not the folded %q", c.Payload, c.Folded)
+			}
+		} else if !specRawHolds(doc, c.Folded) {
+			fail(checkMultiline, "", "neither the typed model nor a raw tag holds the folded %q", c.Folded)
+		}
 	}
 
 	for _, typed := range []bool{false, true} {
@@ -306,6 +321,36 @@ func specModel(doc *gedcom.Document) string {
 	return decoder.SpecTypedModel(doc)
 }
 
+// specRawHolds reports whether a raw header or record tag of doc has value
+// as its value once the CONC and CONT children that follow it are folded in.
+func specRawHolds(doc *gedcom.Document, value string) bool {
+	lists := make([][]*gedcom.Tag, 0, len(doc.Records)+1)
+	if doc.Header != nil {
+		lists = append(lists, doc.Header.Tags)
+	}
+	for _, record := range doc.Records {
+		lists = append(lists, record.Tags)
+	}
+	for _, tags := range lists {
+		for i, tag := range tags {
+			folded := tag.Value
+			for _, next := range tags[i+1:] {
+				if next.Level != tag.Level+1 || (next.Tag != "CONC" && next.Tag != "CONT") {
+					break
+				}
+				if next.Tag == "CONT" {
+					folded += "\n"
+				}
+				folded += next.Value
+			}
+			if folded == value {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // specRewrite decodes doc, encodes it -- from the records' entities when
 // typed -- and decodes the result.
 func specRewrite(doc string, typed bool) (string, *gedcom.Document, error) {
@@ -335,7 +380,9 @@ func specRewrite(doc string, typed bool) (string, *gedcom.Document, error) {
 // specReported reports whether a grammar error in converted output has a
 // conversion report entry: one in any channel whose path is in the error's
 // record (or the header) and names the error's tag, or whose original is the
-// error's value.
+// error's value. The match does not tie the entry to the failing line: it
+// relies on each generated record probing one structure, so a note on the
+// same tag in the same record is about that structure.
 func specReported(issue *validator.Issue, report *gedcom.ConversionReport) bool {
 	tag, value := issue.Details["tag"], issue.Details["value"]
 	for _, notes := range [][]gedcom.ConversionNote{
