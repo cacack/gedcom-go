@@ -1901,7 +1901,7 @@ which 7.0 permits beside a `PHRASE`, is not. A record built in code, with no raw
 checked through its typed events, attributes and LDS ordinances, reading a nil
 `ParsedDate` from the `Date` string; those issues carry line 0 and a `path` of just
 `<TYPE>.DATE`. A `DATE` in an extension record (`0 _EVDEF BIRT` / `1 DATE Y`) or below an
-extension structure (`1 _MILT` / `2 DATE Y`), or a typed event or attribute of an
+extension structure (`1 _MILT` / `2 DATE Y`), or a typed event (other than a 7.0 `NO` assertion) or attribute of an
 underscore-prefixed type, is not checked by this or the written-form checks below: its
 extension defines its payload. `ValidateAll`, `Validate`, `QualityReport` and the streaming validator's
 `ValidateRecord` (on every record type) run this check; `ValidateDateLogic` does not.

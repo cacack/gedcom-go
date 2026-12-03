@@ -42,6 +42,7 @@ func TestInvalidDateSkipsExtensions(t *testing.T) {
 		"1 BIRT", "2 DATE FOO",
 		"1 _MILT", "2 DATE Y",
 		"1 DEAT", "2 _EXT", "3 DATE N",
+		"1 NO _MILT", "2 DATE BAR",
 		"0 _EVDEF BIRT", "1 DATE Y",
 		"0 @X1@ _PLAC", "1 SOUR", "2 DATE Y",
 		"0 TRLR",
@@ -50,7 +51,7 @@ func TestInvalidDateSkipsExtensions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Decode() error = %v", err)
 	}
-	want := []string{`@I1@ BIRT.DATE FOO`}
+	want := []string{`@I1@ BIRT.DATE FOO`, `@I1@ NO.DATE BAR`}
 	if got := invalidDateKeys(New().ValidateAll(doc)); !slices.Equal(got, want) {
 		t.Errorf("ValidateAll INVALID_DATE = %q, want %q", got, want)
 	}
@@ -61,18 +62,20 @@ func TestInvalidDateSkipsExtensions(t *testing.T) {
 
 // TestInvalidDateSkipsExtensionTypedEntity pins that a record built in code
 // has an event or attribute of an extension type skipped, as its raw
-// subtree would be.
+// subtree would be, while a negative assertion of an extension type (1 NO
+// _MILT) is still checked, as its raw NO.DATE is.
 func TestInvalidDateSkipsExtensionTypedEntity(t *testing.T) {
 	ind := &gedcom.Individual{
 		XRef: "@I1@",
 		Events: []*gedcom.Event{
 			{Type: gedcom.EventBirth, Date: "FOO"},
 			{Type: "_MILT", Date: "Y"},
+			{Type: "_MILT", IsNegative: true, Date: "BAR"},
 		},
 		Attributes: []*gedcom.Attribute{{Type: "_ATTR", Date: "N"}},
 	}
 	doc := &gedcom.Document{Records: []*gedcom.Record{{XRef: "@I1@", Type: gedcom.RecordTypeIndividual, Entity: ind}}}
-	want := []string{`@I1@ BIRT.DATE FOO`}
+	want := []string{`@I1@ BIRT.DATE FOO`, `@I1@ _MILT.DATE BAR`}
 	if got := invalidDateKeys(validateDates(doc)); !slices.Equal(got, want) {
 		t.Errorf("INVALID_DATE = %q, want %q", got, want)
 	}

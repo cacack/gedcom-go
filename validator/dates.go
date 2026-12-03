@@ -122,7 +122,9 @@ func appendRawDateIssues(issues []Issue, version gedcom.Version, recordXRef, hol
 
 // appendTypedDateIssues checks the ParsedDates of an individual's or
 // family's events, attributes and LDS ordinances, skipping one whose type is
-// an extension tag, as appendRawDateIssues skips its subtree.
+// an extension tag, as appendRawDateIssues skips its subtree. A negative
+// event is still checked: it is written as a standard NO structure whose
+// payload names the type, so its DATE is not below an extension tag.
 func appendTypedDateIssues(issues []Issue, version gedcom.Version, record *gedcom.Record) []Issue {
 	var events []*gedcom.Event
 	var attributes []*gedcom.Attribute
@@ -133,7 +135,7 @@ func appendTypedDateIssues(issues []Issue, version gedcom.Version, record *gedco
 		events, attributes, ordinances = fam.Events, fam.Attributes, fam.LDSOrdinances
 	}
 	for _, e := range events {
-		if e != nil && !isExtensionTag(string(e.Type)) {
+		if e != nil && (e.IsNegative || !isExtensionTag(string(e.Type))) {
 			issues = appendDateValueIssue(issues, version, record.XRef, string(e.Type), string(e.Type)+".DATE", false, e.ParsedDate, e.Date, 0)
 		}
 	}
