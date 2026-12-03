@@ -401,7 +401,8 @@ decode and encode to, and applies the difference:
   [editing lines within a record](editing-and-merging.md#editing-lines-within-a-record)).
 - A line the decoder read under a spelling the writer does not use for the
   output version (`_UID` in a 7.0 file, `UID` in a 5.5.1 one, `RELA` under a
-  7.0 `ASSO`, a `SNOTE` pointer naming no shared note record) is edited in
+  7.0 `ASSO`, `MEDI` under a 5.x `OBJE` record's `FORM` or `TYPE` under any
+  other `FORM`, a `SNOTE` pointer naming no shared note record) is edited in
   place, under the writer's spelling, and removed with its field, rather than
   left beside the line written for the edit. A line left unedited keeps the
   spelling it was read under. `SNOTE` under a `SUBN` or `OBJE` record is not
