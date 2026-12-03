@@ -27,9 +27,11 @@ var ErrInvalidMerge = errors.New("invalid record merge")
 // and Media.
 type RecordMergeOptions struct {
 	// Context allows cancellation and timeout control. It is checked before
-	// the merge starts and before each record copied; once it is done the
-	// merge returns a nil document and report and the context's error
-	// wrapped. The zero value (nil) means no cancellation.
+	// the merge starts, before each record copied or searched for lines to
+	// collapse, before each substructure of drop merged, and once more
+	// before the merge returns; once it is done the merge returns a nil
+	// document and report and the context's error wrapped. The zero value
+	// (nil) means no cancellation.
 	Context context.Context
 
 	// FoldEvents folds a substructure of drop into the substructure of keep
@@ -224,24 +226,9 @@ func mergeRecords(doc *gedcom.Document, typ gedcom.RecordType, keep, drop string
 
 	// Lines that would repeat a sibling once repointed are removed before
 	// repointing, so only pointers that named drop are ever collapsed.
-	synced := []*gedcom.Record{keepRec}
-	collapse := collapseRepeats
-	if typ == gedcom.RecordTypeMedia {
-		once := linkOnce(out.Header)
-		collapse = func(r *gedcom.Record, keep, drop string) []gedcom.Reference {
-			return collapseLinks(r, keep, drop, once, report)
-		}
-	}
-	for _, r := range out.Records {
-		if r == nil || r == dropRec || !collapsesRepeats(typ) {
-			continue
-		}
-		if collapsed := collapse(r, keep, drop); len(collapsed) > 0 {
-			report.Collapsed = append(report.Collapsed, collapsed...)
-			if r != keepRec {
-				synced = append(synced, r)
-			}
-		}
+	synced, err := collapseAll(opts.Context, out, typ, keepRec, dropRec, report)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	refs, err := out.RemoveRecord(drop)
@@ -259,10 +246,50 @@ func mergeRecords(doc *gedcom.Document, typ gedcom.RecordType, keep, drop string
 	if opts.FoldEvents {
 		fold = &folder{header: out.Header, typ: typ}
 	}
-	keepRec.Tags = mergeSubstructures(keepRec.Tags, dropRec.Tags, fold, newOnceRule(out, typ), report)
+	keepRec.Tags, err = mergeSubstructures(opts.Context, keepRec.Tags, dropRec.Tags, fold, newOnceRule(out, typ), report)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	decoder.SyncEntities(&gedcom.Document{Header: out.Header, Records: synced})
+	// A deadline that passed during the last of the work is still an error.
+	if err := cancelled(opts.Context); err != nil {
+		return nil, nil, err
+	}
 	return out, report, nil
+}
+
+// collapseAll removes from each record of out but dropRec the lines that
+// would repeat a sibling once drop is repointed to keep, listing them in
+// report.Collapsed, and returns keepRec and each other record it changed.
+// It checks ctx before each record.
+func collapseAll(ctx context.Context, out *gedcom.Document, typ gedcom.RecordType, keepRec, dropRec *gedcom.Record, report *RecordMergeReport) ([]*gedcom.Record, error) {
+	synced := []*gedcom.Record{keepRec}
+	if !collapsesRepeats(typ) {
+		return synced, nil
+	}
+	collapse := collapseRepeats
+	if typ == gedcom.RecordTypeMedia {
+		once := linkOnce(out.Header)
+		collapse = func(r *gedcom.Record, keep, drop string) []gedcom.Reference {
+			return collapseLinks(r, keep, drop, once, report)
+		}
+	}
+	for _, r := range out.Records {
+		if r == nil || r == dropRec {
+			continue
+		}
+		if err := cancelled(ctx); err != nil {
+			return nil, err
+		}
+		if collapsed := collapse(r, report.Keep, report.Drop); len(collapsed) > 0 {
+			report.Collapsed = append(report.Collapsed, collapsed...)
+			if r != keepRec {
+				synced = append(synced, r)
+			}
+		}
+	}
+	return synced, nil
 }
 
 // mergeSubstructures returns keep's lines with each level-1 substructure of
@@ -271,11 +298,17 @@ func mergeRecords(doc *gedcom.Document, typ gedcom.RecordType, keep, drop string
 // included, so the merged record never gains a repeat), folded into keep's
 // line that may occur only once (once.match), folded into keep's event
 // (when fold is not nil) or moved under them, and records which in report.
-func mergeSubstructures(keep, drop []*gedcom.Tag, fold *folder, once *onceRule, report *RecordMergeReport) []*gedcom.Tag {
+// Each substructure of drop is compared with each of keep's, so the cost is
+// quadratic in their number; ctx is checked before each, and once it is
+// done mergeSubstructures returns its error, wrapped.
+func mergeSubstructures(ctx context.Context, keep, drop []*gedcom.Tag, fold *folder, once *onceRule, report *RecordMergeReport) ([]*gedcom.Tag, error) {
 	roots := buildTree(keep)
 	keepRoots := slices.Clone(roots)
 	var into []*node // into[i] is the keep substructure of report.Folded[i]
 	for _, n := range buildTree(drop) {
+		if err := cancelled(ctx); err != nil {
+			return nil, err
+		}
 		sub := Substructure{Tags: flatten([]*node{n}, nil)}
 		if slices.ContainsFunc(roots, func(k *node) bool { return sameTree(k, n, nil) }) {
 			report.Deduplicated = append(report.Deduplicated, sub)
@@ -311,7 +344,7 @@ func mergeSubstructures(keep, drop []*gedcom.Tag, fold *folder, once *onceRule, 
 	for i, k := range into {
 		report.Folded[i].Into = Substructure{Tags: flatten([]*node{k}, nil)}
 	}
-	return flatten(roots, nil)
+	return flatten(roots, nil), nil
 }
 
 // checkMerge reports why keep and drop, both of type typ, cannot be merged
