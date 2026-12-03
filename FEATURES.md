@@ -1070,6 +1070,8 @@ for _, m := range d.Modified {
   `Tags` (built in code, or edited by clearing them) compares only its
   level-0 line and `SyncTags` skips it; encode and re-decode the document
   to compare what it would write
+- Time is linear in the lines of both documents; see
+  [Time per API](docs/guides/untrusted-input.md#time-per-api)
 
 ## Record Types
 
