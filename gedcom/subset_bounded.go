@@ -88,7 +88,9 @@ const droppedMarker = "\x00dropped"
 // (an ASSO, or an event's FAMC naming a family the individual is not a
 // member of) may be lost from the cut: keep the two ends in one set to keep
 // it. A record without raw Tags is compared in full by the zip, never
-// unioned, so a document built in code without Tags does not round-trip.
+// unioned, so a document built in code without Tags does not round-trip; a
+// record the cut left with no lines, such as a family whose only line was a
+// dropped WIFE, is not such a record and zips back.
 //
 // The header, trailer, vendor and schema are carried over as Subset carries
 // them, and d is not mutated.

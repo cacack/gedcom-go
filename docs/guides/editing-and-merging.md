@@ -772,7 +772,9 @@ Caveats:
   address, phone and email the source file recorded. Clear or replace it
   before sharing a branch if that is not wanted.
 - **Records need raw `Tags`** to be unioned, as every decoded record has. A
-  document built in code without them does not round-trip.
+  document built in code without them does not round-trip. A record the cut
+  left with no lines at all (a family whose only line was a dropped `WIFE`)
+  is fine: it zips back as a record with no lines.
 - A subset has no layout of its own. Encode it, and the zipped result, without
   `PreserveLayout`.
 

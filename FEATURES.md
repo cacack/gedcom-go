@@ -802,7 +802,8 @@ branch, dropped, err := doc.BoundedSubset([]string{"@I3@", "@I7@"})
   WIFE and CHIL lines are always restored (`DroppedPointer.Restorable`); a
   pointer only one subset's records hold, such as an `ASSO` naming someone
   outside the set, is lost from the cut. Round-tripping needs raw Tags, as a
-  decoded document has. A conflict's reason is a `merge.ConflictReason`
+  decoded document has; a record the cut left with no lines zips back too.
+  A conflict's reason is a `merge.ConflictReason`
 - Subsets written to files and read back zip into the master's line order,
   children of a split family included, when the second subset's
   dropped-pointer report is passed in `ZipOptions.DroppedFromDoc2`

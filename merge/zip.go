@@ -36,9 +36,12 @@ const (
 	// ConflictLines: the records' raw lines differ beyond pointer lines
 	// naming an individual or family.
 	ConflictLines ConflictReason = "lines"
-	// ConflictUntagged: a record has no raw Tags, and the two records'
+	// ConflictUntagged: a record has no raw Tags but typed fields that
+	// would write lines, as one built in code does, and the two records'
 	// typed Entities differ. Such records are compared in full, never
-	// unioned.
+	// unioned. A record with no Tags and no such fields, as a bounded
+	// subset leaves when it drops every line, zips as a record with no
+	// lines.
 	ConflictUntagged ConflictReason = "untagged"
 )
 
@@ -303,7 +306,7 @@ func (z zipper) zipRecord(r1, r2 *gedcom.Record) (merged *gedcom.Record, conflic
 		return nil, ConflictType
 	case r1.Value != r2.Value:
 		return nil, ConflictValue
-	case len(r1.Tags) == 0 || len(r2.Tags) == 0:
+	case !tagsAreLines(r1) || !tagsAreLines(r2):
 		if len(r1.Tags) == 0 && len(r2.Tags) == 0 && reflect.DeepEqual(r1.Entity, r2.Entity) {
 			return nil, ""
 		}
@@ -319,6 +322,39 @@ func (z zipper) zipRecord(r1, r2 *gedcom.Record) (merged *gedcom.Record, conflic
 		return nil, ""
 	}
 	return &gedcom.Record{XRef: r1.XRef, Type: r1.Type, Value: r1.Value, Tags: tags, LineNumber: r1.LineNumber}, ""
+}
+
+// tagsAreLines reports whether r's raw Tags are all its lines: it has Tags,
+// or it has none and its typed Entity, if any, holds nothing beyond what a
+// bare level-0 line decodes to, so it writes no lines. A bounded subset that
+// drops every line of a record leaves one of the latter, and it zips as a
+// record with no lines. A record built in code with typed fields and no
+// Tags is compared in full instead (ConflictUntagged).
+func tagsAreLines(r *gedcom.Record) bool {
+	if len(r.Tags) > 0 || r.Entity == nil {
+		return true
+	}
+	// SyncEntities builds no entity for a record without Tags; a nil tag
+	// writes nothing and is parsed as no line.
+	bare := &gedcom.Record{XRef: r.XRef, Type: r.Type, Value: r.Value, Tags: []*gedcom.Tag{nil}}
+	decoder.SyncEntities(&gedcom.Document{Records: []*gedcom.Record{bare}})
+	return reflect.DeepEqual(withoutTags(r.Entity), withoutTags(bare.Entity))
+}
+
+// withoutTags returns a shallow copy of a pointer-to-struct entity with its
+// raw Tags field cleared, so an entity holding no lines compares equal
+// whether its Tags is nil or empty. Any other value is returned as is.
+func withoutTags(entity any) any {
+	v := reflect.ValueOf(entity)
+	if v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
+		return entity
+	}
+	c := reflect.New(v.Elem().Type())
+	c.Elem().Set(v.Elem())
+	if f := c.Elem().FieldByName("Tags"); f.IsValid() && f.CanSet() {
+		f.SetZero()
+	}
+	return c.Interface()
 }
 
 // node is a raw line with its subordinate lines.
