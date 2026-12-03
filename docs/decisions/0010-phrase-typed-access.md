@@ -55,7 +55,6 @@ Where the qualified value has no typed field, its `PHRASE` stays in
 |------|--------------|
 | `FAM.CHIL` | `Family.Children` is a `[]string`; a per-child phrase needs a new element type (a major) or a parallel slice that can fall out of step with it. |
 | `FAM.ASSO`, `FAM.ASSO.ROLE` | `Family` has no typed associations. `RolePhrase` already covers `ROLE` under an individual's or event's `ASSO`; the coverage report measures `ASSO` under `FAM` only. |
-| `INDI.FAMC.STAT` | `STAT` under `FAMC` has no typed field. |
 | `FAM.SOUR.EVEN` | A citation's `EVEN` has no typed field. |
 | `SOUR.DATA.EVEN.DATE` | A source's `DATA.EVEN` has no typed field. |
 
@@ -76,4 +75,5 @@ Where the qualified value has no typed field, its `PHRASE` stays in
   `DATE`'s `TIME` in `SourceCitationData.Time`. Like a phrase-only `AGE`, a
   phrase-only date writes an empty `DATE` for 7.0 output only.
 - [#1066](https://github.com/cacack/gedcom-go/issues/1066) typed `ALIA` as
-  `Individual.Aliases`; its `PHRASE` is `Alias.Phrase`.
+  `Individual.Aliases`; its `PHRASE` is `Alias.Phrase`. It typed `STAT` under
+  `FAMC` as `FamilyLink.Status`, with its `PHRASE` in `StatusPhrase`.

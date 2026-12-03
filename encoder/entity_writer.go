@@ -1638,6 +1638,12 @@ func familyLinkToTags(link *gedcom.FamilyLink, tagName string, level int, opts *
 		tags = appendPhrase(tags, link.PedigreePhrase, level+2, opts)
 	}
 
+	// STAT is 5.5.1 and 7.0, after PEDI; 5.5 defines none.
+	if link.Status != "" && !opts.outputIs(gedcom.Version55) {
+		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "STAT", Value: opts.text(link.Status)})
+		tags = appendPhrase(tags, link.StatusPhrase, level+2, opts)
+	}
+
 	// Notes - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesToTags(link.NoteXRefs, link.InlineNotes, level+1, opts)...)
 

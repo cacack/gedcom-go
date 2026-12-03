@@ -13,6 +13,8 @@ func TestRequiresGEDCOM7_1066Fields(t *testing.T) {
 	}{
 		{"ALIA", indiDoc(&Individual{Aliases: []*Alias{{IndividualXRef: "@I2@"}}}), false},
 		{"ALIA PHRASE", indiDoc(&Individual{Aliases: []*Alias{nil, {IndividualXRef: "@I2@", Phrase: "maybe"}}}), true},
+		{"FAMC STAT", indiDoc(&Individual{ChildInFamilies: []FamilyLink{{FamilyXRef: "@F1@", Status: "proven"}}}), false},
+		{"FAMC STAT PHRASE", indiDoc(&Individual{ChildInFamilies: []FamilyLink{{FamilyXRef: "@F1@", Status: "PROVEN", StatusPhrase: "DNA"}}}), true},
 		{"ANCI and DESI", indiDoc(&Individual{AncestorInterestXRefs: []string{"@U1@"}, DescendantInterestXRefs: []string{"@U1@"}}), false},
 	}
 	for _, tt := range tests {

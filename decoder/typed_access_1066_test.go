@@ -39,3 +39,21 @@ func TestAliasPhraseTyped(t *testing.T) {
 		t.Errorf("Aliases = %+v, want %+v", indi.Aliases, want)
 	}
 }
+
+func TestFamilyLinkStatusTyped(t *testing.T) {
+	tests := []struct {
+		name, input    string
+		status, phrase string
+	}{
+		{"5.5.1", head551 + "0 @I1@ INDI\n1 FAMC @F1@\n2 PEDI birth\n2 STAT proven\n0 @F1@ FAM\n0 TRLR\n", "proven", ""},
+		{"7.0", head70 + "0 @I1@ INDI\n1 FAMC @F1@\n2 STAT DISPROVEN\n3 PHRASE DNA says no\n0 @F1@ FAM\n0 TRLR\n", "DISPROVEN", "DNA says no"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			link := decodeIndividual(t, tt.input).ChildInFamilies[0]
+			if link.Status != tt.status || link.StatusPhrase != tt.phrase {
+				t.Errorf("Status, StatusPhrase = %q, %q, want %q, %q", link.Status, link.StatusPhrase, tt.status, tt.phrase)
+			}
+		})
+	}
+}

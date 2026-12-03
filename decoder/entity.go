@@ -664,7 +664,8 @@ func parseFamilyLink(tags []*gedcom.Tag, linkIdx int, tagName string, collector 
 				famLink.NoteXRefs, famLink.InlineNotes = appendRecordNote(
 					tags, i, famLink.NoteXRefs, famLink.InlineNotes, collector)
 			case "STAT":
-				// Known tag not yet parsed into a typed field
+				famLink.Status = collector.text(tag.Value)
+				famLink.StatusPhrase = collector.text(findSubordinate(tags, i, "PHRASE"))
 			default:
 				if !strings.HasPrefix(tag.Tag, "_") {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)

@@ -179,9 +179,9 @@ specification PDFs, which is described in
 
 | Status | 5.5 | Share | 5.5.1 | Share | Meaning |
 |--------|------:|------:|------:|------:|---------|
-| typed | 931 | 93.3% | 1245 | 94.6% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 931 | 93.3% | 1246 | 94.7% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 60 | 6.0% | 69 | 5.2% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 60 | 6.0% | 68 | 5.2% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 0 | 0.0% | 0 | 0.0% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
 | raw (undiagnosed) | 7 | 0.7% | 2 | 0.2% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 | **total** | **998** | 100.0% | **1316** | 100.0% | |
@@ -195,7 +195,7 @@ pairs under it reach the typed model.
 |---------|----------------:|----------------:|
 | `FAM` | 219 / 254 | 293 / 324 |
 | `HEAD` | 20 / 28 | 25 / 33 |
-| `INDI` | 613 / 625 | 834 / 855 |
+| `INDI` | 613 / 625 | 835 / 855 |
 | `NOTE` | 8 / 9 | 8 / 9 |
 | `OBJE` | 8 / 12 | 12 / 13 |
 | `REPO` | 16 / 17 | 20 / 21 |
@@ -329,7 +329,7 @@ Measured at `INDI.FAMC` in 5.5, 5.5.1.
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
 | `PEDI` | `CHILD_TO_FAMILY_LINK.FAMC.PEDI` | typed | typed | `{0:M}` in 5.5; `{0:1}` in 5.5.1 |
-| `STAT` | `CHILD_TO_FAMILY_LINK.FAMC.STAT` | — | raw (accepted) | `{0:1}` |
+| `STAT` | `CHILD_TO_FAMILY_LINK.FAMC.STAT` | — | typed | `{0:1}` |
 
 ### `FAMILY_EVENT_DETAIL.HUSB`
 

@@ -95,10 +95,12 @@ type pointerCounts map[string]int
 func typedPointers(record *gedcom.Record) pointerCounts {
 	counts := pointerCounts{}
 	if ind, ok := record.GetIndividual(); ok {
-		for _, link := range ind.ChildInFamilies {
+		for k := range ind.ChildInFamilies {
+			link := &ind.ChildInFamilies[k]
 			counts.add("FAMC", link.FamilyXRef)
 		}
-		for _, link := range ind.SpouseInFamilies {
+		for k := range ind.SpouseInFamilies {
+			link := &ind.SpouseInFamilies[k]
 			counts.add("FAMS", link.FamilyXRef)
 		}
 		for _, cite := range ind.SourceCitations {

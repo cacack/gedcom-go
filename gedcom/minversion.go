@@ -17,7 +17,7 @@ import "slices"
 //   - SDATE event sort dates
 //   - TRAN name transliterations
 //   - PHRASE on associations and aliases (Alias.Phrase), and the typed
-//     PHRASE beside a value (TypePhrase, PedigreePhrase, RolePhrase, AgePhrase, HusbandAgePhrase
+//     PHRASE beside a value (TypePhrase, PedigreePhrase, StatusPhrase, RolePhrase, AgePhrase, HusbandAgePhrase
 //     and WifeAgePhrase on a family's events and attributes, SortDatePhrase, AdoptedByPhrase, HusbandPhrase,
 //     WifePhrase, MediaPhrase)
 //   - TIME beneath an LDS status date (LDSOrdinance.StatusTime)
@@ -184,10 +184,11 @@ func inlineNoteDetailsRequireGEDCOM7(details []*InlineNoteDetail) bool {
 }
 
 // pedigreePhraseRequiresGEDCOM7 reports whether any child link carries a PEDI
-// PHRASE, which 5.5.1 has no equivalent for.
+// or STAT PHRASE, which 5.5.1 has no equivalent for.
 func pedigreePhraseRequiresGEDCOM7(links []FamilyLink) bool {
-	for _, link := range links {
-		if link.PedigreePhrase != "" {
+	for k := range links {
+		link := &links[k]
+		if link.PedigreePhrase != "" || link.StatusPhrase != "" {
 			return true
 		}
 	}

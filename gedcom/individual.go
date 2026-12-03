@@ -323,6 +323,16 @@ type FamilyLink struct {
 	// describing a PEDI OTHER. Written only beneath a Pedigree.
 	PedigreePhrase string `json:",omitempty"`
 
+	// Status is the confidence in the child-to-family link (STAT, GEDCOM
+	// 5.5.1 and 7.0): "challenged", "disproven" or "proven" in 5.5.1, upper
+	// case in 7.0, kept as written. Like Pedigree it applies to a child link
+	// only. 5.5 defines no STAT here, so 5.5 output drops it.
+	Status string `json:",omitempty"`
+
+	// StatusPhrase is the PHRASE under STAT (GEDCOM 7.0). Written only
+	// beneath a Status.
+	StatusPhrase string `json:",omitempty"`
+
 	// NoteXRefs are XRef pointers to shared NOTE/SNOTE records (e.g. "@N1@").
 	NoteXRefs []string `json:",omitempty"`
 
@@ -825,7 +835,8 @@ func (i *Individual) FamiliesAsChild(doc *Document) []*Family {
 	}
 
 	var families []*Family
-	for _, link := range i.ChildInFamilies {
+	for k := range i.ChildInFamilies {
+		link := &i.ChildInFamilies[k]
 		if fam := doc.GetFamily(link.FamilyXRef); i.isChildVia(link.FamilyXRef, fam) {
 			families = append(families, fam)
 		}
@@ -850,7 +861,8 @@ func (i *Individual) FamiliesAsSpouse(doc *Document) []*Family {
 	}
 
 	var families []*Family
-	for _, link := range i.SpouseInFamilies {
+	for k := range i.SpouseInFamilies {
+		link := &i.SpouseInFamilies[k]
 		if fam := doc.GetFamily(link.FamilyXRef); i.isSpouseVia(link.FamilyXRef, fam) {
 			families = append(families, fam)
 		}
@@ -887,7 +899,8 @@ func (i *Individual) ParentLinks(doc *Document) []ParentLink {
 	}
 
 	var links []ParentLink
-	for _, link := range i.ChildInFamilies {
+	for k := range i.ChildInFamilies {
+		link := &i.ChildInFamilies[k]
 		fam := doc.GetFamily(link.FamilyXRef)
 		if !i.isChildVia(link.FamilyXRef, fam) {
 			continue
@@ -976,7 +989,8 @@ func (i *Individual) Siblings(doc *Document) []Sibling {
 
 	var own []*Family
 	ownPedigrees := make(map[*Family]string)
-	for _, link := range i.ChildInFamilies {
+	for k := range i.ChildInFamilies {
+		link := &i.ChildInFamilies[k]
 		fam := doc.GetFamily(link.FamilyXRef)
 		if !i.isChildVia(link.FamilyXRef, fam) {
 			continue

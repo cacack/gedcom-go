@@ -105,11 +105,11 @@ the decoder supports fails `TestSpec7Coverage` until it is regenerated.
 
 | Status | Structures | Share | Meaning |
 |--------|-----------:|------:|---------|
-| typed | 1324 | 95.3% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 1326 | 95.5% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 45 | 3.2% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 44 | 3.2% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 1 | 0.1% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
-| raw (undiagnosed) | 19 | 1.4% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
+| raw (undiagnosed) | 18 | 1.3% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 
 ### By top-level structure
 
@@ -117,7 +117,7 @@ The structure each pair is nested under at level 0.
 
 | Level 0 | Structures | Typed | Partial | Raw (accepted) | Raw (flagged) | Raw (undiagnosed) |
 |---------|-----------:|------:|--------:|---------------:|--------------:|------------------:|
-| `INDI` | 873 | 858 | 0 | 7 | 0 | 8 |
+| `INDI` | 873 | 860 | 0 | 6 | 0 | 7 |
 | `FAM` | 392 | 350 | 0 | 31 | 0 | 11 |
 | `SOUR` | 29 | 29 | 0 | 0 | 0 | 0 |
 | `HEAD` | 27 | 24 | 0 | 3 | 0 | 0 |
@@ -1584,7 +1584,7 @@ Substructures of `INDI-FAMC`.
 | `NOTE` | `NOTE` | typed |
 | `PEDI` | `PEDI` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `STAT` | `FAMC-STAT` | raw (accepted) |
+| `STAT` | `FAMC-STAT` | typed |
 
 ### `INDI.FAMC.PEDI`
 
@@ -1600,7 +1600,7 @@ Substructures of `FAMC-STAT`.
 
 | Tag | Structure | Status |
 |-----|-----------|--------|
-| `PHRASE` | `PHRASE` | raw (undiagnosed) |
+| `PHRASE` | `PHRASE` | typed |
 
 ### `INDI.FAMS`
 

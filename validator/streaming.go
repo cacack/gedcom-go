@@ -224,10 +224,12 @@ func (sv *StreamingValidator) validateIndividual(lines *pointerLines, ind *gedco
 	issues = append(issues, sv.dateLogic.checkBurialBeforeDeath(ind)...)
 	issues = append(issues, sv.dateLogic.checkChristeningBeforeBirth(ind)...)
 
-	for i, link := range ind.ChildInFamilies {
+	for i := range ind.ChildInFamilies {
+		link := &ind.ChildInFamilies[i]
 		sv.addTyped(lines, RefTypeFAMC, ind.XRef, link.FamilyXRef, "ChildInFamilies", i)
 	}
-	for i, link := range ind.SpouseInFamilies {
+	for i := range ind.SpouseInFamilies {
+		link := &ind.SpouseInFamilies[i]
 		sv.addTyped(lines, RefTypeFAMS, ind.XRef, link.FamilyXRef, "SpouseInFamilies", i)
 	}
 	for i, citation := range ind.SourceCitations {

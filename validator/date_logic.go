@@ -470,7 +470,8 @@ func birthChildren(doc *gedcom.Document, ind *gedcom.Individual) []*gedcom.Indiv
 // does; a child with no FAMC link to fam counts as a birth child.
 func isBirthChildIn(child *gedcom.Individual, fam *gedcom.Family) bool {
 	linked := false
-	for _, link := range child.ChildInFamilies {
+	for k := range child.ChildInFamilies {
+		link := &child.ChildInFamilies[k]
 		if link.FamilyXRef != fam.XRef {
 			continue
 		}

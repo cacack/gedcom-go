@@ -95,7 +95,8 @@ func (v *ReferenceValidator) checkIndividualReferences(doc *gedcom.Document, rec
 	lines := newPointerLines(record)
 
 	// Check FAMC references (ChildInFamilies)
-	for i, link := range ind.ChildInFamilies {
+	for i := range ind.ChildInFamilies {
+		link := &ind.ChildInFamilies[i]
 		if skipReference(doc, link.FamilyXRef) {
 			continue
 		}
@@ -109,7 +110,8 @@ func (v *ReferenceValidator) checkIndividualReferences(doc *gedcom.Document, rec
 	}
 
 	// Check FAMS references (SpouseInFamilies)
-	for i, link := range ind.SpouseInFamilies {
+	for i := range ind.SpouseInFamilies {
+		link := &ind.SpouseInFamilies[i]
 		if skipReference(doc, link.FamilyXRef) {
 			continue
 		}
@@ -399,7 +401,8 @@ func (v *ReferenceValidator) Report(doc *gedcom.Document) *ReferenceReport {
 // countIndividualReferences counts all references in an individual record.
 func (v *ReferenceValidator) countIndividualReferences(doc *gedcom.Document, ind *gedcom.Individual, report *ReferenceReport) {
 	// Count FAMC references
-	for _, link := range ind.ChildInFamilies {
+	for k := range ind.ChildInFamilies {
+		link := &ind.ChildInFamilies[k]
 		if skipReference(doc, link.FamilyXRef) {
 			continue
 		}
@@ -414,7 +417,8 @@ func (v *ReferenceValidator) countIndividualReferences(doc *gedcom.Document, ind
 	}
 
 	// Count FAMS references
-	for _, link := range ind.SpouseInFamilies {
+	for k := range ind.SpouseInFamilies {
+		link := &ind.SpouseInFamilies[k]
 		if skipReference(doc, link.FamilyXRef) {
 			continue
 		}

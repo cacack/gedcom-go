@@ -228,7 +228,9 @@ func (d *Document) memberFamilies(people []string) []string {
 		if indi == nil {
 			continue
 		}
-		for _, link := range slices.Concat(indi.ChildInFamilies, indi.SpouseInFamilies) {
+		links := slices.Concat(indi.ChildInFamilies, indi.SpouseInFamilies)
+		for k := range links {
+			link := &links[k]
 			if d.IsRecordPointer(link.FamilyXRef) && d.GetRecord(link.FamilyXRef).IsFamily() {
 				families = append(families, link.FamilyXRef)
 			}

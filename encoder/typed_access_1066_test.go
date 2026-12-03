@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
 // Issue #1066: the standard structures #1021 left reachable only through
@@ -43,6 +45,41 @@ var typedAccess1066Cases = []typedAccess1066Case{
 			"0 @I2@ INDI\n0 @U1@ SUBM\n1 NAME A\n0 TRLR\n",
 		want: []string{"1 ALIA @I2@\n2 PHRASE Same person?\n1 ANCI @U1@\n1 DESI @VOID@\n"},
 	},
+	{
+		name:  "FAMC STAT 5.5.1",
+		input: head1066v551 + "0 @I1@ INDI\n1 FAMC @F1@\n2 PEDI birth\n2 STAT challenged\n0 @F1@ FAM\n1 CHIL @I1@\n0 TRLR\n",
+		want:  []string{"1 FAMC @F1@\n2 PEDI birth\n2 STAT challenged\n"},
+	},
+	{
+		name: "FAMC STAT 7.0",
+		input: head1066v70 + "0 @I1@ INDI\n1 FAMC @F1@\n2 PEDI BIRTH\n2 STAT CHALLENGED\n3 PHRASE Disputed by cousin\n" +
+			"0 @F1@ FAM\n1 CHIL @I1@\n0 TRLR\n",
+		want: []string{"1 FAMC @F1@\n2 PEDI BIRTH\n2 STAT CHALLENGED\n3 PHRASE Disputed by cousin\n"},
+	},
+}
+
+// TestTypedAccess1066DroppedForVersion: a structure written from a typed
+// field is dropped for an output version whose grammar lacks it.
+func TestTypedAccess1066DroppedForVersion(t *testing.T) {
+	tests := []struct {
+		name    string
+		version gedcom.Version
+		recType gedcom.RecordType
+		entity  any
+		absent  string
+	}{
+		{"FAMC STAT in 5.5", gedcom.Version55, gedcom.RecordTypeIndividual,
+			&gedcom.Individual{ChildInFamilies: []gedcom.FamilyLink{{FamilyXRef: "@F1@", Status: "proven"}}}, "STAT"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := &gedcom.Document{Records: []*gedcom.Record{{XRef: "@R1@", Type: tt.recType, Entity: tt.entity}}}
+			out, _ := encodeDecode(t, doc, tt.version)
+			if hasTagLine(out, tt.absent) {
+				t.Errorf("%s output writes %s:\n%s", tt.version, tt.absent, out)
+			}
+		})
+	}
 }
 
 // TestTypedAccess1066EntityRoundTrip: decode -> entity-encode -> decode

@@ -1133,11 +1133,14 @@ func cloneFamilyLinks(links []FamilyLink) []FamilyLink {
 		return nil
 	}
 	copied := make([]FamilyLink, len(links))
-	for i, link := range links {
+	for i := range links {
+		link := &links[i]
 		copied[i] = FamilyLink{
 			FamilyXRef:     link.FamilyXRef,
 			Pedigree:       link.Pedigree,
 			PedigreePhrase: link.PedigreePhrase,
+			Status:         link.Status,
+			StatusPhrase:   link.StatusPhrase,
 			NoteXRefs:      cloneStringSlice(link.NoteXRefs),
 			InlineNotes:    cloneStringSlice(link.InlineNotes),
 		}
