@@ -93,8 +93,10 @@ for the structure, not that the structure is dropped: every line is kept in
 whether the decoder understands it or not. That is a statement about decoding.
 Whether the encoder writes those raw tags back out is a different question with a
 different answer — see `+"`byte_roundtrip_test.go`"+`, which enumerates where it does
-not. This report measures the decoder alone; the encoder, validator and converter
-are not exercised here.
+not. This report measures the decoder alone. `+"`TestSpecPaths`"+` runs documents
+generated from the same tables -- every context path, every enumeration value,
+grammar payload variants -- through the encoder, validator and converter; see
+[testing.md](../testing.md#spec-generated-path-sweep).
 
 ## What the numbers do not say
 

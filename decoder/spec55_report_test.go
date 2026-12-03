@@ -180,8 +180,10 @@ line removed. It decodes both and reads three signals:
 A `+"`raw`"+` status means there is no typed field for the structure, not that the
 structure is dropped: every line is kept in `+"`Record.Tags`"+` under
 [ADR 0003](../decisions/0003-lossless-dual-storage.md), whether the decoder
-understands it or not. This report measures the decoder alone; the encoder,
-validator and converter are not exercised here.
+understands it or not. This report measures the decoder alone. `+"`TestSpecPaths`"+`
+runs documents generated from the same tables -- every context path, every
+enumeration value, grammar payload variants -- through the encoder, validator
+and converter; see [testing.md](../testing.md#spec-generated-path-sweep).
 
 ## Structure names
 
