@@ -35,7 +35,7 @@ authoritative for them.
 | **ANSEL decoding** | Yes | No | No | No | No (ANSEL bytes are accepted, not converted) |
 | **UTF-16** | Yes | No | No | No | No |
 | **Direct dependencies** | 1 (`golang.org/x/text`) | 6 | 1 (`go-cmp`) | 4 | 1 |
-| **Latest release** | v3.13.0 (Nov 2026) | v39.6.0 (Nov 2023) | v0.2.20 (May 2026) | v0.1.2 (Aug 2023) | v1.0.1 (tag) |
+| **Latest release** | [Releases](https://github.com/cacack/gedcom-go/releases) | v39.6.0 (Nov 2023) | v0.2.20 (May 2026) | v0.1.2 (Aug 2023) | v1.0.1 (tag) |
 | **Stars** | 7 | 124 | 41 | 8 | 2 |
 
 **Analysis:**
