@@ -44,6 +44,24 @@ func TestIdentifiersRoundTripThrough70(t *testing.T) {
 	}
 }
 
+// TestIdentifierExtensionsRoundTripThrough70 pins that a 5.x identifier's own
+// extension structures survive the round trip: the upgrade carries them onto
+// the EXID beside its TYPE, and the downgrade restores the tag with them
+// (found by the whole-document round trip of #1089).
+func TestIdentifierExtensionsRoundTripThrough70(t *testing.T) {
+	const lines = "1 RIN 1\n2 _CTAG Custom tag on the record ID\n"
+	src := "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n" +
+		"0 @I1@ INDI\n1 NAME John /Doe/\n" + lines + "0 TRLR\n"
+	_, _, up := convertText(t, src, gedcom.Version70)
+	_, report, down := convertText(t, up, gedcom.Version551)
+	if !strings.Contains(down, "1 NAME John /Doe/\n"+lines) {
+		t.Errorf("RIN and its extension not restored:\n%s", down)
+	}
+	if hasDataLoss(report, "EXID tags", "@I1@") {
+		t.Errorf("EXID reported as data loss: %+v", report.DataLoss)
+	}
+}
+
 // TestEXIDToIdentifiers covers which EXIDs map back and which are left for the
 // data-loss sweep, the issue's second criterion among them.
 func TestEXIDToIdentifiers(t *testing.T) {
@@ -72,6 +90,10 @@ func TestEXIDToIdentifiers(t *testing.T) {
 		{"two TYPEs", "1 EXID 1\n2 TYPE " + afn + "\n2 TYPE " + afn, ""},
 		{"extra subordinate", "1 EXID 1\n2 TYPE " + afn + "\n2 NOTE kept", ""},
 		{"nested under TYPE", "1 EXID 1\n2 TYPE " + afn + "\n3 NOTE kept", ""},
+		{"extension under TYPE", "1 EXID 1\n2 TYPE " + afn + "\n3 _X kept", ""},
+		// Extension structures beside the TYPE go back under the tag.
+		{"extension beside TYPE", "1 EXID 9\n2 TYPE " + rin + "\n2 _CTAG mine\n3 _SUB deeper", "1 RIN 9\n2 _CTAG mine\n3 _SUB deeper\n"},
+		{"extension before TYPE", "1 EXID 9\n2 _CTAG mine\n2 TYPE " + rin, "1 RIN 9\n2 _CTAG mine\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
