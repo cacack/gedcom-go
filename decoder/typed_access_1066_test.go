@@ -115,6 +115,65 @@ func TestSubmitterContactAndMediaTyped(t *testing.T) {
 	}
 }
 
+func TestInlineNoteDetailsTyped(t *testing.T) {
+	tests := []struct {
+		name, input string
+		want        []*gedcom.InlineNoteDetail
+	}{
+		{
+			name: "5.5 SOUR",
+			input: head55 + "0 @F1@ FAM\n1 NOTE Plain\n1 NOTE Cited\n2 CONT second line\n2 SOUR @S1@\n3 PAGE 12\n" +
+				"0 @S1@ SOUR\n0 TRLR\n",
+			want: []*gedcom.InlineNoteDetail{nil, {SourceCitations: []*gedcom.SourceCitation{{SourceXRef: "@S1@", Page: "12"}}}},
+		},
+		{
+			name: "7.0 MIME LANG TRAN SOUR",
+			input: head70 + "0 @F1@ FAM\n1 NOTE <b>Bold</b>\n2 MIME text/html\n2 LANG en\n2 TRAN Gras\n3 LANG fr\n" +
+				"2 SOUR @S1@\n0 @S1@ SOUR\n0 TRLR\n",
+			want: []*gedcom.InlineNoteDetail{{
+				MIME: "text/html", Language: "en",
+				Translations:    []*gedcom.SharedNoteTranslation{{Value: "Gras", Language: "fr"}},
+				SourceCitations: []*gedcom.SourceCitation{{SourceXRef: "@S1@"}},
+			}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc, err := Decode(strings.NewReader(tt.input))
+			if err != nil {
+				t.Fatalf("Decode() error = %v", err)
+			}
+			got := doc.GetFamily("@F1@").InlineNoteDetails
+			if len(got) != len(tt.want) {
+				t.Fatalf("InlineNoteDetails = %+v, want %+v", got, tt.want)
+			}
+			for i := range got {
+				if (got[i] == nil) != (tt.want[i] == nil) {
+					t.Fatalf("InlineNoteDetails[%d] = %+v, want %+v", i, got[i], tt.want[i])
+				}
+				if got[i] == nil {
+					continue
+				}
+				if got[i].MIME != tt.want[i].MIME || got[i].Language != tt.want[i].Language ||
+					!reflect.DeepEqual(got[i].Translations, tt.want[i].Translations) ||
+					len(got[i].SourceCitations) != len(tt.want[i].SourceCitations) ||
+					got[i].SourceCitations[0].SourceXRef != tt.want[i].SourceCitations[0].SourceXRef ||
+					got[i].SourceCitations[0].Page != tt.want[i].SourceCitations[0].Page {
+					t.Errorf("InlineNoteDetails[%d] = %+v, want %+v", i, got[i], tt.want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestIndividualInlineNoteCitationTyped(t *testing.T) {
+	indi := decodeIndividual(t, head70+"0 @I1@ INDI\n1 NOTE Cited\n2 SOUR @S1@\n0 @S1@ SOUR\n0 TRLR\n")
+	if len(indi.InlineNoteDetails) != 1 || len(indi.InlineNoteDetails[0].SourceCitations) != 1 ||
+		indi.InlineNoteDetails[0].SourceCitations[0].SourceXRef != "@S1@" {
+		t.Errorf("InlineNoteDetails = %+v, want the note's citation of @S1@", indi.InlineNoteDetails)
+	}
+}
+
 func TestFamilyLinkStatusTyped(t *testing.T) {
 	tests := []struct {
 		name, input    string

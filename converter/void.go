@@ -178,6 +178,7 @@ func (p *voidPruner) individual(i *gedcom.Individual) {
 		}
 	}
 	i.NoteXRefs = p.strings(i.NoteXRefs)
+	p.inlineNoteDetails(i.InlineNoteDetails)
 	if i.SexDetail != nil {
 		i.SexDetail.NoteXRefs = p.strings(i.SexDetail.NoteXRefs)
 		i.SexDetail.SourceCitations = p.citations(i.SexDetail.SourceCitations)
@@ -214,6 +215,7 @@ func (p *voidPruner) family(f *gedcom.Family) {
 		f.ChildExtensions[k].Tags = p.tags(f.ChildExtensions[k].Tags)
 	}
 	f.NoteXRefs = p.strings(f.NoteXRefs)
+	p.inlineNoteDetails(f.InlineNoteDetails)
 	f.Associations = p.associations(f.Associations)
 	f.SourceCitations = p.citations(f.SourceCitations)
 	f.Media = p.mediaLinks(f.Media)
@@ -283,6 +285,14 @@ func (p *voidPruner) familyLinks(links []gedcom.FamilyLink) []gedcom.FamilyLink 
 		links[k].NoteXRefs = p.strings(links[k].NoteXRefs)
 	}
 	return links
+}
+
+func (p *voidPruner) inlineNoteDetails(details []*gedcom.InlineNoteDetail) {
+	for _, d := range details {
+		if d != nil {
+			d.SourceCitations = p.citations(d.SourceCitations)
+		}
+	}
 }
 
 func (p *voidPruner) associations(assocs []*gedcom.Association) []*gedcom.Association {

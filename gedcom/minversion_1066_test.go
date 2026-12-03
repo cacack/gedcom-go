@@ -26,6 +26,10 @@ func TestRequiresGEDCOM7_1066Fields(t *testing.T) {
 			Entity: &Submitter{Fax: []string{"1"}, Website: []string{"w"}, Media: []*MediaLink{{MediaXRef: "@O1@"}}}}}}, false},
 		{"SUBM OBJE with a CROP", &Document{Records: []*Record{{Type: RecordTypeSubmitter,
 			Entity: &Submitter{Media: []*MediaLink{{MediaXRef: "@O1@", Crop: &CropRegion{Top: 1}}}}}}}, true},
+		{"family inline NOTE LANG", &Document{Records: []*Record{{Type: RecordTypeFamily,
+			Entity: &Family{InlineNotes: []string{"n"}, InlineNoteDetails: []*InlineNoteDetail{{Language: "en"}}}}}}, true},
+		{"inline NOTE SOUR", indiDoc(&Individual{InlineNotes: []string{"n"},
+			InlineNoteDetails: []*InlineNoteDetail{{SourceCitations: []*SourceCitation{{SourceXRef: "@S1@"}}}}}), true},
 		{"ANCI and DESI", indiDoc(&Individual{AncestorInterestXRefs: []string{"@U1@"}, DescendantInterestXRefs: []string{"@U1@"}}), false},
 	}
 	for _, tt := range tests {

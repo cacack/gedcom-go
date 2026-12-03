@@ -222,20 +222,21 @@ func (f *Family) Clone() *Family {
 	}
 
 	copied := &Family{
-		XRef:            f.XRef,
-		Restriction:     f.Restriction,
-		Husband:         f.Husband,
-		HusbandPhrase:   f.HusbandPhrase,
-		Wife:            f.Wife,
-		WifePhrase:      f.WifePhrase,
-		Children:        cloneStringSlice(f.Children),
-		ChildLinks:      cloneChildLinks(f.ChildLinks),
-		ChildExtensions: cloneChildExtensions(f.ChildExtensions),
-		NoteXRefs:       cloneStringSlice(f.NoteXRefs),
-		InlineNotes:     cloneStringSlice(f.InlineNotes),
-		RefNumbers:      cloneRefNumbers(f.RefNumbers),
-		UIDs:            cloneStringSlice(f.UIDs),
-		ExternalIDs:     cloneExternalIDs(f.ExternalIDs),
+		XRef:              f.XRef,
+		Restriction:       f.Restriction,
+		Husband:           f.Husband,
+		HusbandPhrase:     f.HusbandPhrase,
+		Wife:              f.Wife,
+		WifePhrase:        f.WifePhrase,
+		Children:          cloneStringSlice(f.Children),
+		ChildLinks:        cloneChildLinks(f.ChildLinks),
+		ChildExtensions:   cloneChildExtensions(f.ChildExtensions),
+		NoteXRefs:         cloneStringSlice(f.NoteXRefs),
+		InlineNotes:       cloneStringSlice(f.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(f.InlineNoteDetails),
+		RefNumbers:        cloneRefNumbers(f.RefNumbers),
+		UIDs:              cloneStringSlice(f.UIDs),
+		ExternalIDs:       cloneExternalIDs(f.ExternalIDs),
 	}
 
 	if f.Events != nil {
@@ -1251,9 +1252,10 @@ func cloneInlineNoteDetails(details []*InlineNoteDetail) []*InlineNoteDetail {
 			continue
 		}
 		copied[k] = &InlineNoteDetail{
-			MIME:         d.MIME,
-			Language:     d.Language,
-			Translations: cloneSharedNoteTranslations(d.Translations),
+			MIME:            d.MIME,
+			Language:        d.Language,
+			Translations:    cloneSharedNoteTranslations(d.Translations),
+			SourceCitations: cloneSourceCitations(d.SourceCitations),
 		}
 	}
 	return copied

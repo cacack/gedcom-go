@@ -179,11 +179,11 @@ specification PDFs, which is described in
 
 | Status | 5.5 | Share | 5.5.1 | Share | Meaning |
 |--------|------:|------:|------:|------:|---------|
-| typed | 943 | 94.5% | 1260 | 95.7% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 945 | 94.7% | 1260 | 95.7% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
 | raw (accepted) | 48 | 4.8% | 54 | 4.1% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 0 | 0.0% | 0 | 0.0% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
-| raw (undiagnosed) | 7 | 0.7% | 2 | 0.2% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
+| raw (undiagnosed) | 5 | 0.5% | 2 | 0.2% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 | **total** | **998** | 100.0% | **1316** | 100.0% | |
 
 ### By top-level structure
@@ -193,7 +193,7 @@ pairs under it reach the typed model.
 
 | Level 0 | 5.5 typed / total | 5.5.1 typed / total |
 |---------|----------------:|----------------:|
-| `FAM` | 221 / 254 | 295 / 324 |
+| `FAM` | 223 / 254 | 295 / 324 |
 | `HEAD` | 20 / 28 | 25 / 33 |
 | `INDI` | 621 / 625 | 843 / 855 |
 | `NOTE` | 8 / 9 | 8 / 9 |
@@ -252,6 +252,16 @@ claims to describe.
 | 5.5 | `SUBMISSION_RECORD` | `n @XREF:SUBN@ SUBN {1:1]` | the cross-reference is written without its angle brackets | read as @<XREF:SUBN>@ |
 | 5.5.1 | `SUBMISSION_RECORD` | `n @XREF:SUBN@ SUBN {1:1}` | the cross-reference is written without its angle brackets | read as @<XREF:SUBN>@ |
 | 5.5.1 | `SUBMITTER_RECORD` | `+1 <<ADDRESS_STRUCTURE >> {0:1}* p.31` | the substructure name has a stray space before ">>" | read as <<ADDRESS_STRUCTURE>> |
+
+## Decided to stay raw
+
+Rows that are raw by decision rather than for want of work. Each links here.
+
+- `SOURCE_CITATION.SOUR` beneath a `NOTE_STRUCTURE.NOTE` pointer (5.5 only): 5.5 alone lets a pointer to a note record carry citations; 5.5.1 dropped them and 7.0 never had
+  them. A typed home would be a citation list per pointer, kept in step with `NoteXRefs` on every
+  note owner, for a structure no file in this repository's testdata carries. The citations beneath
+  an inline note are typed (`InlineNoteDetail.SourceCitations`); these stay in `Record.Tags`
+  ([ADR 0003](../decisions/0003-lossless-dual-storage.md)) ([#1066](https://github.com/cacack/gedcom-go/issues/1066)).
 
 ## Inventory
 
@@ -2169,8 +2179,8 @@ Measured at `FAM.NOTE` in 5.5.
 
 | Tag | Structure | 5.5 | 5.5.1 | Cardinality |
 |-----|-----------|--------|--------|-------------|
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (undiagnosed) | — | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (undiagnosed) | — | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | raw (undiagnosed) ([decided](#decided-to-stay-raw)) | — | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (undiagnosed) ([decided](#decided-to-stay-raw)) | — | `{0:M}` |
 
 ### `NOTE_STRUCTURE.NOTE#2`
 
@@ -2180,8 +2190,8 @@ Measured at `FAM.NOTE` in 5.5, 5.5.1.
 |-----|-----------|--------|--------|-------------|
 | `CONC` | `NOTE_STRUCTURE.NOTE#2.CONC` | typed | typed | `{0:M}` |
 | `CONT` | `NOTE_STRUCTURE.NOTE#2.CONT` | typed | typed | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (undiagnosed) | — | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (undiagnosed) | — | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | typed | — | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | typed | — | `{0:M}` |
 
 ### `PERSONAL_NAME_STRUCTURE.NAME`
 

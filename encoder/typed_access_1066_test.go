@@ -98,6 +98,18 @@ var typedAccess1066Cases = []typedAccess1066Case{
 			"0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM image/jpeg\n0 TRLR\n",
 		want: []string{"1 FAX 556\n1 WWW https://example.invalid\n1 OBJE @O1@\n2 TITL Portrait\n"},
 	},
+	{
+		name: "inline NOTE SOUR 5.5",
+		input: head1066v55 + "0 @I1@ INDI\n1 NOTE Cited\n2 SOUR @S1@\n3 PAGE 12\n" +
+			"0 @F1@ FAM\n1 NOTE Plain\n1 NOTE Cited\n2 CONT second line\n2 SOUR @S1@\n0 @S1@ SOUR\n0 TRLR\n",
+		want: []string{"1 NOTE Cited\n2 SOUR @S1@\n3 PAGE 12\n", "1 NOTE Plain\n1 NOTE Cited\n2 CONT second line\n2 SOUR @S1@\n"},
+	},
+	{
+		name: "family inline NOTE MIME LANG TRAN SOUR 7.0",
+		input: head1066v70 + "0 @F1@ FAM\n1 NOTE Plain\n1 NOTE <b>Bold</b>\n2 MIME text/html\n2 LANG en\n2 TRAN Gras\n3 LANG fr\n" +
+			"2 SOUR @S1@\n3 PAGE 12\n0 @S1@ SOUR\n0 TRLR\n",
+		want: []string{"1 NOTE Plain\n1 NOTE <b>Bold</b>\n2 MIME text/html\n2 LANG en\n2 TRAN Gras\n3 LANG fr\n2 SOUR @S1@\n3 PAGE 12\n"},
+	},
 }
 
 // TestTypedAccess1066DroppedForVersion: a structure written from a typed
@@ -116,6 +128,9 @@ func TestTypedAccess1066DroppedForVersion(t *testing.T) {
 			&gedcom.Individual{LDSOrdinances: []*gedcom.LDSOrdinance{{Type: gedcom.LDSInitiatory, Temple: "SLAKE"}}}, "INIL"},
 		{"FAM ASSO in 5.5.1", gedcom.Version551, gedcom.RecordTypeFamily,
 			&gedcom.Family{Associations: []*gedcom.Association{{IndividualXRef: "@I1@", Role: "WITN"}}}, "ASSO"},
+		{"inline NOTE SOUR in 5.5.1", gedcom.Version551, gedcom.RecordTypeFamily,
+			&gedcom.Family{InlineNotes: []string{"Cited"}, InlineNoteDetails: []*gedcom.InlineNoteDetail{{
+				SourceCitations: []*gedcom.SourceCitation{{SourceXRef: "@S1@"}}}}}, "SOUR"},
 		{"INIL in 5.5", gedcom.Version55, gedcom.RecordTypeIndividual,
 			&gedcom.Individual{LDSOrdinances: []*gedcom.LDSOrdinance{{Type: gedcom.LDSInitiatory, Temple: "SLAKE"}}}, "INIL"},
 	}

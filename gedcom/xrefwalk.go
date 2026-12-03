@@ -513,6 +513,7 @@ func walkIndividual(i *Individual, cb refCallback) {
 		walkPersonalName(n, cb)
 	}
 	walkNotes(i.NoteXRefs, cb)
+	walkInlineNoteDetails(i.InlineNoteDetails, cb)
 	if i.SexDetail != nil {
 		walkNotes(i.SexDetail.NoteXRefs, cb)
 		walkCitations(i.SexDetail.SourceCitations, cb)
@@ -560,6 +561,7 @@ func walkFamily(f *Family, cb refCallback) {
 		}
 	}
 	walkNotes(f.NoteXRefs, cb)
+	walkInlineNoteDetails(f.InlineNoteDetails, cb)
 	walkAssociations(f.Associations, cb)
 	walkCitations(f.SourceCitations, cb)
 	walkMediaLinks(f.Media, cb)
@@ -760,6 +762,15 @@ func walkStrings(ss []string, cb refCallback) {
 // reference.
 func walkNotes(noteXRefs []string, cb refCallback) {
 	walkStrings(noteXRefs, cb)
+}
+
+// walkInlineNoteDetails visits the citations beneath inline notes.
+func walkInlineNoteDetails(details []*InlineNoteDetail, cb refCallback) {
+	for _, d := range details {
+		if d != nil {
+			walkCitations(d.SourceCitations, cb)
+		}
+	}
 }
 
 // walkAssociations visits an ASSO structure's pointer to the associated

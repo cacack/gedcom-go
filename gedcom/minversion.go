@@ -44,8 +44,8 @@ import "slices"
 //     Language, Translations)
 //   - TIME beneath an event, attribute or LDS ordinance DATE or SDATE
 //     (DateTime, SortDateTime)
-//   - MIME, LANG and TRAN beneath an individual's inline NOTE
-//     (Individual.InlineNoteDetails)
+//   - MIME, LANG, TRAN and SOUR beneath an individual's or family's inline
+//     NOTE (InlineNoteDetails); 5.5 has the SOUR, but 5.5.1 does not
 //   - repeated name pieces (PersonalName.AdditionalGiven and its siblings),
 //     since 5.5.1 allows one of each
 //
@@ -176,10 +176,11 @@ func placeRequiresGEDCOM7(p *PlaceDetail) bool {
 }
 
 // inlineNoteDetailsRequireGEDCOM7 reports whether any inline note carries a
-// MIME, LANG or TRAN, all 7.0-only.
+// MIME, LANG or TRAN, all 7.0-only, or a SOUR, which 5.5 has too but 5.5.1
+// does not.
 func inlineNoteDetailsRequireGEDCOM7(details []*InlineNoteDetail) bool {
 	for _, d := range details {
-		if d != nil && (d.MIME != "" || d.Language != "" || len(d.Translations) > 0) {
+		if d != nil && (d.MIME != "" || d.Language != "" || len(d.Translations) > 0 || len(d.SourceCitations) > 0) {
 			return true
 		}
 	}
@@ -234,6 +235,7 @@ func familyRequiresGEDCOM7(f *Family) bool {
 		return false
 	}
 	if len(f.ExternalIDs) > 0 || f.CreationDate != nil || len(f.Associations) > 0 ||
+		inlineNoteDetailsRequireGEDCOM7(f.InlineNoteDetails) ||
 		f.HusbandPhrase != "" || f.WifePhrase != "" || mediaLinksRequireGEDCOM7(f.Media) ||
 		ldsOrdinancesRequireGEDCOM7(f.LDSOrdinances) || citationsRequireGEDCOM7(f.SourceCitations) {
 		return true

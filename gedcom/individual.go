@@ -76,8 +76,8 @@ type Individual struct {
 	// (1 NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
 
-	// InlineNoteDetails holds the GEDCOM 7.0 substructures of the inline
-	// notes (MIME, LANG and TRAN): InlineNoteDetails[i] describes
+	// InlineNoteDetails holds the substructures of the inline notes (the
+	// 7.0 MIME, LANG and TRAN, and SOUR): InlineNoteDetails[i] describes
 	// InlineNotes[i]. It is nil when no inline note has any; otherwise an
 	// entry is nil, or absent past the end, for a note without them. An entry
 	// past the end of InlineNotes is not written. Keep the two slices in step

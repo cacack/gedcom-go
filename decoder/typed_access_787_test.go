@@ -115,6 +115,8 @@ func TestInlineNoteDetails(t *testing.T) {
 				{Value: "Ligne une", Language: "fr"},
 				{Value: "<p>Zeile eins</p>", MIME: "text/html", Language: "de"},
 			},
+			// Typed since #1066.
+			SourceCitations: []*gedcom.SourceCitation{{SourceXRef: "@S1@"}},
 		},
 	}
 	if !reflect.DeepEqual(indi.InlineNoteDetails, want) {

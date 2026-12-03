@@ -90,9 +90,9 @@ Strict mode (`DecodeOptions{StrictMode: true}`) disables recovery and returns th
 
 | Version | Decoding | Typed coverage | Notes |
 |---------|----------|----------------|-------|
-| GEDCOM 5.5 | Every readable line preserved | [943 of 998 structures](docs/reference/gedcom-5.5-coverage.md) (94.5%) | Legacy format |
+| GEDCOM 5.5 | Every readable line preserved | [945 of 998 structures](docs/reference/gedcom-5.5-coverage.md) (94.7%) | Legacy format |
 | GEDCOM 5.5.1 | Every readable line preserved | [1,260 of 1,316 structures](docs/reference/gedcom-5.5-coverage.md) (95.7%) | Most common format |
-| GEDCOM 7.0 | Every readable line preserved | [1,349 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (97.1%) | Latest standard |
+| GEDCOM 7.0 | Every readable line preserved | [1,353 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (97.4%) | Latest standard |
 
 - Automatic version detection from header (GEDCOM 7 patch and minor versions such as `VERS 7.0.14` or `7.1` detect as 7.0, with `Header.DeclaredVersion` keeping `7.1`; vendor spellings `5.51`, `551`, `5.5.5`, `55`, `7` and a version followed by text such as `5.5.1 (GEDCOM)` read as the version they mean, with an `INVALID_VALUE` diagnostic on `GEDC.VERS`; a `0 @X1@ HEAD` record is not the header and never sets the version)
 - Heuristic-based detection for malformed headers
@@ -111,7 +111,7 @@ parsing table above, which says which shapes those are.
 **Typed coverage.** How much of a version reaches typed fields rather than raw
 tags. All three versions are measured, not estimated. Every structure each
 specification defines, in every context it defines it, is derived by decoding a
-document built for it: 1,349 of 7.0's structures reach the typed model, 943 of
+document built for it: 1,353 of 7.0's structures reach the typed model, 945 of
 5.5's, and 1,260 of 5.5.1's.
 The reports say which, and why the rest do not —
 [gedcom-7-coverage.md](docs/reference/gedcom-7-coverage.md) and
@@ -174,8 +174,8 @@ uses any 7.0-only feature the library models: `SCHMA`, `SNOTE` records, `EXID`,
 `TEXT.MIME`/`LANG`, `EVEN`/`ROLE` `PHRASE`, `DATA.DATE` `TIME`/`PHRASE` and
 media `CROP`, `PLAC` `EXID`, `LANG` and `TRAN`, `TIME` beneath an event,
 attribute or LDS ordinance `DATE` or `SDATE`, any substructure under an LDS ordinance `PLAC`,
-repeated name pieces, and the `MIME`/`LANG`/`TRAN`
-of an individual's inline `NOTE`. INT (interpreted) dates and non-Gregorian calendars are **not** 7.0
+repeated name pieces, and the `MIME`/`LANG`/`TRAN`/`SOUR`
+of an individual's or family's inline `NOTE` (5.5 has the `SOUR`, 5.5.1 does not). INT (interpreted) dates and non-Gregorian calendars are **not** 7.0
 triggers — both are valid in 5.5.1.
 
 ## Vendor Detection
@@ -1192,9 +1192,11 @@ for _, m := range d.Modified {
   `SNOTE @VOID@` is a void pointer in `NoteXRefs` (`SharedNoteXRefs` on a
   MediaObject), written back as `SNOTE @VOID@`; in 5.5/5.5.1, where `@VOID@`
   is an ordinary identifier, `NOTE @VOID@` is likewise a pointer.
-- GEDCOM 7.0 `MIME`, `LANG` and `TRAN` beneath an individual's inline notes:
-  `Individual.InlineNoteDetails[i]` (`InlineNoteDetail`) describes
-  `InlineNotes[i]`
+- GEDCOM 7.0 `MIME`, `LANG` and `TRAN`, and the `SOUR` citations 5.5 and 7.0
+  allow, beneath an individual's or family's inline notes:
+  `InlineNoteDetails[i]` (`InlineNoteDetail`) describes `InlineNotes[i]`;
+  5.5.1 output drops the citations. The 5.5 citations beneath a `NOTE`
+  pointer stay in `Record.Tags` by decision (see the 5.5 coverage report)
 - `AllNotes(doc)` helper returns inline note text plus the resolved text of
   any shared notes referenced by XRef; also available on `Event` and
   `Attribute`

@@ -1585,7 +1585,11 @@ func parseFamily(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 			fam.SourceCitations = append(fam.SourceCitations, cite)
 
 		case "NOTE", "SNOTE":
+			inline := len(fam.InlineNotes)
 			fam.NoteXRefs, fam.InlineNotes = appendRecordNote(record.Tags, i, fam.NoteXRefs, fam.InlineNotes, collector)
+			if len(fam.InlineNotes) > inline {
+				fam.InlineNoteDetails = appendInlineNoteDetail(fam.InlineNoteDetails, inline, record.Tags, i, collector)
+			}
 
 		case "OBJE":
 			link := parseMediaLink(record.Tags, i, tag.Level, collector)
@@ -2171,7 +2175,7 @@ func appendInlineNoteDetail(
 	baseLevel := tags[noteIdx].Level
 	for i := noteIdx + 1; i < len(tags) && tags[i].Level > baseLevel; i++ {
 		tag := tags[i]
-		if tag.Level != baseLevel+1 || (tag.Tag != "MIME" && tag.Tag != "LANG" && tag.Tag != "TRAN") {
+		if tag.Level != baseLevel+1 || (tag.Tag != "MIME" && tag.Tag != "LANG" && tag.Tag != "TRAN" && tag.Tag != "SOUR") {
 			continue
 		}
 		if detail == nil {
@@ -2184,6 +2188,8 @@ func appendInlineNoteDetail(
 			detail.Language = collector.text(tag.Value)
 		case "TRAN":
 			detail.Translations = append(detail.Translations, parseSharedNoteTranslation(tags, i, collector))
+		case "SOUR":
+			detail.SourceCitations = append(detail.SourceCitations, parseSourceCitation(tags, i, tag.Level, collector))
 		}
 	}
 	if detail == nil {

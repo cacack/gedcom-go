@@ -109,9 +109,9 @@ func notesToTags(noteXRefs, inlineNotes []string, level int, opts *EncodeOptions
 	return notesWithDetailsToTags(noteXRefs, inlineNotes, nil, level, opts)
 }
 
-// notesWithDetailsToTags is notesToTags for an owner that types the GEDCOM 7.0
+// notesWithDetailsToTags is notesToTags for an owner that types the
 // substructures of its inline notes: details[i], when present, writes the
-// MIME, LANG and TRAN lines beneath InlineNotes[i]. An entry past the end of
+// MIME, LANG, TRAN and SOUR lines beneath InlineNotes[i]. An entry past the end of
 // inlineNotes has no note to qualify and is not written.
 func notesWithDetailsToTags(
 	noteXRefs, inlineNotes []string, details []*gedcom.InlineNoteDetail, level int, opts *EncodeOptions,
@@ -129,9 +129,10 @@ func notesWithDetailsToTags(
 	return tags
 }
 
-// inlineNoteDetailToTags writes an inline note's MIME, LANG and TRAN lines at
-// level, in the order GEDCOM 7.0's NOTE_STRUCTURE gives them. A nil detail
-// writes nothing.
+// inlineNoteDetailToTags writes an inline note's MIME, LANG, TRAN and SOUR
+// lines at level, in the order GEDCOM 7.0's NOTE_STRUCTURE gives them. The
+// citations are dropped for 5.5.1 output, which defines no SOUR beneath a
+// NOTE. A nil detail writes nothing.
 func inlineNoteDetailToTags(detail *gedcom.InlineNoteDetail, level int, opts *EncodeOptions) []*gedcom.Tag {
 	if detail == nil {
 		return nil
@@ -139,6 +140,11 @@ func inlineNoteDetailToTags(detail *gedcom.InlineNoteDetail, level int, opts *En
 	tags := appendTextQualifiers(nil, detail.MIME, detail.Language, level, opts)
 	for _, tran := range detail.Translations {
 		tags = append(tags, sharedNoteTranslationToTags(tran, level, opts)...)
+	}
+	if !opts.outputIs(gedcom.Version551) {
+		for _, cite := range detail.SourceCitations {
+			tags = append(tags, sourceCitationToTags(cite, level, opts)...)
+		}
 	}
 	return tags
 }
@@ -401,7 +407,7 @@ func familyToTags(fam *gedcom.Family, opts *EncodeOptions) []*gedcom.Tag {
 	}
 
 	// Notes (level 1) - NOTE (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(fam.NoteXRefs, fam.InlineNotes, 1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(fam.NoteXRefs, fam.InlineNotes, fam.InlineNoteDetails, 1, opts)...)
 
 	// Media links (level 1) - OBJE
 	for _, media := range fam.Media {

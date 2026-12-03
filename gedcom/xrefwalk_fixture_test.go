@@ -31,6 +31,7 @@ func carrierTypeNames() map[string]bool {
 		"*gedcom.SourceData":             true,
 		"[]*gedcom.SourceRepositoryLink": true,
 		"[]*gedcom.Alias":                true,
+		"[]*gedcom.InlineNoteDetail":     true,
 		"[]*gedcom.Association":          true,
 		"[]*gedcom.Attribute":            true,
 		"[]*gedcom.Event":                true,
