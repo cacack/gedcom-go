@@ -565,31 +565,26 @@ func (m *childMerge) mergeGroup(b, c, pairs []int) {
 }
 
 // reorderGroup applies a change that reordered the structures of one group:
-// the current structures c, in their order, fill the places the group's raw
-// structures r held. byNow[k] is the baseline structure (an index into b)
-// current structure c[k] continues, merged from its own raw lines, or -1 for
-// one added, written from the typed fields. Places left over are emptied;
-// structures past the last place follow it.
+// the current structures c that continue a baseline one, in their order, fill
+// the places the group's raw structures r held, each merged from its own raw
+// lines. byNow[k] is the baseline structure (an index into b) current
+// structure c[k] continues, or -1 for one added: that one is written from the
+// typed fields and placed by its neighbors of every tag (see insertAdded), not
+// in a place of the group. Places left over are emptied.
 func (m *childMerge) reorderGroup(r, b, c, pairs, byNow []int) {
-	seq := make([][]*gedcom.Tag, len(c))
-	for k, j := range byNow {
+	k := 0
+	for ci, j := range byNow {
 		if j < 0 {
-			seq[k] = pick(m.now, c[k:k+1], m.parentLevel)
-		} else {
-			seq[k] = mergeNode(m.raw[pairs[j]], m.was[b[j]], m.now[c[k]])
+			m.added = append(m.added, c[ci])
+			continue
 		}
+		ri := r[k]
+		m.slots[ri].self = mergeNode(m.raw[pairs[j]], m.was[b[j]], m.now[c[ci]])
+		m.nowRaw[c[ci]] = ri // where c[ci] now is, for insertAdded
+		k++
 	}
-	for k, ri := range r {
-		m.slots[ri].self = nil
-		if k < len(seq) {
-			m.slots[ri].self = seq[k]
-			m.nowRaw[c[k]] = ri // where c[k] now is, for insertAdded
-		}
-	}
-	last := r[len(r)-1]
-	for k := len(r); k < len(seq); k++ {
-		m.slots[last].after = append(m.slots[last].after, seq[k]...)
-		m.nowRaw[c[k]] = last
+	for ; k < len(r); k++ {
+		m.slots[r[k]].self = nil
 	}
 }
 

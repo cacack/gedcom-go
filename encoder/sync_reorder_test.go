@@ -74,6 +74,18 @@ func TestSyncTagsReorderSameTag(t *testing.T) {
 		}, want)
 	})
 
+	t.Run("reorder with a structure added before another tag places it by its neighbors", func(t *testing.T) {
+		in := "0 @I1@ INDI\n1 RESI\n2 PLAC Alpha\n3 _X 1\n1 BIRT\n2 DATE 1900\n1 RESI\n2 PLAC Beta\n3 _X 2\n"
+		want := "0 @I1@ INDI\n1 RESI\n2 PLAC Beta\n3 _X 2\n1 RESI\n2 PLAC New\n" +
+			"1 BIRT\n2 DATE 1900\n1 RESI\n2 PLAC Alpha\n3 _X 1\n"
+		syncCase(t, in, func(doc *gedcom.Document) {
+			indi := doc.Individuals()[0]
+			e := indi.Events
+			added := &gedcom.Event{Type: "RESI", PlaceDetail: &gedcom.PlaceDetail{Name: "New"}}
+			indi.Events = []*gedcom.Event{e[2], added, e[1], e[0]}
+		}, want)
+	})
+
 	t.Run("reorder with a structure removed empties the last place", func(t *testing.T) {
 		in := "0 @I1@ INDI\n1 NAME A /One/\n2 _X 1\n1 SEX M\n1 NAME B /Two/\n2 _X 2\n1 NAME C /Three/\n2 _X 3\n"
 		want := "0 @I1@ INDI\n1 NAME C /Three/\n2 _X 3\n1 SEX M\n1 NAME A /One/\n2 _X 1\n"
@@ -160,14 +172,24 @@ func reverseWithin[T any](s []T, key func(T) string) {
 	}
 }
 
-// lineSet returns every record line of doc as level, tag, xref and value, sorted.
+// lineSet returns every record line of doc as its path from the record (each
+// ancestor's tag and value) and its own level, tag, xref and value, sorted. The
+// path makes a line moved under another structure count as lost.
 func lineSet(doc *gedcom.Document) []string {
 	var lines []string
 	for _, rec := range doc.Records {
+		var path []string // the lines above the current one, from level 1
 		for _, tag := range rec.Tags {
-			if tag != nil {
-				lines = append(lines, fmt.Sprintf("%s|%d|%s|%s|%s", rec.XRef, tag.Level, tag.Tag, tag.XRef, tag.Value))
+			if tag == nil {
+				continue
 			}
+			depth := max(tag.Level-1, 0)
+			if depth < len(path) {
+				path = path[:depth]
+			}
+			lines = append(lines, fmt.Sprintf("%s|%s|%d|%s|%s|%s",
+				rec.XRef, strings.Join(path, "/"), tag.Level, tag.Tag, tag.XRef, tag.Value))
+			path = append(path, tag.Tag+" "+tag.Value)
 		}
 	}
 	slices.Sort(lines)
@@ -186,7 +208,7 @@ func TestSyncTagsPermutationKeepsLines(t *testing.T) {
 	}
 	paths, _ := filepath.Glob("../testdata/*/*.ged")
 	more, _ := filepath.Glob("../testdata/*/*/*.ged")
-	permuted := 0
+	permuted, fullSynced, fullRefused := 0, 0, 0
 	for _, path := range append(paths, more...) {
 		if strings.Contains(path, "malformed") || filepath.Base(path) == "longsword.ged" {
 			continue
@@ -209,9 +231,13 @@ func TestSyncTagsPermutationKeepsLines(t *testing.T) {
 					case errors.Is(err, ErrSyncBaseline) || errors.Is(err, ErrLineBreak):
 						t.Skipf("fixture cannot be synced: %v", err)
 					case full && errors.Is(err, ErrSyncReorder):
+						fullRefused++
 						return
 					}
 					t.Fatalf("SyncTags: %v", err)
+				}
+				if full {
+					fullSynced++
 				}
 				after := lineSet(doc)
 				if missing := lostLines(before, after); len(missing) > 0 {
@@ -227,6 +253,11 @@ func TestSyncTagsPermutationKeepsLines(t *testing.T) {
 	}
 	if permuted == 0 {
 		t.Fatal("no fixture had a structure to permute")
+	}
+	// Neither outcome of a full reversal may be vacuous: some fixtures must
+	// sync it and some must be refused it.
+	if fullSynced == 0 || fullRefused == 0 {
+		t.Errorf("full reversal synced %d fixtures and refused %d; want both above 0", fullSynced, fullRefused)
 	}
 }
 
