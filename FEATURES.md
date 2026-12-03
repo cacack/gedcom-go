@@ -65,7 +65,7 @@ Each core operation exposes a dedicated options struct with safe defaults and an
 | `INVALID_XREF` | Cross-reference identifier that is malformed (contains a space in a document whose header does not declare GEDCOM 5.5 or 5.5.1, contains a tab or other whitespace in any version, or has no closing `@`) or that the grammar forbids where it appears (`0 @X1@ HEAD`, `0 @X1@ TRLR`) | Identifier recovered verbatim so the record and its subordinate lines survive; because nothing is invented, an unterminated `@I1` is stored as `@I1` and ordinary `@I1@` pointers elsewhere do not resolve to it. An XRef on `HEAD`/`TRLR`, well-formed or recovered (`0 @I1 HEAD`), makes the line an ordinary record (`Type` `"HEAD"`/`"TRLR"`, `Entity == nil`) instead of the document's header or trailer, so the real header is never overwritten. Reported but *not* recovered when a level-0 identifier has no usable record tag after it (`0 @I1@`, `0 @I 1@`, `0 @I1`): the line keeps its pre-existing parse, so the record survives, owning its subordinate lines, but with `Type` set to the identifier and an empty `XRef`, absent from `XRefMap` — see [compatibility.md](docs/governance/policies/compatibility.md#encoding-and-grammar-limitations). An identifier recovered on a level >= 1 line (`1 @I 1@ NOTE x`) is kept on the raw `gedcom.Tag.XRef` and re-encoded verbatim |
 | `BAD_LEVEL_JUMP` | Indentation skips one or more levels (e.g., `1 BIRT` → `4 DATE`) | Level clamped to `prev + 1` so the subordinate attaches to its natural parent |
 | `UNKNOWN_TAG` | Tag the document's version does not define (or one the decoder does not read where the grammar allows it, or a defined tag whose parent's tag allows it under another structure) in a record or the header, or a level-0 record type outside the standard set (`0 @X1@ FOO`, lower-case `0 @I1@ indi`); underscore-prefixed extension tags and records are not reported. Each tag name is reported line by line up to `MaxUnknownTagDiagnosticsPerTag` (10) times, then once more counting its remaining lines | Preserved in raw form (`Record.Tags`, `Header.Tags`); an unknown record keeps its `Type` as written, with no entity |
-| `MISPLACED_TAG` | A tag the document's GEDCOM version defines, under a parent no structure with that tag allows it under (`1 MARR` on `INDI`, `1 EMAIL` on a 5.5.1 `INDI`, `1 DATE` on an `OBJE` record); the message names the parent (`MARR is not allowed under INDI`). Parents are matched by tag, from the vendored specification tables. Capped per tag name like `UNKNOWN_TAG`, with its own allowance | Preserved in raw form (`Record.Tags`, `Header.Tags`); the fix is to move the line, not rename it |
+| `MISPLACED_TAG` | A tag the document's GEDCOM version defines, under a parent no structure with that tag allows it under (`1 MARR` on `INDI`, `1 EMAIL` on a 5.5.1 `INDI`, `1 DATE` on an `OBJE` record); the message names the parent (`MARR is not allowed under INDI`). Parents are matched by tag, from the vendored specification tables. Capped per tag name like `UNKNOWN_TAG`, with its own allowance | Preserved in raw form (`Record.Tags`, `Header.Tags`); the fix is to move the line, not rename it. A family event on an `INDI` (`1 MARR`, `1 DIV` and the rest) is also decoded into `Individual.Events`, so its date and place survive a typed rewrite |
 | `DUPLICATE_XREF` | A level-0 record redefines an XRef an earlier record defined (error). The one code the validator reports too, on the same line; `gedcomgo.WithoutDiagnosed` drops the repeat (see [decoding](docs/guides/decoding.md#diagnostics-and-validation-issues)) | Both records kept in `Records`; `XRefMap`, so every pointer, resolves to the first definition |
 | `INVALID_VALUE` | Value doesn't match the expected format | Raw value preserved |
 | `NONSTANDARD_DATE` | A `DATE` spelled out in English (`June 1880`, `about 1873`) instead of GEDCOM keywords; a warning naming the GEDCOM form it was read as (`read as "JUN 1880"`). See [Date Formats](#date-formats) | Parsed into `ParsedDate`; raw value preserved and written back unchanged |
@@ -91,8 +91,8 @@ Strict mode (`DecodeOptions{StrictMode: true}`) disables recovery and returns th
 | Version | Decoding | Typed coverage | Notes |
 |---------|----------|----------------|-------|
 | GEDCOM 5.5 | Every readable line preserved | [928 of 998 structures](docs/reference/gedcom-5.5-coverage.md) (93.0%) | Legacy format |
-| GEDCOM 5.5.1 | Every readable line preserved | [1,238 of 1,316 structures](docs/reference/gedcom-5.5-coverage.md) (94.1%) | Most common format |
-| GEDCOM 7.0 | Every readable line preserved | [1,315 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (94.7%) | Latest standard |
+| GEDCOM 5.5.1 | Every readable line preserved | [1,242 of 1,316 structures](docs/reference/gedcom-5.5-coverage.md) (94.4%) | Most common format |
+| GEDCOM 7.0 | Every readable line preserved | [1,320 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (95.0%) | Latest standard |
 
 - Automatic version detection from header (GEDCOM 7 patch and minor versions such as `VERS 7.0.14` or `7.1` detect as 7.0, with `Header.DeclaredVersion` keeping `7.1`; vendor spellings `5.51`, `551`, `5.5.5`, `55`, `7` and a version followed by text such as `5.5.1 (GEDCOM)` read as the version they mean, with an `INVALID_VALUE` diagnostic on `GEDC.VERS`; a `0 @X1@ HEAD` record is not the header and never sets the version)
 - Heuristic-based detection for malformed headers
@@ -111,8 +111,8 @@ parsing table above, which says which shapes those are.
 **Typed coverage.** How much of a version reaches typed fields rather than raw
 tags. All three versions are measured, not estimated. Every structure each
 specification defines, in every context it defines it, is derived by decoding a
-document built for it: 1,315 of 7.0's structures reach the typed model, 928 of
-5.5's, and 1,238 of 5.5.1's.
+document built for it: 1,320 of 7.0's structures reach the typed model, 928 of
+5.5's, and 1,242 of 5.5.1's.
 The reports say which, and why the rest do not —
 [gedcom-7-coverage.md](docs/reference/gedcom-7-coverage.md) and
 [gedcom-5.5-coverage.md](docs/reference/gedcom-5.5-coverage.md).
@@ -172,7 +172,8 @@ uses any 7.0-only feature the library models: `SCHMA`, `SNOTE` records, `EXID`,
 (`TRAN`), association `PHRASE` and the other typed `PHRASE` fields, media
 `CROP`, media-file `TRAN`, `SNOTE` references, on source citations
 `TEXT.MIME`/`LANG`, `EVEN`/`ROLE` `PHRASE`, `DATA.DATE` `TIME`/`PHRASE` and
-media `CROP`, `PLAC` `EXID`, any substructure under an LDS ordinance `PLAC`,
+media `CROP`, `PLAC` `EXID`, `LANG` and `TRAN`, `TIME` beneath an event,
+attribute or LDS ordinance `DATE` or `SDATE`, any substructure under an LDS ordinance `PLAC`,
 repeated name pieces, and the `MIME`/`LANG`/`TRAN`
 of an individual's inline `NOTE`. INT (interpreted) dates and non-Gregorian calendars are **not** 7.0
 triggers — both are valid in 5.5.1.
@@ -1093,7 +1094,7 @@ for _, m := range d.Modified {
 - Attributes (see Attributes section)
 - Family links (FAMC, FAMS) with per-link notes; pedigree types on FAMC
 - Associations (ASSO) with roles (`RELA`/`ROLE`) and the 5.5 record `TYPE` (`Association.RecordType`)
-- LDS ordinances (BAPL, CONL, ENDL, SLGC), with the status date (`STAT.DATE`, `StatusDate`/`StatusTime`) and the place's substructures (`PLAC` `MAP`/`LATI`/`LONG`, `FORM`, `EXID`, `NOTE` in `PlaceDetail`)
+- LDS ordinances (BAPL, CONL, ENDL, SLGC), with the 7.0 `DATE.TIME` (`DateTime`), the status date (`STAT.DATE`, `StatusDate`/`StatusTime`) and the place's substructures (`PLAC` `MAP`/`LATI`/`LONG`, `FORM`, `EXID`, `NOTE` in `PlaceDetail`)
 - Source citations
 - Notes and multimedia references
 - Change dates (CHAN)
@@ -1163,7 +1164,10 @@ for _, m := range d.Modified {
   (PersonalName, Event, Attribute, SourceCitation, LDSOrdinance, ChangeDate, Association,
   SourceRepositoryLink, MediaLink, FamilyLink, PlaceDetail): `NoteXRefs` holds
   XRef pointers to shared NOTE/SNOTE records, `InlineNotes` holds note text
-  written directly on the structure, with `CONT`/`CONC` folded.
+  written directly on the structure, with `CONT`/`CONC` folded. A 7.0
+  `SNOTE @VOID@` is a void pointer in `NoteXRefs` (`SharedNoteXRefs` on a
+  MediaObject), written back as `SNOTE @VOID@`; in 5.5/5.5.1, where `@VOID@`
+  is an ordinary identifier, `NOTE @VOID@` is likewise a pointer.
 - GEDCOM 7.0 `MIME`, `LANG` and `TRAN` beneath an individual's inline notes:
   `Individual.InlineNoteDetails[i]` (`InlineNoteDetail`) describes
   `InlineNotes[i]`
@@ -1225,6 +1229,13 @@ fold into `Attribute.Value` the same way. The `Y` flag on a named event
 (`1 DEAT Y`: the event happened, details unknown) sets `Event.Occurred`, which
 the encoder writes back as `Y` in every version when `Description` is empty.
 
+A family event written on an individual (`1 MARR` on an `INDI`, as Ancestry
+exports it; any of the family event tags below) is reported as `MISPLACED_TAG`
+and also decoded into `Individual.Events`, so its date and place survive when
+the record is written from the typed model; the encoder writes it back on the
+individual. A `HUSB`/`WIFE` spouse age beneath it is not typed, as on any
+individual event.
+
 ### Family Events
 
 | Tag | Event | Subordinates |
@@ -1249,8 +1260,8 @@ family — decodes the shared `EVENT_DETAIL` structure into typed fields:
 
 | Tag | Field |
 |-----|-------|
-| DATE | `Event.Date`, `Event.ParsedDate` |
-| PLAC | `Event.PlaceDetail` (FORM, MAP/LATI/LONG, EXID), read via `Event.PlaceName()`, written via `Event.SetPlaceName()` |
+| DATE | `Event.Date`, `Event.ParsedDate`, with its 7.0 `TIME` in `Event.DateTime` |
+| PLAC | `Event.PlaceDetail` (FORM, MAP/LATI/LONG, EXID, LANG, TRAN, FONE, ROMN), read via `Event.PlaceName()`, written via `Event.SetPlaceName()` |
 | TYPE | `Event.EventTypeDetail` |
 | CAUS | `Event.Cause` |
 | AGE | `Event.Age`, `Event.AgePhrase` |
@@ -1260,7 +1271,7 @@ family — decodes the shared `EVENT_DETAIL` structure into typed fields:
 | PHON, EMAIL, FAX, WWW | `Event.Phone`, `Email`, `Fax`, `Website` |
 | RESN | `Event.Restriction` |
 | UID | `Event.UIDs` (repeatable, in file order) |
-| SDATE | `Event.SortDate` |
+| SDATE | `Event.SortDate`, with its `TIME` in `Event.SortDateTime` |
 | ASSO | `Event.Associations` |
 | NOTE, SNOTE | `Event.NoteXRefs`, `Event.InlineNotes`, `Event.AllNotes(doc)` |
 | SOUR | `Event.SourceCitations` |
@@ -1334,6 +1345,12 @@ updated by edits, and is never read by the encoder, so output is unchanged.
 - Place name with hierarchy (comma-separated)
 - MAP coordinates (LATI, LONG)
 - EXID external identifiers (GEDCOM 7.0, `PlaceDetail.ExternalIDs`)
+- Language of the name and its translations (GEDCOM 7.0 `LANG` and `TRAN`
+  with its `LANG`, `PlaceDetail.Language` and `PlaceDetail.Translations`),
+  written for 7.0 output only
+- Phonetic and romanized variations (GEDCOM 5.5.1 `FONE` and `ROMN` with
+  their `TYPE`, `PlaceDetail.Phonetic` and `PlaceDetail.Romanized`), written
+  for 5.5.1 output only and removed by a conversion to 7.0 or 5.5
 - Place notes
 
 ### Place Name Accessors
@@ -2488,7 +2505,7 @@ Bidirectional conversion between GEDCOM versions with transformation tracking.
 | 7.0-only tags removed | Downgrade from 7.0 | `EXID`, `TRAN`, `PHRASE` and `CREA` are removed from `Record.Tags` with their subordinates, and from the typed entity's record-level fields, and reported as data loss |
 | `RESN` values | Both | Restriction keywords at any level are upper-cased for 7.0 and lower-cased for 5.x (`RESTRICTION_VALUES_MAPPED`); a 7.0 list downgrades to its most protective keyword (privacy, confidential, locked), the rest reported as data loss |
 | `UID` ↔ `_UID` | Both | `_UID`, the extension every 5.5.x desktop producer writes for the identifier 7.0 standardised as `UID`, is renamed to `UID` on an upgrade wherever 7.0 defines `UID` (level 1 of a record, level 2 under an event or attribute) and `UID` to `_UID` at any level on a downgrade (`UID_FROM_VENDOR_TAG`, `UID_TO_VENDOR_TAG`); neither is data loss |
-| `FONE`/`ROMN` removed | To 7.0 or 5.5 | 5.5.1 phonetic and romanized variations are removed from `Record.Tags` with their subordinates (under `NAME` or `PLAC`), and from `PersonalName.Phonetic`/`Romanized`, and reported as data loss; they are not mapped to 7.0 `TRAN` |
+| `FONE`/`ROMN` removed | To 7.0 or 5.5 | 5.5.1 phonetic and romanized variations are removed from `Record.Tags` with their subordinates (under `NAME` or `PLAC`), and from `PersonalName.Phonetic`/`Romanized` and `PlaceDetail.Phonetic`/`Romanized`, and reported as data loss; they are not mapped to 7.0 `TRAN` |
 | `@` escaping | 5.5/5.5.1 ↔ 7.0 | Every raw text value (`Tags`, a record's level-0 value) is re-escaped from the source version's `@` rule to the target's, so it reads as the same text: 5.x `a@@b` becomes 7.0 `a@b` and back, and a leading `@@` stays doubled. Pointers and 5.x escape sequences (`@#DROMAN@`) are left as they are (`AT_SIGN_REESCAPED`) |
 | `@VOID@` pointers removed | Downgrade from 7.0 | 5.x has no null pointer, so each structure whose pointer is `@VOID@` (`FAMC`, `CHIL`, `SOUR` citation, `SNOTE`, ...) is removed with its subordinates from `Tags` and the typed entity; `HUSB`, `WIFE`, LDS `FAMC` and header `SUBM` fields are cleared. Reported as data loss |
 | `_FREL`/`_MREL` → `FAMC.PEDI` | Upgrade | A child's `FAMC` gains the `PEDI` (`adopted`, `foster`, `sealing`) that every relationship the family's parents have agrees on, when that is not birth; reported as `PEDIGREE_FROM_VENDOR_TAG` |

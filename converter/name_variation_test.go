@@ -91,7 +91,16 @@ func TestConvertDropsNameVariations(t *testing.T) {
 				Phonetic:  []*gedcom.NameVariation{{Value: "やまだ /たろう/", Type: "kana"}},
 				Romanized: []*gedcom.NameVariation{{Value: "Yamada /Taro/", Type: "romaji"}},
 			}
-			indi := &gedcom.Individual{XRef: "@I1@", Names: []*gedcom.PersonalName{name}}
+			place := &gedcom.PlaceDetail{
+				Name:      "東京",
+				Phonetic:  []*gedcom.PlaceVariation{{Value: "とうきょう", Type: "kana"}},
+				Romanized: []*gedcom.PlaceVariation{{Value: "Tokyo", Type: "romaji"}},
+			}
+			indi := &gedcom.Individual{
+				XRef:   "@I1@",
+				Names:  []*gedcom.PersonalName{name},
+				Events: []*gedcom.Event{{Type: gedcom.EventBirth, PlaceDetail: place}},
+			}
 			record := &gedcom.Record{XRef: "@I1@", Type: gedcom.RecordTypeIndividual, Entity: indi}
 			doc := &gedcom.Document{
 				Header:  &gedcom.Header{Version: gedcom.Version551},
@@ -116,7 +125,11 @@ func TestConvertDropsNameVariations(t *testing.T) {
 			if got.Full != "Yamada /Taro/" {
 				t.Errorf("converted name Full = %q, want it kept", got.Full)
 			}
-			if len(name.Phonetic) != 1 || len(name.Romanized) != 1 {
+			gotPlace := converted.GetIndividual("@I1@").Events[0].PlaceDetail
+			if len(gotPlace.Phonetic) != 0 || len(gotPlace.Romanized) != 0 || gotPlace.Name != "東京" {
+				t.Errorf("converted place = %+v; want Name kept, Phonetic and Romanized empty", gotPlace)
+			}
+			if len(name.Phonetic) != 1 || len(name.Romanized) != 1 || len(place.Phonetic) != 1 || len(place.Romanized) != 1 {
 				t.Error("Convert changed the source document's entity")
 			}
 		})

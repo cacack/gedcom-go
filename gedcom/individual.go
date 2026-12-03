@@ -32,6 +32,14 @@ type Individual struct {
 	// events with IsNegative set: a record that an event did NOT happen, not a
 	// fact that it did. Use OccurredEvents for the events that happened and
 	// NegativeAssertions for the NO assertions.
+	//
+	// A family event a producer wrote on the individual (Ancestry's "1 MARR"
+	// on INDI), which no version allows there, is decoded here too, so its
+	// date and place are not lost; the decoder still reports it as
+	// MISPLACED_TAG, and the encoder writes it back on the individual. An
+	// Event's Type here can therefore be a family event type (MARR, DIV, ...);
+	// code that maps types should not assume an individual event, and may find
+	// the same marriage in the spouses' Family.Events.
 	Events []*Event `json:",omitempty"`
 
 	// Attributes contains personal attributes (occupation, education, etc.)
@@ -395,6 +403,10 @@ type Attribute struct {
 	// This is nil if the date string could not be parsed.
 	ParsedDate *Date `json:",omitempty"`
 
+	// DateTime is the TIME beneath DATE (GEDCOM 7.0), under the same rules
+	// as Event.DateTime.
+	DateTime string `json:",omitempty"`
+
 	// PlaceDetail is where the attribute was applicable (optional), with
 	// optional coordinates. It is the sole place carrier;
 	// [Attribute.PlaceName] is the nil-safe read path for just the name.
@@ -475,6 +487,10 @@ type Attribute struct {
 	// SortDate is the date used for sorting attributes (SDATE subordinate, GEDCOM 7.0)
 	// Typically in ISO 8601 format (e.g., "1900-01-01")
 	SortDate string `json:",omitempty"`
+
+	// SortDateTime is the TIME beneath SDATE (GEDCOM 7.0), under the same
+	// rules as Event.SortDateTime.
+	SortDateTime string `json:",omitempty"`
 
 	// SortDatePhrase is the PHRASE under SDATE (GEDCOM 7.0). Written only
 	// beneath a SortDate.

@@ -400,3 +400,50 @@ func hasDataLoss(report *gedcom.ConversionReport, feature, xref string) bool {
 	}
 	return false
 }
+
+// TestDowngrade70ClearsEntityTimesAndPlaceLanguages pins that the 7.0 TIME
+// beneath a DATE and LANG and TRAN beneath a PLAC (issue #1021) are cleared
+// and reported on a downgrade of a record with no Tags, so the converted
+// document no longer reports needing 7.0.
+func TestDowngrade70ClearsEntityTimesAndPlaceLanguages(t *testing.T) {
+	for _, target := range []gedcom.Version{gedcom.Version55, gedcom.Version551} {
+		t.Run(target.String(), func(t *testing.T) {
+			place := &gedcom.PlaceDetail{Name: "東京", Language: "ja",
+				Translations: []*gedcom.PlaceTranslation{{Value: "Tokyo", Language: "en"}}}
+			indi := &gedcom.Individual{
+				XRef:          "@I1@",
+				Events:        []*gedcom.Event{{Type: gedcom.EventBirth, Date: "1 JAN 1900", DateTime: "14:30", PlaceDetail: place}},
+				Attributes:    []*gedcom.Attribute{{Type: "OCCU", Value: "Farmer", Date: "1920", DateTime: "09:00"}},
+				LDSOrdinances: []*gedcom.LDSOrdinance{{Type: gedcom.LDSBaptism, Date: "1900", DateTime: "12:00"}},
+			}
+			rec := &gedcom.Record{XRef: "@I1@", Type: gedcom.RecordTypeIndividual, Entity: indi}
+			doc := &gedcom.Document{
+				Header:  &gedcom.Header{Version: gedcom.Version70},
+				Records: []*gedcom.Record{rec},
+				XRefMap: map[string]*gedcom.Record{"@I1@": rec},
+			}
+			converted, report, err := converter.Convert(doc, target)
+			if err != nil {
+				t.Fatalf("Convert: %v", err)
+			}
+			if converted.RequiresGEDCOM7() {
+				t.Error("RequiresGEDCOM7() = true after downgrade, want false")
+			}
+			got := converted.GetIndividual("@I1@")
+			if ev := got.Events[0]; ev.DateTime != "" || ev.PlaceDetail.Language != "" || len(ev.PlaceDetail.Translations) != 0 || ev.PlaceDetail.Name != "東京" {
+				t.Errorf("converted BIRT = %+v, place %+v; want TIME, LANG and TRAN cleared, name kept", ev, ev.PlaceDetail)
+			}
+			if got.Attributes[0].DateTime != "" || got.LDSOrdinances[0].DateTime != "" {
+				t.Error("attribute or ordinance DateTime kept after downgrade")
+			}
+			for _, feature := range []string{"DATE.TIME structures", "PLAC.LANG structures", "PLAC.TRAN structures"} {
+				if !hasDataLoss(report, feature, "@I1@") {
+					t.Errorf("%s not reported for @I1@", feature)
+				}
+			}
+			if indi.Events[0].DateTime == "" || place.Language == "" || len(place.Translations) != 1 {
+				t.Error("Convert changed the source document's entity")
+			}
+		})
+	}
+}

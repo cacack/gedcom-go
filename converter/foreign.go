@@ -233,13 +233,16 @@ func (dir *foreignStructures) recordCandidates(root string) []candidate {
 // valid on the other records, so it is not in v7OnlyTags, whose fields
 // clearV7OnlyEntityFields clears earlier. And MediaObject.Form and .Title,
 // the 5.5 record layout (#879): whatever nestMediaRecordForms could not move
-// to a file is a level-1 FORM or TITL, which only 5.5 defines.
+// to a file is a level-1 FORM or TITL, which only 5.5 defines. The
+// 7.0-only TIME beneath an event, attribute or LDS ordinance DATE, and LANG
+// and TRAN beneath its PLAC, are cleared too (clearForeignDateTimesAndPlaces),
+// since RequiresGEDCOM7 reads them (#1021).
 func (dir *foreignStructures) clearForeignEntityFields(record *gedcom.Record, root string) [][]string {
 	isForeign := func(tag string) bool {
 		_, foreign := dir.classify(dir.recordCandidates(root), tag)
 		return foreign
 	}
-	var dropped [][]string
+	dropped := dir.clearForeignDateTimesAndPlaces(root, record.Entity)
 	switch entity := record.Entity.(type) {
 	case *gedcom.Submitter:
 		if entity == nil || len(entity.RefNumbers) == 0 || !isForeign("REFN") {
@@ -263,6 +266,68 @@ func (dir *foreignStructures) clearForeignEntityFields(record *gedcom.Record, ro
 		}
 	}
 	return dropped
+}
+
+// clearForeignDateTimesAndPlaces clears, on each event, attribute and LDS
+// ordinance of an individual or family entity, the DateTime and the place's
+// Language and Translations where the target lacks TIME beneath DATE or LANG
+// and TRAN beneath PLAC, and returns a path per value cleared.
+func (dir *foreignStructures) clearForeignDateTimesAndPlaces(root string, entity any) [][]string {
+	events, attributes, ordinances := entityFacts(entity)
+	var dropped [][]string
+	clearAt := func(tag string, dateTime *string, place *gedcom.PlaceDetail) {
+		if *dateTime != "" && dir.foreignAt(root, tag, "DATE", "TIME") {
+			dropped = append(dropped, []string{tag, "DATE", "TIME"})
+			*dateTime = ""
+		}
+		if place == nil {
+			return
+		}
+		if place.Language != "" && dir.foreignAt(root, tag, "PLAC", "LANG") {
+			dropped = append(dropped, []string{tag, "PLAC", "LANG"})
+			place.Language = ""
+		}
+		if len(place.Translations) > 0 && dir.foreignAt(root, tag, "PLAC", "TRAN") {
+			for range place.Translations {
+				dropped = append(dropped, []string{tag, "PLAC", "TRAN"})
+			}
+			place.Translations = nil
+		}
+	}
+	for _, ev := range events {
+		if ev != nil {
+			clearAt(string(ev.Type), &ev.DateTime, ev.PlaceDetail)
+		}
+	}
+	for _, at := range attributes {
+		if at != nil {
+			clearAt(string(at.Type), &at.DateTime, at.PlaceDetail)
+		}
+	}
+	for _, o := range ordinances {
+		if o != nil {
+			clearAt(string(o.Type), &o.DateTime, o.PlaceDetail)
+		}
+	}
+	return dropped
+}
+
+// foreignAt reports whether the structure at path beneath the top-level
+// structure root, or one of the structures above it, is foreign. A path the
+// source does not define is not.
+func (dir *foreignStructures) foreignAt(root string, path ...string) bool {
+	candidates := dir.recordCandidates(root)
+	for _, tag := range path {
+		next, foreign := dir.classify(candidates, tag)
+		if foreign {
+			return true
+		}
+		if len(next) == 0 {
+			return false
+		}
+		candidates = next
+	}
+	return false
 }
 
 // skipBlock returns the index just past the block tags[i] opens, and out

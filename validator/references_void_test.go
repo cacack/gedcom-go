@@ -157,3 +157,24 @@ func TestStreamingValidator_VoidFollowsVersionOption(t *testing.T) {
 		}
 	}
 }
+
+// Issue #1019: a void SNOTE pointer decodes as a note pointer, and is neither
+// broken nor orphaned.
+func TestReferenceValidator_VoidSharedNotePointer70(t *testing.T) {
+	doc := decodeString(t,
+		"0 HEAD",
+		"1 GEDC",
+		"2 VERS 7.0",
+		"0 @I1@ INDI",
+		"1 SNOTE @VOID@",
+		"1 NAME John /Doe/",
+		"2 SNOTE @VOID@",
+		"0 TRLR",
+	)
+
+	for _, issue := range New().ValidateAll(doc) {
+		if issue.Code == CodeBrokenXRef || strings.HasPrefix(issue.Code, "ORPHANED_") {
+			t.Errorf("unexpected %s at line %d: %s", issue.Code, issue.LineNumber, issue.Message)
+		}
+	}
+}

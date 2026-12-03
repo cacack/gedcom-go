@@ -29,7 +29,11 @@ func sharedNotePointers(doc *gedcom.Document, opts *EncodeOptions) *sharedNoteSe
 	// Scanned from Records rather than looked up in XRefMap: a document built
 	// in Go need not have populated the map, and the records are what is
 	// written.
-	set := &sharedNoteSet{xrefs: make(map[string]bool)}
+	//
+	// The 7.0 null pointer "@VOID@" is a void SNOTE pointer: NOTE takes
+	// text, so "NOTE @VOID@" would be read back as a note saying "@VOID@"
+	// (#1019). 7.0 reserves @VOID@, so no record can claim it.
+	set := &sharedNoteSet{xrefs: map[string]bool{"@VOID@": true}}
 	for _, record := range doc.Records {
 		if record != nil && record.Type == gedcom.RecordTypeSharedNote && record.XRef != "" {
 			set.xrefs[record.XRef] = true

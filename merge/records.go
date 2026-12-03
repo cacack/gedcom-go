@@ -43,7 +43,9 @@ type RecordMergeOptions struct {
 	// handled as with FoldEvents unset, whatever DATE it has: CHAN and CREA,
 	// which date the record and not an event of the person or family, an LDS
 	// ordinance, an extension tag such as _MILT, or an event tag on the wrong
-	// type of record (MARR on an individual).
+	// type of record (BIRT on a family). A family event written on an
+	// individual (MARR on an INDI) is read into Individual.Events, and so
+	// folded.
 	//
 	// Two such substructures record the same event when they have the same
 	// tag, each has exactly one DATE line and at most one PLAC and one TYPE

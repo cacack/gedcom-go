@@ -96,6 +96,22 @@ type PlaceDetail struct {
 	// Form is the hierarchical format of the place (e.g., "City, County, State, Country")
 	Form string `json:",omitempty"`
 
+	// Language is the language of Name (LANG, GEDCOM 7.0), a BCP 47 tag
+	// such as "en". Written only for 7.0 output.
+	Language string `json:",omitempty"`
+
+	// Translations are the place name in other languages or scripts (TRAN,
+	// GEDCOM 7.0), in file order. Written only for 7.0 output.
+	Translations []*PlaceTranslation `json:",omitempty"`
+
+	// Phonetic are phonetic variations of the place name (FONE, GEDCOM
+	// 5.5.1), in file order. Written only for 5.5.1 output.
+	Phonetic []*PlaceVariation `json:",omitempty"`
+
+	// Romanized are romanized variations of the place name (ROMN, GEDCOM
+	// 5.5.1), in file order. Written only for 5.5.1 output.
+	Romanized []*PlaceVariation `json:",omitempty"`
+
 	// Coordinates are optional geographic coordinates (MAP/LATI/LONG)
 	Coordinates *Coordinates `json:",omitempty"`
 
@@ -109,6 +125,31 @@ type PlaceDetail struct {
 	// InlineNotes are note text values written directly on this place
 	// (NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
+}
+
+// PlaceTranslation is a GEDCOM 7.0 translation of a place name (PLAC.TRAN):
+// the name in another language or script, with the language it is in.
+type PlaceTranslation struct {
+	// Value is the translated place name, in the same jurisdictional form as
+	// the PLAC it translates.
+	Value string `json:",omitempty"`
+
+	// Language is the language of Value (LANG, required by 7.0), a BCP 47
+	// tag such as "ja-Latn". The encoder omits it when empty.
+	Language string `json:",omitempty"`
+}
+
+// PlaceVariation is a GEDCOM 5.5.1 phonetic (FONE) or romanized (ROMN)
+// variation of a place name. Like NameVariation, it names the method used
+// with TYPE rather than the language 7.0's TRAN records.
+type PlaceVariation struct {
+	// Value is the place name variation, in the same jurisdictional form as
+	// the PLAC it varies.
+	Value string `json:",omitempty"`
+
+	// Type is the method used to produce the variation (TYPE, required by
+	// 5.5.1), e.g. "kana" or "romaji". The encoder omits it when empty.
+	Type string `json:",omitempty"`
 }
 
 // Event represents a life event with date, place, and source information.
@@ -127,6 +168,10 @@ type Event struct {
 	// ParsedDate is the parsed representation of Date.
 	// This is nil if the date string could not be parsed.
 	ParsedDate *Date `json:",omitempty"`
+
+	// DateTime is the TIME beneath DATE (GEDCOM 7.0), e.g. "14:30". Written
+	// only beneath a DATE line and only for 7.0 output.
+	DateTime string `json:",omitempty"`
 
 	// PlaceDetail is where the event occurred, with optional coordinates.
 	// It is the sole place carrier; [Event.PlaceName] is the nil-safe read
@@ -211,6 +256,10 @@ type Event struct {
 	// SortDate is the date used for sorting events (SDATE subordinate, GEDCOM 7.0)
 	// Typically in ISO 8601 format (e.g., "1900-01-01")
 	SortDate string `json:",omitempty"`
+
+	// SortDateTime is the TIME beneath SDATE (GEDCOM 7.0). Written only
+	// beneath a SortDate and only for 7.0 output.
+	SortDateTime string `json:",omitempty"`
 
 	// SortDatePhrase is the PHRASE under SDATE (GEDCOM 7.0). Written only
 	// beneath a SortDate.

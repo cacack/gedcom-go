@@ -273,10 +273,11 @@ func TestFoldEvents(t *testing.T) {
 			want: []string{"1 _MILT", "2 DATE 1917", "1 _MILT", "2 DATE 1917", "2 NOTE n"},
 		},
 		{
-			name: "family event on an individual not folded",
-			keep: "1 MARR\n2 DATE 1 JUN 1925\n",
-			drop: "1 MARR\n2 DATE 01 JUN 1925\n",
-			want: []string{"1 MARR", "2 DATE 1 JUN 1925", "1 MARR", "2 DATE 01 JUN 1925"},
+			name:   "family event on an individual folded",
+			keep:   "1 MARR\n2 DATE 1 JUN 1925\n",
+			drop:   "1 MARR\n2 DATE 01 JUN 1925\n",
+			want:   []string{"1 MARR", "2 DATE 1 JUN 1925"},
+			folded: 1,
 		},
 		{
 			name:   "NO assertion folded",
