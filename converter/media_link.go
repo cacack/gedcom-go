@@ -579,10 +579,12 @@ func shiftLevels(tags []*gedcom.Tag, delta int) []*gedcom.Tag {
 }
 
 // nestMediaRecordForms moves a 5.5 OBJE record's level-1 FORM and TITL under
-// its first FILE on a 5.5 -> 7.0 upgrade. A conforming 5.5 record has no FILE
-// (it embeds a BLOB), but producers commonly write one beside the 5.5 FORM
-// and TITL; 7.0 holds both under the FILE, and dropForeignStructures would
-// otherwise remove them as 5.5-only record structures. A record with no
+// its first FILE on a 5.5 or 5.5.1 -> 7.0 upgrade. A conforming 5.5 record has
+// no FILE (it embeds a BLOB), but producers commonly write one beside the 5.5
+// FORM and TITL, in 5.5 files and in 5.5.1 ones (#1045); 7.0 holds both under
+// the FILE. From 5.5, dropForeignStructures would otherwise remove them as
+// 5.5-only record structures; from 5.5.1, which does not define them, they
+// would pass through as they are. A record with no
 // level-1 FILE, or no level-1 FORM or TITL, is left alone. A record with no
 // Tags has its MediaObject entity rewritten instead. Each move is a
 // Normalized note.

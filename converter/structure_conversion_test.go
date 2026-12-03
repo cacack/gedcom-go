@@ -649,12 +649,13 @@ func TestUpgrade55NestsMediaEntityForms(t *testing.T) {
 }
 
 // TestMediaEntityFormsOutside55To70: a level-1 FORM and TITL are not
-// structures 5.5.1 defines, so a conversion from 5.5.1 keeps them as it keeps
-// any tag its source grammar does not explain, on the Tags path and the
-// entity path alike (#879).
+// structures 5.5.1 defines, but 5.5.1 files written in the 5.5 layout carry
+// them, so a conversion from 5.5.1 moves them under the FILE as one from 5.5
+// does (#1045), on the Tags path and the entity path alike (#879).
 func TestMediaEntityFormsOutside55To70(t *testing.T) {
-	const want = "0 @O1@ OBJE\n1 FORM bmp\n1 TITL Portrait\n1 FILE a.bmp\n"
-	const doc551 = "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n" + want + "0 TRLR\n"
+	const want = "0 @O1@ OBJE\n1 FILE a.bmp\n2 FORM image/bmp\n2 TITL Portrait\n"
+	const doc551 = "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n" +
+		"0 @O1@ OBJE\n1 FORM bmp\n1 TITL Portrait\n1 FILE a.bmp\n0 TRLR\n"
 	for _, tagless := range []bool{false, true} {
 		doc, err := decoder.Decode(strings.NewReader(doc551))
 		if err != nil {
@@ -675,8 +676,9 @@ func TestMediaEntityFormsOutside55To70(t *testing.T) {
 		if out := buf.String(); !strings.Contains(out, want) {
 			t.Errorf("tagless=%v: output lacks %q:\n%s", tagless, want, out)
 		}
-		if media := converted.GetMediaObject("@O1@"); media.Form != "bmp" || media.Title != "Portrait" {
-			t.Errorf("tagless=%v: Form, Title = %q, %q", tagless, media.Form, media.Title)
+		if media := converted.GetMediaObject("@O1@"); media.Form != "" || media.Title != "" ||
+			media.Files[0].Form != "image/bmp" || media.Files[0].Title != "Portrait" {
+			t.Errorf("tagless=%v: Form, Title = %q, %q; file %+v", tagless, media.Form, media.Title, media.Files[0])
 		}
 		if hasDropped(report, "MediaObject @O1@ > FORM") || hasDropped(report, "MediaObject @O1@ > TITL") {
 			t.Errorf("tagless=%v: Dropped = %+v", tagless, report.Dropped)

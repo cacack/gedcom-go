@@ -110,7 +110,8 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 | `AFN`, `RFN`, `RIN` | `IDENTIFIER_TO_EXID` | A record's level-1 `AFN`, `RFN` or `RIN` becomes an `EXID` with the registered `TYPE`: `https://gedcom.io/terms/v7/AFN`; `.../RIN#<HEAD.SOUR>` (no fragment when the header names no source system); `.../RFN#<resource>` with the value after the resource's colon (`RFN Resource:5431` -> `EXID 5431`), or the bare `RFN` URI and the whole value when there is no colon. Each is a `Normalized` note |
 | `FONE`, `ROMN` | `NAME_VARIATION_TO_TRAN` | A phonetic or romanized variation whose `TYPE` names a language becomes a `TRAN` with that `LANG` (`ROMN` + `TYPE romaji` -> `TRAN` + `LANG ja-Latn`), a `Normalized` note each; the rest are dropped. See [Name variations](#name-variations-fone-romn) |
 | `LANG` | -- | `HEAD.LANG` and `SUBM.LANG` language names become BCP 47 tags (`English` -> `en`, case-insensitive), a `Normalized` note each. A value already tag-shaped is left alone; any other name is kept verbatim with an `Approximated` note |
-| 5.5 `OBJE` records | -- | From 5.5: a record written with a `FILE` beside its level-1 `FORM` and `TITL` (5.5 itself has no `FILE` in the record; producers such as Family Historian add one) gets the `FORM` and `TITL` moved under its first `FILE`, a `Normalized` note per record (for a record with no `Tags`, `MediaObject.Form` and `.Title` move to the first file, each where that file has none of its own). A record with no `FILE` is left to the next row, which drops its `BLOB`, `FORM` and `TITL` (for a record with no `Tags`, whatever `MediaObject.Form` and `.Title` could not move) |
+| 5.5 `OBJE` records | -- | From 5.5, or from a 5.5.1 file written in the 5.5 layout: a record written with a `FILE` beside its level-1 `FORM` and `TITL` (5.5 itself has no `FILE` in the record; producers such as Family Historian add one) gets the `FORM` and `TITL` moved under its first `FILE`, a `Normalized` note per record (for a record with no `Tags`, `MediaObject.Form` and `.Title` move to the first file, each where that file has none of its own). From 5.5, a record with no `FILE` is left to the next row, which drops its `BLOB`, `FORM` and `TITL` (for a record with no `Tags`, whatever `MediaObject.Form` and `.Title` could not move); from 5.5.1, which does not define them, what could not move is kept as written |
+| Empty repository citations | `EMPTY_REPO_TO_VOID` | A source record's `REPO` with no pointer (5.5.1 allows one to carry a `NOTE` or `CALN` for an unrecorded repository) points to `@VOID@`, the 7.0 null pointer, keeping its substructures; a `Normalized` note each |
 | Version-foreign structures | `FOREIGN_STRUCTURES_DROPPED` | See [Version-foreign structures](#version-foreign-structures) |
 | `@` escaping | `AT_SIGN_REESCAPED` | 5.x doubles every literal `@` in text, 7.0 only a leading one, so every raw text value is rewritten for 7.0 (`a@@b` -> `a@b`; `@@lead` and a leading `@@` on a `CONT` line stay). Pointers, tag names, XRefs and 5.x escape sequences such as an unmapped `@#DROMAN@` are left as they are; each rewrite is a `Normalized` note |
 | Header update | `VERSION_UPGRADE` | Header version updated to 7.0 |
@@ -204,8 +205,10 @@ When converting between versions, the `FORM` of each multimedia record's
 `FILE` (and, to 7.0, of each `FILE.TRAN`) is mapped in `Record.Tags`, so the
 output and the re-derived `MediaFile.Form` carry it. To 5.x, so is the `FORM` of
 each inline `OBJE` link, including the links a 7.0 -> 5.5 conversion makes from
-`OBJE` records. A value with no mapping is left as it is, and only a changed
-value is reported:
+`OBJE` records. A changed value is an `Approximated` note. A value with no
+mapping is left as it is; to 7.0, a legacy value with no IANA media type
+(5.5.1's `pcx` and `ole`) is not a valid 7.0 `FORM`, so each is a `Preserved`
+note:
 
 | Legacy (5.5/5.5.1) | IANA (7.0) |
 |-------------------|------------|

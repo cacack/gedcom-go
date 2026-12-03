@@ -196,3 +196,38 @@ func citationTextToData(block []*gedcom.Tag, citeLevel int) []*gedcom.Tag {
 	data := &gedcom.Tag{Level: citeLevel + 1, Tag: "DATA"}
 	return slices.Concat(rest[:firstText], []*gedcom.Tag{data}, texts, rest[firstText:])
 }
+
+// pointEmptyRepositoryCitations points each repository citation with no
+// pointer -- a SOUR record's level-1 REPO with an empty payload, which 5.5.1
+// allows to carry a NOTE or CALN for an unrecorded repository -- at @VOID@,
+// the 7.0 null pointer, on an upgrade to 7.0, where REPO requires a pointer
+// (#1045). Its substructures are kept. Each is a Normalized note, with one
+// aggregate transformation.
+func pointEmptyRepositoryCitations(doc *gedcom.Document, report *gedcom.ConversionReport) {
+	count := 0
+	for _, record := range doc.Records {
+		if record == nil || record.Type != gedcom.RecordTypeSource {
+			continue
+		}
+		for _, tag := range record.Tags {
+			if tag == nil || tag.Level != 1 || tag.Tag != "REPO" || strings.TrimSpace(tag.Value) != "" {
+				continue
+			}
+			tag.Value = v7NullXRef
+			count++
+			report.AddNormalized(gedcom.ConversionNote{
+				Path:     BuildNestedPath(string(record.Type), record.XRef, "REPO"),
+				Original: "REPO (empty)",
+				Result:   "REPO " + v7NullXRef,
+				Reason:   "GEDCOM 7.0 requires a pointer; a citation of no repository record points to @VOID@",
+			})
+		}
+	}
+	if count > 0 {
+		report.AddTransformation(gedcom.Transformation{
+			Type:        "EMPTY_REPO_TO_VOID",
+			Description: "Pointed empty repository citations at @VOID@",
+			Count:       count,
+		})
+	}
+}
