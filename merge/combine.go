@@ -247,9 +247,10 @@ type CombineReport struct {
 // has a typed field and differs from doc1's, the entry is named for the field
 // and gives both values: "Encoding" (CHAR), "SourceSystem" (SOUR),
 // "AncestryTreeID" (the _TREE under SOUR), "Language" (LANG), "Copyright"
-// (COPR), "DeclaredVersion" (GEDC) and "Schema" (SCHMA), and under
-// CombineOptions.KeepFirstHeader also "Date" (DATE), "Submitter" (SUBM) and
-// "PlaceForm" (PLAC), which the default policy lists by tag. Otherwise the
+// (COPR) and "DeclaredVersion" (GEDC), and under
+// CombineOptions.KeepFirstHeader also "Schema" (SCHMA), "Date" (DATE),
+// "Submitter" (SUBM) and "PlaceForm" (PLAC); the default policy lists the
+// last three by tag and merges SCHMA. Otherwise the
 // entry is "Tags.<TAG>", with Doc1 "kept" when doc1 has the structure too and
 // Doc2 saying why it was dropped. Either entry stands for the whole
 // structure, substructures included.
@@ -260,9 +261,14 @@ type CombineReport struct {
 // detected from SOUR (gedcom.Document.Vendor), so it accompanies
 // "SourceSystem" whenever the two files come from different recognized
 // vendors.
+//
+// The default policy merges doc2's SCHMA into doc1's instead of dropping it,
+// and lists each tag the two map to different URIs as "Schema.<TAG>", with
+// doc1's URI (kept) as Doc1 and doc2's as Doc2.
 type HeaderConflict struct {
 	// Field is the typed field name, e.g. "SourceSystem", "Language",
-	// "Copyright", "Schema", "Vendor", or "Tags.<TAG>" for a raw structure.
+	// "Copyright", "Schema", "Vendor", "Schema.<TAG>" for a tag mapped to
+	// two URIs, or "Tags.<TAG>" for a raw structure.
 	Field string
 	// Doc1 is the value kept in the combined header.
 	Doc1 string
@@ -296,7 +302,7 @@ type HeaderConflict struct {
 //     Encoding check; doc1's value is then kept and the difference is
 //     recorded as a HeaderConflict.
 //   - For the other header scalar fields (SourceSystem, Date,
-//     Language, Copyright, AncestryTreeID, Vendor, Schema) doc1's
+//     Language, Copyright, AncestryTreeID, Vendor) doc1's
 //     value is kept. If doc2's value is non-empty AND differs,
 //     a HeaderConflict is recorded in the report, and it stands for the
 //     doc2 structure holding the value (see HeaderConflict).
@@ -323,6 +329,12 @@ type HeaderConflict struct {
 //     it), because a GEDCOM header may declare each structure only once.
 //     Vendor extensions (underscore-prefixed) sit outside that rule
 //     and are kept from both documents.
+//   - Schema (GEDCOM 7.0 SCHMA): the combined schema is the union of the
+//     two documents' tag mappings, and doc2's TAG lines for the tags doc1
+//     does not map are added to doc1's raw SCHMA. A tag both map to
+//     different URIs keeps doc1's URI, so doc2's lines with that tag are
+//     read under it, and is recorded as a HeaderConflict named
+//     "Schema.<TAG>" with both URIs.
 //   - Trailer: doc1's wins; if doc1 has none, doc2's is used.
 //
 // opts.KeepFirstHeader replaces this policy with doc1's header alone: every
@@ -461,17 +473,24 @@ func checkCombinable(doc1, doc2 *gedcom.Document, opts CombineOptions) error {
 
 // mergeDocMetadata merges Schema, Vendor, and Trailer from doc1 and
 // the remapped doc2 into out, appending any conflicts to conflicts
-// and returning the updated slice. Doc1's values win; doc2's values
-// are only adopted when doc1's are empty, and never for Schema and
-// Vendor when keepFirst is set (CombineOptions.KeepFirstHeader). The
+// and returning the updated slice. Doc1's values win; doc2's Vendor and
+// Trailer are only adopted when doc1's are empty, and doc2's Schema is
+// unioned with doc1's (see mergeSchemas). Neither Schema nor Vendor is taken
+// from doc2 when keepFirst is set (CombineOptions.KeepFirstHeader). The
 // returned conflicts list each dropped structure once (see
 // dedupeHeaderConflicts).
 func mergeDocMetadata(out, doc1, remappedDoc2 *gedcom.Document, conflicts []HeaderConflict, keepFirst bool) []HeaderConflict {
-	// Schema: prefer doc1's. Record a conflict if doc2 had a
-	// distinct non-empty schema we are discarding.
+	// Schema: union the two documents' tag mappings, keeping doc1's URI for
+	// a tag both map, which is reported per tag. doc2's SCHMA is merged
+	// into doc1's rather than dropped, so it is no "Tags.SCHMA" conflict.
+	// KeepFirstHeader keeps doc1's schema alone and reports doc2's whole.
 	switch {
-	case doc1.Schema == nil && remappedDoc2.Schema != nil && !keepFirst:
-		out.Schema = cloneSchema(remappedDoc2.Schema)
+	case remappedDoc2.Schema != nil && !keepFirst:
+		var schemaConflicts []HeaderConflict
+		out.Schema, schemaConflicts = mergeSchemas(doc1.Schema, remappedDoc2.Schema)
+		declareSchemaTags(out.Header, remappedDoc2.Header, out.Schema)
+		conflicts = slices.DeleteFunc(conflicts, func(c HeaderConflict) bool { return c.Field == "Tags.SCHMA" })
+		conflicts = append(conflicts, schemaConflicts...)
 	case remappedDoc2.Schema != nil && !schemasEqual(doc1.Schema, remappedDoc2.Schema):
 		conflicts = append(conflicts, HeaderConflict{
 			Field: "Schema",

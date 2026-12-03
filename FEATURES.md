@@ -956,6 +956,10 @@ memory) counts as that document's `PLAC`: doc1's keeps doc2's out, doc2's is
 used when doc1 states none, and either way the combined header carries it as
 `PLAC.FORM`. The combined document has one default place form, so places from
 the other input with no `FORM` of their own are read under it.
+A GEDCOM 7.0 `SCHMA` is the union of the two documents' tag mappings: doc2's
+`TAG` lines for tags doc1 does not map are added to doc1's `SCHMA`, and a tag
+the two map to different URIs keeps doc1's URI and is reported as a
+`Schema.<tag>` conflict naming both URIs.
 Set `CombineOptions.KeepFirstHeader` to keep doc1's header alone, under any
 strategy: every level-1 structure of doc2's header, including those doc1 lacks
 (a `NOTE`, a `DEST`) and vendor extensions, is dropped and reported as a

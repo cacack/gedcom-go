@@ -254,14 +254,15 @@ func TestCombine_AdoptsDoc2SchemaWhenDoc1HasNone(t *testing.T) {
 
 // TestCombine_SchemaConflictRecorded covers schemasEqual's
 // length-mismatch branch and describeSchema's empty-schema result:
-// doc1 has an empty schema, doc2 a populated one.
+// doc1 has an empty schema, doc2 a populated one, and KeepFirstHeader
+// drops doc2's whole (the default policy unions them).
 func TestCombine_SchemaConflictRecorded(t *testing.T) {
 	doc1 := docWith(indRec("@I1@"))
 	doc1.Schema = &gedcom.SchemaDefinition{} // non-nil but empty
 	doc2 := docWith(indRec("@I2@"))
 	doc2.Schema = &gedcom.SchemaDefinition{TagMappings: map[string]string{"_X": "u"}}
 
-	_, report, err := merge.Combine(doc1, doc2, merge.CombineOptions{})
+	_, report, err := merge.Combine(doc1, doc2, merge.CombineOptions{KeepFirstHeader: true})
 	if err != nil {
 		t.Fatalf("Combine returned error: %v", err)
 	}

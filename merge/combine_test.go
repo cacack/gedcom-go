@@ -778,7 +778,7 @@ func TestCombine_OneHeaderNil(t *testing.T) {
 	}
 }
 
-func TestCombine_VendorAndSchemaConflicts(t *testing.T) {
+func TestCombine_VendorConflictSchemaUnion(t *testing.T) {
 	doc1 := buildDoc("a_")
 	doc2 := buildDoc("b_")
 	doc1.Vendor = "VendorA"
@@ -794,8 +794,8 @@ func TestCombine_VendorAndSchemaConflicts(t *testing.T) {
 	if out.Vendor != "VendorA" {
 		t.Errorf("Vendor = %q, want VendorA", out.Vendor)
 	}
-	if out.Schema == nil || out.Schema.TagMappings["_X"] != "http://a" {
-		t.Error("Schema should preserve doc1's mappings")
+	if out.Schema == nil || out.Schema.TagMappings["_X"] != "http://a" || out.Schema.TagMappings["_Y"] != "http://b" {
+		t.Errorf("Schema = %+v, want the union of doc1's and doc2's mappings", out.Schema)
 	}
 
 	gotFields := make(map[string]bool)
@@ -805,8 +805,8 @@ func TestCombine_VendorAndSchemaConflicts(t *testing.T) {
 	if !gotFields["Vendor"] {
 		t.Error("HeaderConflicts should include Vendor")
 	}
-	if !gotFields["Schema"] {
-		t.Error("HeaderConflicts should include Schema")
+	if gotFields["Schema"] {
+		t.Error("HeaderConflicts should not include Schema for mappings that do not conflict")
 	}
 }
 

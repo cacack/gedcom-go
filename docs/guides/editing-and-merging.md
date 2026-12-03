@@ -432,6 +432,14 @@ What to expect:
   dropped and listed (`Tags.NOTE`, `Tags.DEST`, ...), with doc2's differing
   typed values by name. The one exception is a doc1 header with no
   `Version`, possible only when built in code, which takes doc2's.
+- **GEDCOM 7.0 `SCHMA` mappings are unioned.** doc2's `SCHMA` is merged into
+  doc1's rather than dropped: each `TAG` line for a tag doc1 does not map is
+  added, so doc2's extension tags stay documented, and `Schema` holds both
+  documents' mappings. A tag the two map to different URIs keeps doc1's URI,
+  so doc2's lines with that tag are now read under it; each such tag is listed
+  as `Schema.<tag>` with doc1's URI as `Doc1` and doc2's as `Doc2`. Rename the
+  tag in doc2 first when the two meanings must stay apart.
+  `KeepFirstHeader` keeps doc1's `SCHMA` alone and lists doc2's as `Schema`.
 - **Versions and encodings must agree.** Two different non-empty values fail
   with `ErrIncompatibleHeader`. Convert one document first with the
   [converter](converter.md). `IgnoreEncodingMismatch` waives the encoding
