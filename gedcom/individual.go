@@ -36,7 +36,10 @@ type Individual struct {
 	// A family event a producer wrote on the individual (Ancestry's "1 MARR"
 	// on INDI), which no version allows there, is decoded here too, so its
 	// date and place are not lost; the decoder still reports it as
-	// MISPLACED_TAG, and the encoder writes it back on the individual.
+	// MISPLACED_TAG, and the encoder writes it back on the individual. An
+	// Event's Type here can therefore be a family event type (MARR, DIV, ...);
+	// code that maps types should not assume an individual event, and may find
+	// the same marriage in the spouses' Family.Events.
 	Events []*Event `json:",omitempty"`
 
 	// Attributes contains personal attributes (occupation, education, etc.)
