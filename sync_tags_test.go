@@ -6,6 +6,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/cacack/gedcom-go/v3/encoder"
+	"github.com/cacack/gedcom-go/v3/validator"
 )
 
 // Issue #1017: the first typed edit an adopter makes was dropped on encode
@@ -110,10 +113,10 @@ func TestFacadeSyncTagsErrors(t *testing.T) {
 	if err := SyncTags(doc); !errors.Is(err, ErrSyncReorder) {
 		t.Errorf("SyncTags after a cross-tag reorder = %v, want ErrSyncReorder", err)
 	}
-	if got := CheckEntityTags(doc); len(got) != 1 || got[0].Details["error"] == "" {
+	if got := CheckEntityTags(doc); len(got) != 1 || got[0].Severity != validator.SeverityInfo || got[0].Details["error"] == "" {
 		t.Errorf("CheckEntityTags = %v, want the Info issue carrying the SyncTags error", got)
 	}
-	if ErrSyncBaseline == nil {
-		t.Error("ErrSyncBaseline is not re-exported")
+	if ErrSyncBaseline != encoder.ErrSyncBaseline || ErrSyncReorder != encoder.ErrSyncReorder {
+		t.Error("ErrSyncBaseline and ErrSyncReorder must be the encoder sentinels")
 	}
 }

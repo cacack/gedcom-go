@@ -238,6 +238,7 @@ func SyncTags(doc *Document) error {
 // same check to [ValidateAllWithOptions]. See
 // [validator.Validator.ValidateEntityTags].
 func CheckEntityTags(doc *Document) []Issue {
+	// Strict keeps every severity; the default would drop the Info issue.
 	return validator.NewWithOptions(&ValidateOptions{Strictness: validator.StrictnessStrict}).ValidateEntityTags(doc)
 }
 
