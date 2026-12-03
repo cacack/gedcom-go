@@ -105,11 +105,11 @@ the decoder supports fails `TestSpec7Coverage` until it is regenerated.
 
 | Status | Structures | Share | Meaning |
 |--------|-----------:|------:|---------|
-| typed | 1326 | 95.5% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 1339 | 96.4% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 44 | 3.2% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 38 | 2.7% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 1 | 0.1% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
-| raw (undiagnosed) | 18 | 1.3% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
+| raw (undiagnosed) | 11 | 0.8% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 
 ### By top-level structure
 
@@ -117,8 +117,8 @@ The structure each pair is nested under at level 0.
 
 | Level 0 | Structures | Typed | Partial | Raw (accepted) | Raw (flagged) | Raw (undiagnosed) |
 |---------|-----------:|------:|--------:|---------------:|--------------:|------------------:|
-| `INDI` | 873 | 860 | 0 | 6 | 0 | 7 |
-| `FAM` | 392 | 350 | 0 | 31 | 0 | 11 |
+| `INDI` | 873 | 872 | 0 | 1 | 0 | 0 |
+| `FAM` | 392 | 351 | 0 | 30 | 0 | 11 |
 | `SOUR` | 29 | 29 | 0 | 0 | 0 | 0 |
 | `HEAD` | 27 | 24 | 0 | 3 | 0 | 0 |
 | `REPO` | 21 | 21 | 0 | 0 | 0 | 0 |
@@ -782,7 +782,7 @@ Substructures of `SLGS`.
 | `NOTE` | `NOTE` | typed |
 | `PLAC` | `PLAC` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `SOUR` | `SOUR` | raw (accepted) |
+| `SOUR` | `SOUR` | typed |
 | `STAT` | `ord-STAT` | typed |
 | `TEMP` | `TEMP` | typed |
 
@@ -957,7 +957,7 @@ Substructures of `record-INDI`.
 | `GRAD` | `GRAD` | typed |
 | `IDNO` | `IDNO` | typed |
 | `IMMI` | `IMMI` | typed |
-| `INIL` | `INIL` | raw (accepted) |
+| `INIL` | `INIL` | typed |
 | `NAME` | `INDI-NAME` | typed |
 | `NATI` | `NATI` | typed |
 | `NATU` | `NATU` | typed |
@@ -1055,7 +1055,7 @@ Substructures of `BAPL`.
 | `NOTE` | `NOTE` | typed |
 | `PLAC` | `PLAC` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `SOUR` | `SOUR` | raw (accepted) |
+| `SOUR` | `SOUR` | typed |
 | `STAT` | `ord-STAT` | typed |
 | `TEMP` | `TEMP` | typed |
 
@@ -1368,7 +1368,7 @@ Substructures of `CONL`.
 | `NOTE` | `NOTE` | typed |
 | `PLAC` | `PLAC` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `SOUR` | `SOUR` | raw (accepted) |
+| `SOUR` | `SOUR` | typed |
 | `STAT` | `ord-STAT` | typed |
 | `TEMP` | `TEMP` | typed |
 
@@ -1517,7 +1517,7 @@ Substructures of `ENDL`.
 | `NOTE` | `NOTE` | typed |
 | `PLAC` | `PLAC` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `SOUR` | `SOUR` | raw (accepted) |
+| `SOUR` | `SOUR` | typed |
 | `STAT` | `ord-STAT` | typed |
 | `TEMP` | `TEMP` | typed |
 
@@ -1725,13 +1725,13 @@ Substructures of `INIL`.
 
 | Tag | Structure | Status |
 |-----|-----------|--------|
-| `DATE` | `DATE` | raw (undiagnosed) |
-| `NOTE` | `NOTE` | raw (undiagnosed) |
-| `PLAC` | `PLAC` | raw (undiagnosed) |
-| `SNOTE` | `SNOTE` | raw (undiagnosed) |
-| `SOUR` | `SOUR` | raw (undiagnosed) |
-| `STAT` | `ord-STAT` | raw (undiagnosed) |
-| `TEMP` | `TEMP` | raw (undiagnosed) |
+| `DATE` | `DATE` | typed |
+| `NOTE` | `NOTE` | typed |
+| `PLAC` | `PLAC` | typed |
+| `SNOTE` | `SNOTE` | typed |
+| `SOUR` | `SOUR` | typed |
+| `STAT` | `ord-STAT` | typed |
+| `TEMP` | `TEMP` | typed |
 
 ### `INDI.NAME`
 
@@ -2081,7 +2081,7 @@ Substructures of `SLGC`.
 | `NOTE` | `NOTE` | typed |
 | `PLAC` | `PLAC` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `SOUR` | `SOUR` | raw (accepted) |
+| `SOUR` | `SOUR` | typed |
 | `STAT` | `ord-STAT` | typed |
 | `TEMP` | `TEMP` | typed |
 

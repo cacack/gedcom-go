@@ -254,7 +254,7 @@ func individualToTags(indi *gedcom.Individual, opts *EncodeOptions) []*gedcom.Ta
 		tags = append(tags, attributeToTags(attr, 1, opts)...)
 	}
 
-	// LDS Ordinances (level 1) - BAPL, CONL, ENDL, SLGC
+	// LDS Ordinances (level 1) - BAPL, CONL, ENDL, INIL, SLGC
 	for _, ord := range indi.LDSOrdinances {
 		tags = append(tags, ldsOrdinanceToTags(ord, 1, opts)...)
 	}
@@ -1552,15 +1552,17 @@ func coordinatesToTags(coords *gedcom.Coordinates, level int, opts *EncodeOption
 	return tags
 }
 
-// ldsOrdinanceToTags converts an LDSOrdinance to GEDCOM tags at the specified level.
+// ldsOrdinanceToTags converts an LDSOrdinance to GEDCOM tags at the specified
+// level. An INIL, which only 7.0 defines, writes nothing for other known
+// output versions.
 func ldsOrdinanceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions) []*gedcom.Tag {
-	if ord == nil {
+	if ord == nil || (ord.Type == gedcom.LDSInitiatory && opts.outputLacks(gedcom.Version70)) {
 		return nil
 	}
 
 	var tags []*gedcom.Tag
 
-	// Ordinance tag (BAPL, CONL, ENDL, SLGC, SLGS)
+	// Ordinance tag (BAPL, CONL, ENDL, INIL, SLGC, SLGS)
 	tags = append(tags, &gedcom.Tag{Level: level, Tag: string(ord.Type)})
 
 	// Subordinate tags at level+1
@@ -1581,6 +1583,11 @@ func ldsOrdinanceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesToTags(ord.NoteXRefs, ord.InlineNotes, level+1, opts)...)
+
+	// Source citations - SOUR, after the notes as every version orders them
+	for _, cite := range ord.SourceCitations {
+		tags = append(tags, sourceCitationToTags(cite, level+1, opts)...)
+	}
 
 	return tags
 }

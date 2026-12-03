@@ -179,9 +179,9 @@ specification PDFs, which is described in
 
 | Status | 5.5 | Share | 5.5.1 | Share | Meaning |
 |--------|------:|------:|------:|------:|---------|
-| typed | 931 | 93.3% | 1246 | 94.7% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 941 | 94.3% | 1256 | 95.4% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 60 | 6.0% | 68 | 5.2% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 50 | 5.0% | 58 | 4.4% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 0 | 0.0% | 0 | 0.0% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
 | raw (undiagnosed) | 7 | 0.7% | 2 | 0.2% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 | **total** | **998** | 100.0% | **1316** | 100.0% | |
@@ -193,9 +193,9 @@ pairs under it reach the typed model.
 
 | Level 0 | 5.5 typed / total | 5.5.1 typed / total |
 |---------|----------------:|----------------:|
-| `FAM` | 219 / 254 | 293 / 324 |
+| `FAM` | 221 / 254 | 295 / 324 |
 | `HEAD` | 20 / 28 | 25 / 33 |
-| `INDI` | 613 / 625 | 835 / 855 |
+| `INDI` | 621 / 625 | 843 / 855 |
 | `NOTE` | 8 / 9 | 8 / 9 |
 | `OBJE` | 8 / 12 | 12 / 13 |
 | `REPO` | 16 / 17 | 20 / 21 |
@@ -1963,8 +1963,8 @@ Measured at `INDI.BAPL` in 5.5, 5.5.1.
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
 | `PLAC` | `LDS_INDIVIDUAL_ORDINANCE.BAPL.PLAC` | typed | typed | `{0:1}` |
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | typed | typed | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | typed | typed | `{0:M}` |
 | `STAT` | `LDS_INDIVIDUAL_ORDINANCE.BAPL.STAT` | typed | typed | `{0:1}` |
 | `TEMP` | `LDS_INDIVIDUAL_ORDINANCE.BAPL.TEMP` | typed | typed | `{0:1}` |
 
@@ -1986,8 +1986,8 @@ Measured at `INDI.CONL` in 5.5, 5.5.1.
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
 | `PLAC` | `LDS_INDIVIDUAL_ORDINANCE.BAPL.PLAC` | typed | typed | `{0:1}` |
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | typed | typed | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | typed | typed | `{0:M}` |
 | `STAT` | `LDS_INDIVIDUAL_ORDINANCE.BAPL.STAT` | typed | typed | `{0:1}` |
 | `TEMP` | `LDS_INDIVIDUAL_ORDINANCE.BAPL.TEMP` | typed | typed | `{0:1}` |
 
@@ -2001,8 +2001,8 @@ Measured at `INDI.ENDL` in 5.5, 5.5.1.
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
 | `PLAC` | `LDS_INDIVIDUAL_ORDINANCE.ENDL.PLAC` | typed | typed | `{0:1}` |
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | typed | typed | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | typed | typed | `{0:M}` |
 | `STAT` | `LDS_INDIVIDUAL_ORDINANCE.ENDL.STAT` | typed | typed | `{0:1}` |
 | `TEMP` | `LDS_INDIVIDUAL_ORDINANCE.ENDL.TEMP` | typed | typed | `{0:1}` |
 
@@ -2025,8 +2025,8 @@ Measured at `INDI.SLGC` in 5.5, 5.5.1.
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
 | `PLAC` | `LDS_INDIVIDUAL_ORDINANCE.SLGC.PLAC` | typed | typed | `{0:1}` |
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | typed | typed | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | typed | typed | `{0:M}` |
 | `STAT` | `LDS_INDIVIDUAL_ORDINANCE.SLGC.STAT` | typed | typed | `{0:1}` |
 | `TEMP` | `LDS_INDIVIDUAL_ORDINANCE.SLGC.TEMP` | typed | typed | `{0:1}` |
 
@@ -2048,8 +2048,8 @@ Measured at `FAM.SLGS` in 5.5, 5.5.1.
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
 | `PLAC` | `LDS_SPOUSE_SEALING.SLGS.PLAC` | typed | typed | `{0:1}` |
-| `SOUR` | `SOURCE_CITATION.SOUR` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR` | typed | typed | `{0:M}` |
+| `SOUR` | `SOURCE_CITATION.SOUR#2` | typed | typed | `{0:M}` |
 | `STAT` | `LDS_SPOUSE_SEALING.SLGS.STAT` | typed | typed | `{0:1}` |
 | `TEMP` | `LDS_SPOUSE_SEALING.SLGS.TEMP` | typed | typed | `{0:1}` |
 

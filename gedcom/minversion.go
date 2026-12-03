@@ -20,6 +20,7 @@ import "slices"
 //     PHRASE beside a value (TypePhrase, PedigreePhrase, StatusPhrase, RolePhrase, AgePhrase, HusbandAgePhrase
 //     and WifeAgePhrase on a family's events and attributes, SortDatePhrase, AdoptedByPhrase, HusbandPhrase,
 //     WifePhrase, MediaPhrase)
+//   - INIL initiatory ordinances (LDSInitiatory)
 //   - TIME beneath an LDS status date (LDSOrdinance.StatusTime)
 //   - any substructure beneath an LDS ordinance PLAC (LDSOrdinance.PlaceDetail
 //     FORM, MAP, EXID or NOTE), which 5.5.1 gives no subordinates
@@ -202,13 +203,15 @@ func sexDetailRequiresGEDCOM7(d *SexDetail) bool {
 	return d != nil && (d.Phrase != "" || citationsRequireGEDCOM7(d.SourceCitations))
 }
 
-// ldsOrdinancesRequireGEDCOM7 reports whether any LDS ordinance date carries
-// a PHRASE substructure, its status date a TIME, or its place any
-// substructure, which 5.5.1 has no equivalent for.
+// ldsOrdinancesRequireGEDCOM7 reports whether any LDS ordinance is an INIL,
+// its date carries a PHRASE substructure or a TIME, its status date a TIME,
+// its place any substructure, or a citation a 7.0-only substructure, which
+// 5.5.1 has no equivalent for.
 func ldsOrdinancesRequireGEDCOM7(ords []*LDSOrdinance) bool {
 	for _, o := range ords {
-		if o != nil && (o.ParsedDate.PhraseSubstructure(o.Date) != "" || o.StatusTime != "" || o.DateTime != "" ||
-			ldsPlaceRequiresGEDCOM7(o.PlaceDetail)) {
+		if o != nil && (o.Type == LDSInitiatory || o.ParsedDate.PhraseSubstructure(o.Date) != "" ||
+			o.StatusTime != "" || o.DateTime != "" ||
+			ldsPlaceRequiresGEDCOM7(o.PlaceDetail) || citationsRequireGEDCOM7(o.SourceCitations)) {
 			return true
 		}
 	}

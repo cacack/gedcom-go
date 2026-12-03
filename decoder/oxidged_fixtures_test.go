@@ -38,9 +38,7 @@ var oxidgedUnknownTagGaps = map[string]string{}
 // oxidgedTypedGaps lists lines whose structure the coverage reports mark
 // typed but which do not reach the typed model in these files, keyed
 // "file:line CONTEXT.TAG", with the issue responsible.
-var oxidgedTypedGaps = map[string]string{
-	"full70.ged:196 INDI.INIL.STAT.DATE": "#386: INIL left raw by decision",
-}
+var oxidgedTypedGaps = map[string]string{}
 
 // oxidgedFiles returns the vendored .ged files, failing if there are none.
 func oxidgedFiles(t *testing.T) []string {

@@ -2,6 +2,7 @@ package decoder
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -552,11 +553,9 @@ func TestEntityLevelDiagnosticsStandardIndividualTags(t *testing.T) {
 		t.Errorf("FACT TypeDetail = %q, want %q", fact.TypeDetail, "Award")
 	}
 
-	// INIL stays raw-only by decision (#386): no typed LDS ordinance for it.
-	for _, ord := range ind.LDSOrdinances {
-		if string(ord.Type) == "INIL" {
-			t.Error("INIL decoded into Individual.LDSOrdinances; it is deliberately raw-only")
-		}
+	// INIL is typed into Individual.LDSOrdinances (#1066).
+	if !slices.ContainsFunc(ind.LDSOrdinances, func(o *gedcom.LDSOrdinance) bool { return o.Type == gedcom.LDSInitiatory }) {
+		t.Error("INIL not decoded into Individual.LDSOrdinances")
 	}
 }
 

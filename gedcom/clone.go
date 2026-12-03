@@ -1090,7 +1090,22 @@ func cloneLDSOrdinance(ord *LDSOrdinance) *LDSOrdinance {
 		FamilyXRef:  ord.FamilyXRef,
 		NoteXRefs:   cloneStringSlice(ord.NoteXRefs),
 		InlineNotes: cloneStringSlice(ord.InlineNotes),
+
+		SourceCitations: cloneSourceCitations(ord.SourceCitations),
 	}
+}
+
+// cloneSourceCitations returns a deep copy of a citation slice, keeping nil
+// elements nil. Returns nil if s is nil.
+func cloneSourceCitations(s []*SourceCitation) []*SourceCitation {
+	if s == nil {
+		return nil
+	}
+	copied := make([]*SourceCitation, len(s))
+	for i, sc := range s {
+		copied[i] = cloneSourceCitation(sc)
+	}
+	return copied
 }
 
 func cloneChangeDate(cd *ChangeDate) *ChangeDate {

@@ -90,9 +90,9 @@ Strict mode (`DecodeOptions{StrictMode: true}`) disables recovery and returns th
 
 | Version | Decoding | Typed coverage | Notes |
 |---------|----------|----------------|-------|
-| GEDCOM 5.5 | Every readable line preserved | [931 of 998 structures](docs/reference/gedcom-5.5-coverage.md) (93.3%) | Legacy format |
-| GEDCOM 5.5.1 | Every readable line preserved | [1,246 of 1,316 structures](docs/reference/gedcom-5.5-coverage.md) (94.7%) | Most common format |
-| GEDCOM 7.0 | Every readable line preserved | [1,326 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (95.5%) | Latest standard |
+| GEDCOM 5.5 | Every readable line preserved | [941 of 998 structures](docs/reference/gedcom-5.5-coverage.md) (94.3%) | Legacy format |
+| GEDCOM 5.5.1 | Every readable line preserved | [1,256 of 1,316 structures](docs/reference/gedcom-5.5-coverage.md) (95.4%) | Most common format |
+| GEDCOM 7.0 | Every readable line preserved | [1,339 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (96.4%) | Latest standard |
 
 - Automatic version detection from header (GEDCOM 7 patch and minor versions such as `VERS 7.0.14` or `7.1` detect as 7.0, with `Header.DeclaredVersion` keeping `7.1`; vendor spellings `5.51`, `551`, `5.5.5`, `55`, `7` and a version followed by text such as `5.5.1 (GEDCOM)` read as the version they mean, with an `INVALID_VALUE` diagnostic on `GEDC.VERS`; a `0 @X1@ HEAD` record is not the header and never sets the version)
 - Heuristic-based detection for malformed headers
@@ -111,8 +111,8 @@ parsing table above, which says which shapes those are.
 **Typed coverage.** How much of a version reaches typed fields rather than raw
 tags. All three versions are measured, not estimated. Every structure each
 specification defines, in every context it defines it, is derived by decoding a
-document built for it: 1,326 of 7.0's structures reach the typed model, 931 of
-5.5's, and 1,246 of 5.5.1's.
+document built for it: 1,339 of 7.0's structures reach the typed model, 941 of
+5.5's, and 1,256 of 5.5.1's.
 The reports say which, and why the rest do not —
 [gedcom-7-coverage.md](docs/reference/gedcom-7-coverage.md) and
 [gedcom-5.5-coverage.md](docs/reference/gedcom-5.5-coverage.md).
@@ -1115,7 +1115,7 @@ for _, m := range d.Modified {
 - Family links (FAMC, FAMS) with per-link notes; pedigree types and the 5.5.1/7.0 link status (`STAT`, `FamilyLink.Status`, with its 7.0 `PHRASE`) on FAMC
 - Associations (ASSO) with roles (`RELA`/`ROLE`) and the 5.5 record `TYPE` (`Association.RecordType`)
 - Aliases (`ALIA`, `Aliases`, with the 7.0 `PHRASE`) and the submitters interested in the person's ancestors and descendants (`ANCI`, `DESI`: `AncestorInterestXRefs`, `DescendantInterestXRefs`)
-- LDS ordinances (BAPL, CONL, ENDL, SLGC), with the 7.0 `DATE.TIME` (`DateTime`), the status date (`STAT.DATE`, `StatusDate`/`StatusTime`) and the place's substructures (`PLAC` `MAP`/`LATI`/`LONG`, `FORM`, `EXID`, `NOTE` in `PlaceDetail`)
+- LDS ordinances (BAPL, CONL, ENDL, SLGC, and the 7.0 INIL as `LDSInitiatory`, which the encoder drops for 5.x output), with the 7.0 `DATE.TIME` (`DateTime`), the status date (`STAT.DATE`, `StatusDate`/`StatusTime`), the place's substructures (`PLAC` `MAP`/`LATI`/`LONG`, `FORM`, `EXID`, `NOTE` in `PlaceDetail`) and the source citations (`SOUR`, `SourceCitations`; on a family's SLGS too)
 - Source citations
 - Notes and multimedia references
 - Change dates (CHAN)

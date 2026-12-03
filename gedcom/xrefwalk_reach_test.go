@@ -102,6 +102,8 @@ func fullyPopulatedRecords() []*Record {
 			NoteXRefs:   []string{"@" + prefix + "_ORD_NX@"},
 			Place:       "Anytown",
 			PlaceDetail: place(prefix + "_ORD"),
+
+			SourceCitations: []*SourceCitation{cite("@" + prefix + "_ORD_SOUR@")},
 		}
 	}
 

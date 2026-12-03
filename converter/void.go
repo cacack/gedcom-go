@@ -371,6 +371,7 @@ func (p *voidPruner) ordinances(ords []*gedcom.LDSOrdinance) {
 			p.clear(&o.FamilyXRef)
 			o.NoteXRefs = p.strings(o.NoteXRefs)
 			p.place(o.PlaceDetail)
+			o.SourceCitations = p.citations(o.SourceCitations)
 		}
 	}
 }

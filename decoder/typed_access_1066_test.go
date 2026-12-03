@@ -40,6 +40,34 @@ func TestAliasPhraseTyped(t *testing.T) {
 	}
 }
 
+func TestLDSOrdinanceCitationsTyped(t *testing.T) {
+	for name, head := range map[string]string{"5.5": head55, "5.5.1": head551, "7.0": head70} {
+		t.Run(name, func(t *testing.T) {
+			indi := decodeIndividual(t, head+
+				"0 @I1@ INDI\n1 BAPL\n2 DATE 1 JAN 1950\n2 SOUR @S1@\n3 PAGE p. 4\n2 SOUR @S2@\n0 @S1@ SOUR\n0 @S2@ SOUR\n0 TRLR\n")
+			cites := indi.LDSOrdinances[0].SourceCitations
+			if len(cites) != 2 || cites[0].SourceXRef != "@S1@" || cites[0].Page != "p. 4" || cites[1].SourceXRef != "@S2@" {
+				t.Errorf("SourceCitations = %+v, want @S1@ (p. 4) and @S2@", cites)
+			}
+		})
+	}
+}
+
+func TestInitiatoryOrdinanceTyped(t *testing.T) {
+	indi := decodeIndividual(t, head70+
+		"0 @I1@ INDI\n1 INIL\n2 DATE 1 JAN 1950\n2 TEMP SLAKE\n2 PLAC Salt Lake City\n"+
+		"2 STAT COMPLETED\n3 DATE 2 JAN 1950\n2 NOTE An inline note\n2 SOUR @S1@\n0 @S1@ SOUR\n0 TRLR\n")
+	if len(indi.LDSOrdinances) != 1 {
+		t.Fatalf("LDSOrdinances = %+v, want the INIL", indi.LDSOrdinances)
+	}
+	ord := indi.LDSOrdinances[0]
+	if ord.Type != gedcom.LDSInitiatory || ord.Date != "1 JAN 1950" || ord.Temple != "SLAKE" ||
+		ord.Place != "Salt Lake City" || ord.Status != "COMPLETED" || ord.StatusDate != "2 JAN 1950" ||
+		len(ord.InlineNotes) != 1 || len(ord.SourceCitations) != 1 {
+		t.Errorf("INIL = %+v, want every substructure typed", ord)
+	}
+}
+
 func TestFamilyLinkStatusTyped(t *testing.T) {
 	tests := []struct {
 		name, input    string

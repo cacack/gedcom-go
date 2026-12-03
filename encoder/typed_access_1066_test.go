@@ -56,6 +56,25 @@ var typedAccess1066Cases = []typedAccess1066Case{
 			"0 @F1@ FAM\n1 CHIL @I1@\n0 TRLR\n",
 		want: []string{"1 FAMC @F1@\n2 PEDI BIRTH\n2 STAT CHALLENGED\n3 PHRASE Disputed by cousin\n"},
 	},
+	{
+		name: "ordinance SOUR 5.5",
+		input: head1066v55 + "0 @I1@ INDI\n1 BAPL\n2 DATE 1 JAN 1950\n2 SOUR @S1@\n3 PAGE p. 4\n" +
+			"0 @F1@ FAM\n1 SLGS\n2 SOUR @S1@\n0 @S1@ SOUR\n0 TRLR\n",
+		want: []string{"1 BAPL\n2 DATE 1 JAN 1950\n2 SOUR @S1@\n3 PAGE p. 4\n", "1 SLGS\n2 SOUR @S1@\n"},
+	},
+	{
+		name: "ordinance SOUR 5.5.1",
+		input: head1066v551 + "0 @I1@ INDI\n1 SLGC\n2 FAMC @F1@\n2 NOTE n\n2 SOUR @S1@\n" +
+			"0 @F1@ FAM\n1 SLGS\n2 SOUR @S1@\n3 QUAY 3\n0 @S1@ SOUR\n0 TRLR\n",
+		want: []string{"1 SLGC\n2 FAMC @F1@\n2 NOTE n\n2 SOUR @S1@\n", "1 SLGS\n2 SOUR @S1@\n3 QUAY 3\n"},
+	},
+	{
+		name: "INIL and ordinance SOUR 7.0",
+		input: head1066v70 + "0 @I1@ INDI\n1 INIL\n2 DATE 1 JAN 1950\n2 TEMP SLAKE\n2 STAT COMPLETED\n3 DATE 2 JAN 1950\n" +
+			"2 SOUR @S1@\n3 PAGE p. 4\n1 CONL\n2 SOUR @S1@\n0 @S1@ SOUR\n0 TRLR\n",
+		want: []string{"1 INIL\n2 DATE 1 JAN 1950\n2 TEMP SLAKE\n2 STAT COMPLETED\n3 DATE 2 JAN 1950\n2 SOUR @S1@\n3 PAGE p. 4\n",
+			"1 CONL\n2 SOUR @S1@\n"},
+	},
 }
 
 // TestTypedAccess1066DroppedForVersion: a structure written from a typed
@@ -70,6 +89,10 @@ func TestTypedAccess1066DroppedForVersion(t *testing.T) {
 	}{
 		{"FAMC STAT in 5.5", gedcom.Version55, gedcom.RecordTypeIndividual,
 			&gedcom.Individual{ChildInFamilies: []gedcom.FamilyLink{{FamilyXRef: "@F1@", Status: "proven"}}}, "STAT"},
+		{"INIL in 5.5.1", gedcom.Version551, gedcom.RecordTypeIndividual,
+			&gedcom.Individual{LDSOrdinances: []*gedcom.LDSOrdinance{{Type: gedcom.LDSInitiatory, Temple: "SLAKE"}}}, "INIL"},
+		{"INIL in 5.5", gedcom.Version55, gedcom.RecordTypeIndividual,
+			&gedcom.Individual{LDSOrdinances: []*gedcom.LDSOrdinance{{Type: gedcom.LDSInitiatory, Temple: "SLAKE"}}}, "INIL"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

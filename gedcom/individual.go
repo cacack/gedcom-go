@@ -87,7 +87,8 @@ type Individual struct {
 	// Media are references to media objects with optional crop/title
 	Media []*MediaLink `json:",omitempty"`
 
-	// LDSOrdinances are LDS (Latter-Day Saints) ordinances (BAPL, CONL, ENDL, SLGC)
+	// LDSOrdinances are LDS (Latter-Day Saints) ordinances (BAPL, CONL, ENDL,
+	// SLGC, and the 7.0 INIL)
 	LDSOrdinances []*LDSOrdinance `json:",omitempty"`
 
 	// ChangeDate is when the record was last modified (CHAN tag)

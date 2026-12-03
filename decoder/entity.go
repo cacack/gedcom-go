@@ -359,7 +359,7 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 			event.IsNegative = true
 			indi.Events = append(indi.Events, event)
 
-		case "BAPL", "CONL", "ENDL", "SLGC":
+		case "BAPL", "CONL", "ENDL", "INIL", "SLGC":
 			ord := parseLDSOrdinance(record.Tags, i, ldsOrdinanceType(tag.Tag), collector)
 			indi.LDSOrdinances = append(indi.LDSOrdinances, ord)
 
@@ -433,18 +433,11 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 		case "DESI":
 			indi.DescendantInterestXRefs = append(indi.DescendantInterestXRefs, tagToken(tag.Value))
 
-		case "AFN", "RFN", "RIN", "SUBM", "INIL":
+		case "AFN", "RFN", "RIN", "SUBM":
 			// Standard INDI substructures not yet parsed into typed fields; the
 			// raw tags remain on Individual.Tags (ADR 0003). Recognizing them
 			// keeps UNKNOWN_TAG meaning "nonstandard tag" for callers who filter
-			// on it (issue #375). AFN/RFN/RIN are 5.5/5.5.1, INIL is 7.0.
-			// INIL stays here by decision (issue #386), not for want of a
-			// fixture — maximal70.ged and maximal70-lds.ged both carry one.
-			// A typed INIL needs a sixth gedcom.LDSOrdinanceType constant, but
-			// nothing in this repo switches on that type and the downstream
-			// consumer drops unrecognized ordinances at its default case, so
-			// the constant would ship for no reader. Revisit when a consumer
-			// grows a domain type for the initiatory ordinance.
+			// on it (issue #375). AFN/RFN/RIN are 5.5/5.5.1.
 			// FACT is deliberately absent: it now decodes into
 			// Individual.Attributes, its subordinate TYPE landing in
 			// Attribute.TypeDetail.
@@ -1466,6 +1459,8 @@ func ldsOrdinanceType(tag string) gedcom.LDSOrdinanceType {
 		return gedcom.LDSConfirmation
 	case "ENDL":
 		return gedcom.LDSEndowment
+	case "INIL":
+		return gedcom.LDSInitiatory
 	case "SLGC":
 		return gedcom.LDSSealingChild
 	case "SLGS":
@@ -1513,7 +1508,7 @@ func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinan
 			case "NOTE", "SNOTE":
 				ord.NoteXRefs, ord.InlineNotes = appendRecordNote(tags, i, ord.NoteXRefs, ord.InlineNotes, collector)
 			case "SOUR":
-				// Known tag not yet parsed into typed fields
+				ord.SourceCitations = append(ord.SourceCitations, parseSourceCitation(tags, i, tag.Level, collector))
 			default:
 				if !strings.HasPrefix(tag.Tag, "_") {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
