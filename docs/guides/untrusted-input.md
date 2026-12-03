@@ -86,10 +86,30 @@ between the typical and worst cases;
 
 Validation, conversion, encoding and merging work on a decoded `Document`, so
 their memory follows the document's; give them a `Context` deadline.
-`merge.FoldRepeatedEvents` and `merge.RepeatedEvents` compare same-tag events
-pairwise, so their cost is quadratic in one record's same-tag events;
-`merge.FoldRepeatedNames` and `merge.RepeatedNames` likewise in one
-individual's names.
+
+## Time per API
+
+A `Context` deadline bounds a call only as tightly as the work between two of
+its checks, so what matters is the cost of that work, above all within one
+record, which can be the whole input. The linear rows are guarded by scale
+tests on a single record of 100,000 lines.
+
+| API | Time | `Context` checked |
+|-----|------|-------------------|
+| `decoder.Decode`, `DecodeWithOptions`, `DecodeWithDiagnostics` | Linear in the input | On every read and before each record's entity is built |
+| `validator.Validator.ValidateAll` and its checks | Linear in the lines, one record's included; duplicate detection is bounded as above | Between checks, and within a check per record |
+| `converter.Convert`, `ConvertWithOptions` | Linear in the lines, one record's included | Before each conversion step, a pass over the whole document; per record while copying and validating |
+| `encoder.Encode`, `EncodeWithOptions`, `EncodeStreamingWithOptions` | Linear in the lines | Before each record |
+| `merge.Combine` (every `CollisionStrategy`, `ZipSharedXRefs` zipping a shared record included) | Linear in the lines | Before each record compared, remapped or copied |
+| `merge.Individuals`, `Families`, `Sources`, `Repositories`, `Media` | Quadratic in the level-1 substructures of the two records merged, and in the lines under two substructures folded together | Before each record and each substructure of `drop`, and before returning |
+| `merge.FoldRepeatedEvents`, `RepeatedEvents` | Quadratic in one record's same-tag events: they are compared pairwise | Takes no `Context` |
+| `merge.FoldRepeatedNames`, `RepeatedNames` | Quadratic in one individual's names | Takes no `Context` |
+
+A call that takes a `Context` returns its error once the deadline has passed,
+never a result. For the merges of two records the deadline is what bounds
+two large records: they return within about one substructure's comparison of
+it. The calls that take no `Context` need a cap on the record's size, or on
+the input's.
 
 ## Sizing `io.LimitReader`
 
