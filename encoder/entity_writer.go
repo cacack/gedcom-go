@@ -626,14 +626,13 @@ func submitterToTags(subm *gedcom.Submitter, opts *EncodeOptions) []*gedcom.Tag 
 		tags = append(tags, addressToTags(subm.Address, 1, opts)...)
 	}
 
-	// Phone numbers (level 1) - PHON
-	for _, phone := range subm.Phone {
-		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "PHON", Value: opts.text(phone)})
-	}
+	// Contact details (level 1) - PHON, EMAIL, FAX, WWW, in ADDRESS_STRUCTURE
+	// grammar order after ADDR.
+	tags = append(tags, contactTags(subm.Phone, subm.Email, subm.Fax, subm.Website, 1, opts)...)
 
-	// Email addresses (level 1) - EMAIL
-	for _, email := range subm.Email {
-		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "EMAIL", Value: opts.text(email)})
+	// Media links (level 1) - OBJE, before LANG as 5.5.1 and 7.0 order them
+	for _, media := range subm.Media {
+		tags = append(tags, mediaLinkToTags(media, 1, opts)...)
 	}
 
 	// Languages (level 1) - LANG

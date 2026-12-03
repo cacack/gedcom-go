@@ -90,9 +90,9 @@ Strict mode (`DecodeOptions{StrictMode: true}`) disables recovery and returns th
 
 | Version | Decoding | Typed coverage | Notes |
 |---------|----------|----------------|-------|
-| GEDCOM 5.5 | Every readable line preserved | [941 of 998 structures](docs/reference/gedcom-5.5-coverage.md) (94.3%) | Legacy format |
-| GEDCOM 5.5.1 | Every readable line preserved | [1,256 of 1,316 structures](docs/reference/gedcom-5.5-coverage.md) (95.4%) | Most common format |
-| GEDCOM 7.0 | Every readable line preserved | [1,346 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (96.9%) | Latest standard |
+| GEDCOM 5.5 | Every readable line preserved | [943 of 998 structures](docs/reference/gedcom-5.5-coverage.md) (94.5%) | Legacy format |
+| GEDCOM 5.5.1 | Every readable line preserved | [1,260 of 1,316 structures](docs/reference/gedcom-5.5-coverage.md) (95.7%) | Most common format |
+| GEDCOM 7.0 | Every readable line preserved | [1,349 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (97.1%) | Latest standard |
 
 - Automatic version detection from header (GEDCOM 7 patch and minor versions such as `VERS 7.0.14` or `7.1` detect as 7.0, with `Header.DeclaredVersion` keeping `7.1`; vendor spellings `5.51`, `551`, `5.5.5`, `55`, `7` and a version followed by text such as `5.5.1 (GEDCOM)` read as the version they mean, with an `INVALID_VALUE` diagnostic on `GEDC.VERS`; a `0 @X1@ HEAD` record is not the header and never sets the version)
 - Heuristic-based detection for malformed headers
@@ -111,8 +111,8 @@ parsing table above, which says which shapes those are.
 **Typed coverage.** How much of a version reaches typed fields rather than raw
 tags. All three versions are measured, not estimated. Every structure each
 specification defines, in every context it defines it, is derived by decoding a
-document built for it: 1,346 of 7.0's structures reach the typed model, 941 of
-5.5's, and 1,256 of 5.5.1's.
+document built for it: 1,349 of 7.0's structures reach the typed model, 943 of
+5.5's, and 1,260 of 5.5.1's.
 The reports say which, and why the rest do not —
 [gedcom-7-coverage.md](docs/reference/gedcom-7-coverage.md) and
 [gedcom-5.5-coverage.md](docs/reference/gedcom-5.5-coverage.md).
@@ -622,11 +622,10 @@ refs, err := doc.RemoveRecord("@I2@")   // pointers to @I2@ left behind
   a layout-preserving encode changes only the lines edited — see
   [Editing Lines Within a Record](docs/guides/editing-and-merging.md#editing-lines-within-a-record)
 - `Record.MediaLinks()` returns the record-level media links (the `OBJE`
-  structures directly under the record) of an individual, family or source
-  record, with no switch over the entity type. Its second result is false for
-  a record type whose typed entity holds none, which tells that apart from a
-  record that has none. A submitter record's `OBJE` links are not typed, so it
-  is false there and they are read from `Record.Tags`.
+  structures directly under the record) of an individual, family, source or
+  submitter record, with no switch over the entity type. Its second result is
+  false for a record type whose typed entity holds none, which tells that
+  apart from a record that has none.
   `Record.AddMediaLink(link)` appends one. It returns an error
   wrapping `gedcom.ErrNoMediaLinks` for a record type that cannot carry links
   or a record with no `Entity`, and `gedcom.ErrNilMediaLink` for a nil link.
@@ -1164,7 +1163,9 @@ for _, m := range d.Modified {
 ### Submitters (SUBM)
 
 - Cross-reference ID (`@U1@`)
-- Name, address, language
+- Name, address, contact details (`Phone`, `Email`, `Fax`, `Website`), language
+- Media links (`OBJE`, `Media`), listed by `Record.MediaLinks` and added with
+  `AddMediaLink`
 - `ChangeDate` (CHAN), `CreationDate` (CREA, 7.0), `RefNumbers` (REFN, 7.0)
   and `UIDs` (UID)
 
@@ -1513,7 +1514,7 @@ structure as `[]string` fields named `Phone`, `Email`, `Fax` and `Website`:
 
 - `Event` and `Attribute` — all four
 - `Repository` — all four
-- `Submitter` — `Phone` and `Email` (FAX and WWW are kept in `Record.Tags`)
+- `Submitter` — all four (FAX and WWW are 5.5.1 and 7.0)
 
 ## Name Structure
 

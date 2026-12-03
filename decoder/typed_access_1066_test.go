@@ -92,6 +92,29 @@ func TestFamilyAssociationsTyped(t *testing.T) {
 	}
 }
 
+func TestSubmitterContactAndMediaTyped(t *testing.T) {
+	for name, input := range map[string]string{
+		"5.5.1": head551 + "0 @U1@ SUBM\n1 NAME A\n1 PHON 555\n1 FAX 556\n1 FAX 557\n1 WWW https://example.invalid\n" +
+			"1 OBJE @O1@\n0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n0 TRLR\n",
+		"7.0": head70 + "0 @U1@ SUBM\n1 NAME A\n1 PHON 555\n1 FAX 556\n1 FAX 557\n1 WWW https://example.invalid\n" +
+			"1 OBJE @O1@\n2 TITL Portrait\n0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM image/jpeg\n0 TRLR\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc, err := Decode(strings.NewReader(input))
+			if err != nil {
+				t.Fatalf("Decode() error = %v", err)
+			}
+			subm := doc.GetSubmitter("@U1@")
+			if !reflect.DeepEqual(subm.Fax, []string{"556", "557"}) || !reflect.DeepEqual(subm.Website, []string{"https://example.invalid"}) {
+				t.Errorf("Fax, Website = %v, %v, want [556 557], [https://example.invalid]", subm.Fax, subm.Website)
+			}
+			if len(subm.Media) != 1 || subm.Media[0].MediaXRef != "@O1@" {
+				t.Errorf("Media = %+v, want the link to @O1@", subm.Media)
+			}
+		})
+	}
+}
+
 func TestFamilyLinkStatusTyped(t *testing.T) {
 	tests := []struct {
 		name, input    string

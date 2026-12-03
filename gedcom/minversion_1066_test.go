@@ -22,6 +22,10 @@ func TestRequiresGEDCOM7_1066Fields(t *testing.T) {
 			SourceCitations: []*SourceCitation{{SourceXRef: "@S1@", Data: &SourceCitationData{Time: "10:00"}}}}}}), true},
 		{"FAM ASSO", &Document{Records: []*Record{{Type: RecordTypeFamily,
 			Entity: &Family{Associations: []*Association{{IndividualXRef: "@I1@"}}}}}}, true},
+		{"SUBM FAX, WWW and OBJE", &Document{Records: []*Record{{Type: RecordTypeSubmitter,
+			Entity: &Submitter{Fax: []string{"1"}, Website: []string{"w"}, Media: []*MediaLink{{MediaXRef: "@O1@"}}}}}}, false},
+		{"SUBM OBJE with a CROP", &Document{Records: []*Record{{Type: RecordTypeSubmitter,
+			Entity: &Submitter{Media: []*MediaLink{{MediaXRef: "@O1@", Crop: &CropRegion{Top: 1}}}}}}}, true},
 		{"ANCI and DESI", indiDoc(&Individual{AncestorInterestXRefs: []string{"@U1@"}, DescendantInterestXRefs: []string{"@U1@"}}), false},
 	}
 	for _, tt := range tests {

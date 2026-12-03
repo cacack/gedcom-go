@@ -118,6 +118,7 @@ func pruneVoidEntity(entity any) bool {
 	case *gedcom.Submitter:
 		if e != nil {
 			e.NoteXRefs = p.strings(e.NoteXRefs)
+			e.Media = p.mediaLinks(e.Media)
 			p.changeDate(e.ChangeDate)
 			p.changeDate(e.CreationDate)
 			e.Tags = p.tags(e.Tags)

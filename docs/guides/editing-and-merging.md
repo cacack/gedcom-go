@@ -220,7 +220,7 @@ if err != nil {
 - **The prefix is not checked.** Use one the document's version allows; for
   GEDCOM 7.0 that is uppercase letters, digits and `_`.
 
-To link the new media record from an individual, family or source record,
+To link the new media record from an individual, family, source or submitter record,
 append to its record-level media links and bring the raw tags in step:
 
 ```go
@@ -233,7 +233,7 @@ if err := encoder.SyncTags(doc); err != nil {
 }
 ```
 
-`Record.MediaLinks()` reads the same links, for any of the three record types,
+`Record.MediaLinks()` reads the same links, for any of the four record types,
 and reports with its second result whether the record type can carry them at
 all. Links deeper in a record, on an event or a source citation, are not
 included.

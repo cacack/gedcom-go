@@ -105,9 +105,9 @@ the decoder supports fails `TestSpec7Coverage` until it is regenerated.
 
 | Status | Structures | Share | Meaning |
 |--------|-----------:|------:|---------|
-| typed | 1346 | 96.9% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 1349 | 97.1% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 37 | 2.7% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 34 | 2.4% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 1 | 0.1% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
 | raw (undiagnosed) | 5 | 0.4% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 
@@ -123,7 +123,7 @@ The structure each pair is nested under at level 0.
 | `HEAD` | 27 | 24 | 0 | 3 | 0 | 0 |
 | `REPO` | 21 | 21 | 0 | 0 | 0 | 0 |
 | `OBJE` | 17 | 17 | 0 | 0 | 0 | 0 |
-| `SUBM` | 16 | 13 | 0 | 3 | 0 | 0 |
+| `SUBM` | 16 | 16 | 0 | 0 | 0 | 0 |
 | `SNOTE` | 12 | 12 | 0 | 0 | 0 | 0 |
 | `CONT` | 1 | 0 | 0 | 0 | 1 | 0 |
 | `TRLR` | 1 | 0 | 0 | 1 | 0 | 0 |
@@ -2364,13 +2364,13 @@ Substructures of `record-SUBM`.
 | `CREA` | `CREA` | typed |
 | `EMAIL` | `EMAIL` | typed |
 | `EXID` | `EXID` | typed |
-| `FAX` | `FAX` | raw (accepted) |
+| `FAX` | `FAX` | typed |
 | `LANG` | `SUBM-LANG` | typed |
 | `NAME` | `NAME` | typed |
 | `NOTE` | `NOTE` | typed |
-| `OBJE` | `OBJE` | raw (accepted) |
+| `OBJE` | `OBJE` | typed |
 | `PHON` | `PHON` | typed |
 | `REFN` | `REFN` | typed |
 | `SNOTE` | `SNOTE` | typed |
 | `UID` | `UID` | typed |
-| `WWW` | `WWW` | raw (accepted) |
+| `WWW` | `WWW` | typed |

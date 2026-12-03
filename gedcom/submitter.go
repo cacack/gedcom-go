@@ -19,6 +19,17 @@ type Submitter struct {
 	// Email contains email addresses (can have multiple)
 	Email []string `json:",omitempty"`
 
+	// Fax contains fax numbers (FAX, GEDCOM 5.5.1 and 7.0), in file order.
+	Fax []string `json:",omitempty"`
+
+	// Website contains web page addresses (WWW, GEDCOM 5.5.1 and 7.0), in
+	// file order.
+	Website []string `json:",omitempty"`
+
+	// Media are links to media objects (OBJE), such as the submitter's
+	// photograph, in file order.
+	Media []*MediaLink `json:",omitempty"`
+
 	// Language contains preferred languages (can have multiple)
 	Language []string `json:",omitempty"`
 

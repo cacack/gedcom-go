@@ -190,6 +190,7 @@ func fullyPopulatedRecords() []*Record {
 	repo := &Repository{XRef: "@R1@", NoteXRefs: []string{"@R_NX@"},
 		ChangeDate: chg("R"), CreationDate: chg("RCREA"), Tags: rawTags("R")}
 	subm := &Submitter{XRef: "@U1@", NoteXRefs: []string{"@U_NX@"},
+		Media:      []*MediaLink{medialink("@U_OBJE@", "@U_OBJE_NX@")},
 		ChangeDate: chg("U"), CreationDate: chg("UCREA"), Tags: rawTags("U")}
 	note := &Note{
 		XRef:            "@T1@",

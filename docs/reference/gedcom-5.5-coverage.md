@@ -179,9 +179,9 @@ specification PDFs, which is described in
 
 | Status | 5.5 | Share | 5.5.1 | Share | Meaning |
 |--------|------:|------:|------:|------:|---------|
-| typed | 941 | 94.3% | 1256 | 95.4% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 943 | 94.5% | 1260 | 95.7% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 50 | 5.0% | 58 | 4.4% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 48 | 4.8% | 54 | 4.1% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 0 | 0.0% | 0 | 0.0% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
 | raw (undiagnosed) | 7 | 0.7% | 2 | 0.2% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 | **total** | **998** | 100.0% | **1316** | 100.0% | |
@@ -200,7 +200,7 @@ pairs under it reach the typed model.
 | `OBJE` | 8 / 12 | 12 / 13 |
 | `REPO` | 16 / 17 | 20 / 21 |
 | `SOUR` | 33 / 34 | 33 / 34 |
-| `SUBM` | 6 / 10 | 9 / 15 |
+| `SUBM` | 8 / 10 | 13 / 15 |
 | `SUBN` | 8 / 8 | 11 / 11 |
 | `TRLR` | 0 / 1 | 0 / 1 |
 
@@ -2514,14 +2514,14 @@ Measured at `SUBM` in 5.5, 5.5.1.
 | `ADDR` | `ADDRESS_STRUCTURE.ADDR` | typed | typed | `{0:1}` |
 | `CHAN` | `CHANGE_DATE.CHAN` | typed | typed | `{0:1}` |
 | `EMAIL` | `ADDRESS_STRUCTURE.EMAIL` | — | typed | `{0:3}` |
-| `FAX` | `ADDRESS_STRUCTURE.FAX` | — | raw (accepted) | `{0:3}` |
+| `FAX` | `ADDRESS_STRUCTURE.FAX` | — | typed | `{0:3}` |
 | `LANG` | `SUBMITTER_RECORD.SUBM.LANG` | typed | typed | `{0:3}` |
 | `NAME` | `SUBMITTER_RECORD.SUBM.NAME` | typed | typed | `{1:1}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | — | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | — | typed | `{0:M}` |
-| `OBJE` | `MULTIMEDIA_LINK.OBJE` | raw (accepted) | raw (accepted) | `{0:M}` |
-| `OBJE` | `MULTIMEDIA_LINK.OBJE#2` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `OBJE` | `MULTIMEDIA_LINK.OBJE` | typed | typed | `{0:M}` |
+| `OBJE` | `MULTIMEDIA_LINK.OBJE#2` | typed | typed | `{0:M}` |
 | `PHON` | `ADDRESS_STRUCTURE.PHON` | typed | typed | `{0:3}` |
 | `RFN` | `SUBMITTER_RECORD.SUBM.RFN` | raw (accepted) | raw (accepted) | `{0:1}` |
 | `RIN` | `SUBMITTER_RECORD.SUBM.RIN` | raw (accepted) | raw (accepted) | `{0:1}` |
-| `WWW` | `ADDRESS_STRUCTURE.WWW` | — | raw (accepted) | `{0:3}` |
+| `WWW` | `ADDRESS_STRUCTURE.WWW` | — | typed | `{0:3}` |

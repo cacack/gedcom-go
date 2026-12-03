@@ -3,15 +3,14 @@ package gedcom
 import "fmt"
 
 // MediaLinks returns r's record-level media links: the OBJE structures directly
-// under an individual, family or source record. Links nested deeper, on an
+// under an individual, family, source or submitter record. Links nested deeper, on an
 // event, attribute or source citation, are not included; read those from the
 // structure that holds them.
 //
 // ok is false when the typed entity of r's record type holds no record-level
 // media links, and when r or its Entity is nil. A nil slice with ok true is a
-// record that can hold links and has none. Individual, family and source
-// records hold them. A submitter record's OBJE links are not typed, so ok is
-// false for it and they are read from Record.Tags.
+// record that can hold links and has none. Individual, family, source and
+// submitter records hold them.
 //
 // The links are read from the typed entity, not from Record.Tags, so a link
 // added with AddMediaLink is listed here before encoder.SyncTags has put it
@@ -58,7 +57,7 @@ func (r *Record) AddMediaLink(link *MediaLink) error {
 // type with no such field. It is the switch behind MediaLinks and AddMediaLink;
 // TestMediaLinksCompleteness fails when an entity type it lists gains a Media
 // field without joining it. The encoder (entity_writer.go), the converter
-// (void.go) and the validator (streaming.go) each name the same three entity
+// (void.go) and the validator (streaming.go) each name the carrier entity
 // types for their own walks, so a new carrier must be added there too.
 func mediaLinkSlot(r *Record) *[]*MediaLink {
 	if r == nil {
@@ -74,6 +73,10 @@ func mediaLinkSlot(r *Record) *[]*MediaLink {
 			return &e.Media
 		}
 	case *Source:
+		if e != nil {
+			return &e.Media
+		}
+	case *Submitter:
 		if e != nil {
 			return &e.Media
 		}

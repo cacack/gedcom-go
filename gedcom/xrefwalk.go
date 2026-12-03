@@ -650,6 +650,7 @@ func walkSubmitter(s *Submitter, cb refCallback) {
 		return
 	}
 	walkNotes(s.NoteXRefs, cb)
+	walkMediaLinks(s.Media, cb)
 	walkChangeDate(s.ChangeDate, cb)
 	walkChangeDate(s.CreationDate, cb)
 	for _, t := range s.Tags {

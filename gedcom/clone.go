@@ -489,12 +489,14 @@ func (s *Submitter) Clone() *Submitter {
 		return nil
 	}
 
-	return &Submitter{
+	copied := &Submitter{
 		XRef:         s.XRef,
 		Name:         s.Name,
 		Address:      cloneAddress(s.Address),
 		Phone:        cloneStringSlice(s.Phone),
 		Email:        cloneStringSlice(s.Email),
+		Fax:          cloneStringSlice(s.Fax),
+		Website:      cloneStringSlice(s.Website),
 		Language:     cloneStringSlice(s.Language),
 		NoteXRefs:    cloneStringSlice(s.NoteXRefs),
 		InlineNotes:  cloneStringSlice(s.InlineNotes),
@@ -505,6 +507,13 @@ func (s *Submitter) Clone() *Submitter {
 		ExternalIDs:  cloneExternalIDs(s.ExternalIDs),
 		Tags:         CloneTags(s.Tags),
 	}
+	if s.Media != nil {
+		copied.Media = make([]*MediaLink, len(s.Media))
+		for k, media := range s.Media {
+			copied.Media[k] = cloneMediaLink(media)
+		}
+	}
+	return copied
 }
 
 // Clone returns a deep copy of the submission. Returns nil if s is nil.

@@ -81,6 +81,23 @@ var typedAccess1066Cases = []typedAccess1066Case{
 			"2 NOTE Signed the register\n2 SOUR @S1@\n0 @I1@ INDI\n0 @I2@ INDI\n0 @S1@ SOUR\n0 TRLR\n",
 		want: []string{"1 ASSO @I2@\n2 PHRASE The officiant\n2 ROLE OFFICIATOR\n3 PHRASE Rev.\n2 SOUR @S1@\n2 NOTE Signed the register\n"},
 	},
+	{
+		name:  "SUBM OBJE 5.5",
+		input: head1066v55 + "0 @U1@ SUBM\n1 NAME A\n1 OBJE @O1@\n1 LANG English\n0 @O1@ OBJE\n1 FORM jpeg\n1 FILE a.jpg\n0 TRLR\n",
+		want:  []string{"1 NAME A\n1 OBJE @O1@\n1 LANG English\n"},
+	},
+	{
+		name: "SUBM FAX WWW OBJE 5.5.1",
+		input: head1066v551 + "0 @U1@ SUBM\n1 NAME A\n1 PHON 555\n1 EMAIL a@@example.invalid\n1 FAX 556\n" +
+			"1 WWW https://example.invalid\n1 OBJE @O1@\n1 LANG English\n0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n0 TRLR\n",
+		want: []string{"1 PHON 555\n1 EMAIL a@@example.invalid\n1 FAX 556\n1 WWW https://example.invalid\n1 OBJE @O1@\n1 LANG English\n"},
+	},
+	{
+		name: "SUBM FAX WWW OBJE 7.0",
+		input: head1066v70 + "0 @U1@ SUBM\n1 NAME A\n1 FAX 556\n1 WWW https://example.invalid\n1 OBJE @O1@\n2 TITL Portrait\n" +
+			"0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM image/jpeg\n0 TRLR\n",
+		want: []string{"1 FAX 556\n1 WWW https://example.invalid\n1 OBJE @O1@\n2 TITL Portrait\n"},
+	},
 }
 
 // TestTypedAccess1066DroppedForVersion: a structure written from a typed

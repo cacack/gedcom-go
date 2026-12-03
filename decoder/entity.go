@@ -1940,6 +1940,15 @@ func parseSubmitter(record *gedcom.Record, collector *diagnosticCollector) *gedc
 		case "EMAIL":
 			subm.Email = append(subm.Email, collector.text(tag.Value))
 
+		case "FAX":
+			subm.Fax = append(subm.Fax, collector.text(tag.Value))
+
+		case "WWW":
+			subm.Website = append(subm.Website, collector.text(tag.Value))
+
+		case "OBJE":
+			subm.Media = append(subm.Media, parseMediaLink(record.Tags, i, tag.Level, collector))
+
 		case "LANG":
 			subm.Language = append(subm.Language, collector.text(tag.Value))
 
@@ -1961,7 +1970,7 @@ func parseSubmitter(record *gedcom.Record, collector *diagnosticCollector) *gedc
 		case "UID", "_UID":
 			subm.UIDs = append(subm.UIDs, collector.text(tag.Value))
 
-		case "FAX", "WWW", "OBJE", "RIN", "RFN":
+		case "RIN", "RFN":
 			// Known tags not yet parsed into typed fields. RFN is 5.5/5.5.1
 			// (#730).
 
