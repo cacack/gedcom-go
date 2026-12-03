@@ -35,29 +35,47 @@ import (
 // to this when you add a pointer field; the test then tells you whether the
 // walker needs updating too.
 func fullyPopulatedRecords() []*Record {
-	cite := func(x string) *SourceCitation {
+	// An inline note's details hold citations, whose inline notes hold
+	// details in turn (#1076). The nesting stops after noteNesting levels,
+	// below the depth TestReachabilityFixtureIsComplete inspects.
+	const noteNesting = 3
+	var citeAt func(x string, nesting int) *SourceCitation
+	noteSourAt := func(x string, nesting int) []*InlineNoteDetail {
+		if nesting == 0 {
+			return nil
+		}
+		return []*InlineNoteDetail{{SourceCitations: []*SourceCitation{citeAt(x, nesting-1)}}}
+	}
+	citeAt = func(x string, nesting int) *SourceCitation {
 		return &SourceCitation{
-			SourceXRef: x,
-			NoteXRefs:  []string{"@CITE_NX@"},
-			Media:      []*MediaLink{{MediaXRef: "@CITE_OBJE@", NoteXRefs: []string{"@CITE_OBJE_NX@"}}},
-			Tags:       []*Tag{{Level: 1, Tag: "_LINK", XRef: "@CITE_TAG_X@", Value: "@CITE_TAG@"}},
-			Data:       &SourceCitationData{Tags: []*Tag{{Level: 1, Tag: "_LINK", Value: "@CITE_DATA_TAG@"}}},
+			SourceXRef:        x,
+			NoteXRefs:         []string{"@CITE_NX@"},
+			InlineNoteDetails: noteSourAt("@CITE_NOTE_SOUR@", nesting),
+			Media: []*MediaLink{{MediaXRef: "@CITE_OBJE@", NoteXRefs: []string{"@CITE_OBJE_NX@"},
+				InlineNoteDetails: noteSourAt("@CITE_OBJE_NOTE_SOUR@", nesting)}},
+			Tags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@CITE_TAG_X@", Value: "@CITE_TAG@"}},
+			Data: &SourceCitationData{Tags: []*Tag{{Level: 1, Tag: "_LINK", Value: "@CITE_DATA_TAG@"}}},
 		}
 	}
+	// noteSour is the details of one inline note citing x.
+	noteSour := func(x string) []*InlineNoteDetail { return noteSourAt(x, noteNesting) }
+	cite := func(x string) *SourceCitation { return citeAt(x, noteNesting) }
 	assoc := func(x string) *Association {
 		return &Association{
-			IndividualXRef:  x,
-			NoteXRefs:       []string{"@ASSOC_NX@"},
-			SourceCitations: []*SourceCitation{cite("@ASSOC_SOUR@")},
+			IndividualXRef:    x,
+			NoteXRefs:         []string{"@ASSOC_NX@"},
+			InlineNoteDetails: noteSour("@ASSOC_NOTE_SOUR@"),
+			SourceCitations:   []*SourceCitation{cite("@ASSOC_SOUR@")},
 		}
 	}
 	// medialink and place carry note pointers of their own (#472), so the
 	// fixture plants one in each rather than reusing a bare MediaXRef.
 	medialink := func(x, nx string) *MediaLink {
-		return &MediaLink{MediaXRef: x, NoteXRefs: []string{nx}}
+		return &MediaLink{MediaXRef: x, NoteXRefs: []string{nx}, InlineNoteDetails: noteSour(nx + "_NOTE_SOUR")}
 	}
 	place := func(prefix string) *PlaceDetail {
-		return &PlaceDetail{Name: "Anytown", NoteXRefs: []string{"@" + prefix + "_PLAC_NX@"}}
+		return &PlaceDetail{Name: "Anytown", NoteXRefs: []string{"@" + prefix + "_PLAC_NX@"},
+			InlineNoteDetails: noteSour("@" + prefix + "_PLAC_NOTE_SOUR@")}
 	}
 	// rawTags stands in for the Record.Tags backstop. walkTag visits both
 	// Tag.XRef and Tag.Value, and this is the path that keeps Subset's
@@ -68,40 +86,44 @@ func fullyPopulatedRecords() []*Record {
 	}
 	attr := func(prefix string) *Attribute {
 		return &Attribute{
-			Type:            "NCHI",
-			Value:           "3",
-			SourceCitations: []*SourceCitation{cite("@" + prefix + "_ATTR_SOUR@")},
-			PlaceDetail:     place(prefix + "_ATTR"),
-			Media:           []*MediaLink{medialink("@"+prefix+"_ATTR_OBJE@", "@"+prefix+"_ATTR_OBJE_NX@")},
-			Associations:    []*Association{assoc("@" + prefix + "_ATTR_ASSO@")},
-			NoteXRefs:       []string{"@" + prefix + "_ATTR_NX@"},
-			Tags:            []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_ATTR_TAG_X@", Value: "@" + prefix + "_ATTR_TAG@"}},
+			Type:              "NCHI",
+			Value:             "3",
+			SourceCitations:   []*SourceCitation{cite("@" + prefix + "_ATTR_SOUR@")},
+			PlaceDetail:       place(prefix + "_ATTR"),
+			Media:             []*MediaLink{medialink("@"+prefix+"_ATTR_OBJE@", "@"+prefix+"_ATTR_OBJE_NX@")},
+			Associations:      []*Association{assoc("@" + prefix + "_ATTR_ASSO@")},
+			NoteXRefs:         []string{"@" + prefix + "_ATTR_NX@"},
+			InlineNoteDetails: noteSour("@" + prefix + "_ATTR_NOTE_SOUR@"),
+			Tags:              []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_ATTR_TAG_X@", Value: "@" + prefix + "_ATTR_TAG@"}},
 		}
 	}
 	event := func(prefix string) *Event {
 		return &Event{
-			Type:            "BIRT",
-			SourceCitations: []*SourceCitation{cite("@" + prefix + "_EV_SOUR@")},
-			PlaceDetail:     place(prefix + "_EV"),
-			Media:           []*MediaLink{medialink("@"+prefix+"_EV_OBJE@", "@"+prefix+"_EV_OBJE_NX@")},
-			Associations:    []*Association{assoc("@" + prefix + "_EV_ASSO@")},
-			NoteXRefs:       []string{"@" + prefix + "_EV_NX@"},
-			FamilyXRef:      "@" + prefix + "_EV_FAMC@",
-			Tags:            []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_EV_TAG_X@", Value: "@" + prefix + "_EV_TAG@"}},
+			Type:              "BIRT",
+			SourceCitations:   []*SourceCitation{cite("@" + prefix + "_EV_SOUR@")},
+			PlaceDetail:       place(prefix + "_EV"),
+			Media:             []*MediaLink{medialink("@"+prefix+"_EV_OBJE@", "@"+prefix+"_EV_OBJE_NX@")},
+			Associations:      []*Association{assoc("@" + prefix + "_EV_ASSO@")},
+			NoteXRefs:         []string{"@" + prefix + "_EV_NX@"},
+			InlineNoteDetails: noteSour("@" + prefix + "_EV_NOTE_SOUR@"),
+			FamilyXRef:        "@" + prefix + "_EV_FAMC@",
+			Tags:              []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_EV_TAG_X@", Value: "@" + prefix + "_EV_TAG@"}},
 		}
 	}
 	chg := func(prefix string) *ChangeDate {
 		return &ChangeDate{
-			Date:      "1 JAN 2020",
-			NoteXRefs: []string{"@" + prefix + "_CHAN_NX@"},
+			Date:              "1 JAN 2020",
+			NoteXRefs:         []string{"@" + prefix + "_CHAN_NX@"},
+			InlineNoteDetails: noteSour("@" + prefix + "_CHAN_NOTE_SOUR@"),
 		}
 	}
 	ord := func(prefix string) *LDSOrdinance {
 		return &LDSOrdinance{
-			FamilyXRef:  "@" + prefix + "_ORD_FAMC@",
-			NoteXRefs:   []string{"@" + prefix + "_ORD_NX@"},
-			Place:       "Anytown",
-			PlaceDetail: place(prefix + "_ORD"),
+			FamilyXRef:        "@" + prefix + "_ORD_FAMC@",
+			NoteXRefs:         []string{"@" + prefix + "_ORD_NX@"},
+			InlineNoteDetails: noteSour("@" + prefix + "_ORD_NOTE_SOUR@"),
+			Place:             "Anytown",
+			PlaceDetail:       place(prefix + "_ORD"),
 
 			SourceCitations: []*SourceCitation{cite("@" + prefix + "_ORD_SOUR@")},
 		}
@@ -110,14 +132,17 @@ func fullyPopulatedRecords() []*Record {
 	indi := &Individual{
 		XRef: "@I1@",
 		Names: []*PersonalName{{
-			Full:            "John /Doe/",
-			NoteXRefs:       []string{"@I_NAME_NX@"},
-			SourceCitations: []*SourceCitation{cite("@I_NAME_SOUR@")},
+			Full:              "John /Doe/",
+			NoteXRefs:         []string{"@I_NAME_NX@"},
+			InlineNoteDetails: noteSour("@I_NAME_NOTE_SOUR@"),
+			SourceCitations:   []*SourceCitation{cite("@I_NAME_SOUR@")},
 		}},
-		ChildInFamilies:  []FamilyLink{{FamilyXRef: "@I_FAMC@", NoteXRefs: []string{"@I_FAMC_NX@"}}},
-		SpouseInFamilies: []FamilyLink{{FamilyXRef: "@I_FAMS@", NoteXRefs: []string{"@I_FAMS_NX@"}}},
-		NoteXRefs:        []string{"@I_NX@"},
-		Sex:              "M",
+		ChildInFamilies: []FamilyLink{{FamilyXRef: "@I_FAMC@", NoteXRefs: []string{"@I_FAMC_NX@"},
+			InlineNoteDetails: noteSour("@I_FAMC_NOTE_SOUR@")}},
+		SpouseInFamilies: []FamilyLink{{FamilyXRef: "@I_FAMS@", NoteXRefs: []string{"@I_FAMS_NX@"},
+			InlineNoteDetails: noteSour("@I_FAMS_NOTE_SOUR@")}},
+		NoteXRefs: []string{"@I_NX@"},
+		Sex:       "M",
 		SexDetail: &SexDetail{
 			NoteXRefs:       []string{"@I_SEX_NX@"},
 			SourceCitations: []*SourceCitation{cite("@I_SEX_SOUR@")},
@@ -170,15 +195,17 @@ func fullyPopulatedRecords() []*Record {
 	src := &Source{
 		XRef: "@S1@",
 		RepositoryLinks: []*SourceRepositoryLink{
-			{XRef: "@S_REPO@", NoteXRefs: []string{"@S_REPO_NX@"}},
+			{XRef: "@S_REPO@", NoteXRefs: []string{"@S_REPO_NX@"}, InlineNoteDetails: noteSour("@S_REPO_NOTE_SOUR@")},
 			// A second link: every REPO link must be walked, not only the first.
-			{XRef: "@S_REPO2@", NoteXRefs: []string{"@S_REPO2_NX@"}},
+			{XRef: "@S_REPO2@", NoteXRefs: []string{"@S_REPO2_NX@"}, InlineNoteDetails: noteSour("@S_REPO2_NOTE_SOUR@")},
 		},
-		NoteXRefs: []string{"@S_NX@"},
-		Media:     []*MediaLink{medialink("@S_OBJE@", "@S_OBJE_NX@")},
+		NoteXRefs:         []string{"@S_NX@"},
+		InlineNoteDetails: noteSour("@S_NOTE_SOUR@"),
+		Media:             []*MediaLink{medialink("@S_OBJE@", "@S_OBJE_NX@")},
 		Data: &SourceData{
-			Events:    []*SourceDataEvent{{Types: "BIRT", PlaceDetail: place("S_DATA_EVEN")}},
-			NoteXRefs: []string{"@S_DATA_NX@"},
+			Events:            []*SourceDataEvent{{Types: "BIRT", PlaceDetail: place("S_DATA_EVEN")}},
+			NoteXRefs:         []string{"@S_DATA_NX@"},
+			InlineNoteDetails: noteSour("@S_DATA_NOTE_SOUR@"),
 		},
 		ChangeDate:   chg("S"),
 		CreationDate: chg("SCREA"),
@@ -186,18 +213,19 @@ func fullyPopulatedRecords() []*Record {
 	}
 
 	obje := &MediaObject{
-		XRef:            "@M1@",
-		NoteXRefs:       []string{"@M_NX@"},
-		SourceCitations: []*SourceCitation{cite("@M_SOUR@")},
-		ChangeDate:      chg("M"),
-		CreationDate:    chg("MCREA"),
-		SharedNoteXRefs: []string{"@M_SNOTE@"},
-		Tags:            rawTags("M"),
+		XRef:              "@M1@",
+		NoteXRefs:         []string{"@M_NX@"},
+		InlineNoteDetails: noteSour("@M_NOTE_SOUR@"),
+		SourceCitations:   []*SourceCitation{cite("@M_SOUR@")},
+		ChangeDate:        chg("M"),
+		CreationDate:      chg("MCREA"),
+		SharedNoteXRefs:   []string{"@M_SNOTE@"},
+		Tags:              rawTags("M"),
 	}
 
-	repo := &Repository{XRef: "@R1@", NoteXRefs: []string{"@R_NX@"},
+	repo := &Repository{XRef: "@R1@", NoteXRefs: []string{"@R_NX@"}, InlineNoteDetails: noteSour("@R_NOTE_SOUR@"),
 		ChangeDate: chg("R"), CreationDate: chg("RCREA"), Tags: rawTags("R")}
-	subm := &Submitter{XRef: "@U1@", NoteXRefs: []string{"@U_NX@"},
+	subm := &Submitter{XRef: "@U1@", NoteXRefs: []string{"@U_NX@"}, InlineNoteDetails: noteSour("@U_NOTE_SOUR@"),
 		Media:      []*MediaLink{medialink("@U_OBJE@", "@U_OBJE_NX@")},
 		ChangeDate: chg("U"), CreationDate: chg("UCREA"), Tags: rawTags("U")}
 	note := &Note{

@@ -175,7 +175,7 @@ uses any 7.0-only feature the library models: `SCHMA`, `SNOTE` records, `EXID`,
 media `CROP`, `PLAC` `EXID`, `LANG` and `TRAN`, `TIME` beneath an event,
 attribute or LDS ordinance `DATE` or `SDATE`, any substructure under an LDS ordinance `PLAC`,
 repeated name pieces, and the `MIME`/`LANG`/`TRAN`/`SOUR`
-of an individual's or family's inline `NOTE` (5.5 has the `SOUR`, 5.5.1 does not). INT (interpreted) dates and non-Gregorian calendars are **not** 7.0
+of an inline `NOTE` under any owner (5.5 has the `SOUR`, 5.5.1 does not). INT (interpreted) dates and non-Gregorian calendars are **not** 7.0
 triggers — both are valid in 5.5.1.
 
 ## Vendor Detection
@@ -1193,8 +1193,11 @@ for _, m := range d.Modified {
   MediaObject), written back as `SNOTE @VOID@`; in 5.5/5.5.1, where `@VOID@`
   is an ordinary identifier, `NOTE @VOID@` is likewise a pointer.
 - GEDCOM 7.0 `MIME`, `LANG` and `TRAN`, and the `SOUR` citations 5.5 and 7.0
-  allow, beneath an individual's or family's inline notes:
-  `InlineNoteDetails[i]` (`InlineNoteDetail`) describes `InlineNotes[i]`;
+  allow, beneath the inline notes of every structure whose grammar gives
+  them (records, events, attributes, names, family links, associations, LDS
+  ordinances, places, citations, `CHAN`, a source's `DATA` and `REPO` links,
+  and media links): `InlineNoteDetails[i]` (`InlineNoteDetail`) describes
+  `InlineNotes[i]`;
   5.5.1 output drops the citations. The 5.5 citations beneath a `NOTE`
   pointer stay in `Record.Tags` by decision (see the 5.5 coverage report)
 - `AllNotes(doc)` helper returns inline note text plus the resolved text of

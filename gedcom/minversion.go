@@ -44,8 +44,8 @@ import "slices"
 //     Language, Translations)
 //   - TIME beneath an event, attribute or LDS ordinance DATE or SDATE
 //     (DateTime, SortDateTime)
-//   - MIME, LANG, TRAN and SOUR beneath an individual's or family's inline
-//     NOTE (InlineNoteDetails); 5.5 has the SOUR, but 5.5.1 does not
+//   - MIME, LANG, TRAN and SOUR beneath an inline NOTE (InlineNoteDetails,
+//     on every owner that has it); 5.5 has the SOUR, but 5.5.1 does not
 //   - repeated name pieces (PersonalName.AdditionalGiven and its siblings),
 //     since 5.5.1 allows one of each
 //
@@ -90,21 +90,24 @@ func recordRequiresGEDCOM7(rec *Record) bool {
 	case *Source:
 		return len(e.ExternalIDs) > 0 || e.CreationDate != nil ||
 			mediaLinksRequireGEDCOM7(e.Media) || sourceTextRequiresGEDCOM7(e) ||
-			sourceDataRequiresGEDCOM7(e.Data)
+			sourceDataRequiresGEDCOM7(e.Data) || repositoryLinksRequireGEDCOM7(e.RepositoryLinks) ||
+			recordNotesRequireGEDCOM7(e.InlineNoteDetails, e.ChangeDate)
 	case *MediaObject:
 		return mediaObjectRequiresGEDCOM7(e)
 	// UIDs are not checked, as for Individual: the encoder writes them as
 	// _UID for 5.5/5.5.1 output (#715).
 	case *Repository:
-		return len(e.ExternalIDs) > 0 || e.CreationDate != nil
+		return len(e.ExternalIDs) > 0 || e.CreationDate != nil ||
+			recordNotesRequireGEDCOM7(e.InlineNoteDetails, e.ChangeDate)
 	// REFN is 7.0-only on SUBM; 5.5.1 has only RFN there.
 	case *Submitter:
 		return len(e.ExternalIDs) > 0 || e.CreationDate != nil || len(e.RefNumbers) > 0 ||
-			mediaLinksRequireGEDCOM7(e.Media)
+			mediaLinksRequireGEDCOM7(e.Media) || recordNotesRequireGEDCOM7(e.InlineNoteDetails, e.ChangeDate)
 	// Note has no CreationDate field (CREA is 7.0-only and the NOTE record is
-	// 5.x-only), so EXID is its only 7.0-only typed signal.
+	// 5.x-only), so EXID and its CHAN's note details are its only 7.0-only
+	// typed signals.
 	case *Note:
-		return len(e.ExternalIDs) > 0
+		return len(e.ExternalIDs) > 0 || recordNotesRequireGEDCOM7(nil, e.ChangeDate)
 	}
 	return false
 }
@@ -136,9 +139,9 @@ func individualRequiresGEDCOM7(i *Individual) bool {
 		mediaLinksRequireGEDCOM7(i.Media) || citationsRequireGEDCOM7(i.SourceCitations) {
 		return true
 	}
-	if namesRequireGEDCOM7(i.Names) || pedigreePhraseRequiresGEDCOM7(i.ChildInFamilies) ||
+	if namesRequireGEDCOM7(i.Names) || familyLinksRequireGEDCOM7(i.ChildInFamilies, i.SpouseInFamilies) ||
 		individualAssociationsRequireGEDCOM7(i.Associations) || ldsOrdinancesRequireGEDCOM7(i.LDSOrdinances) ||
-		inlineNoteDetailsRequireGEDCOM7(i.InlineNoteDetails) || sexDetailRequiresGEDCOM7(i.SexDetail) ||
+		recordNotesRequireGEDCOM7(i.InlineNoteDetails, i.ChangeDate) || sexDetailRequiresGEDCOM7(i.SexDetail) ||
 		slices.ContainsFunc(i.Aliases, func(a *Alias) bool { return a != nil && a.Phrase != "" }) {
 		return true
 	}
@@ -154,7 +157,7 @@ func namesRequireGEDCOM7(names []*PersonalName) bool {
 			continue
 		}
 		if len(n.Transliterations) > 0 || n.TypePhrase != "" || namePiecesRepeat(n) ||
-			citationsRequireGEDCOM7(n.SourceCitations) {
+			citationsRequireGEDCOM7(n.SourceCitations) || inlineNoteDetailsRequireGEDCOM7(n.InlineNoteDetails) {
 			return true
 		}
 	}
@@ -170,9 +173,10 @@ func namePiecesRepeat(n *PersonalName) bool {
 }
 
 // placeRequiresGEDCOM7 reports whether a place carries an EXID, LANG or
-// TRAN, all 7.0-only.
+// TRAN, all 7.0-only, or inline-note details needing 7.0.
 func placeRequiresGEDCOM7(p *PlaceDetail) bool {
-	return p != nil && (len(p.ExternalIDs) > 0 || p.Language != "" || len(p.Translations) > 0)
+	return p != nil && (len(p.ExternalIDs) > 0 || p.Language != "" || len(p.Translations) > 0 ||
+		inlineNoteDetailsRequireGEDCOM7(p.InlineNoteDetails))
 }
 
 // inlineNoteDetailsRequireGEDCOM7 reports whether any inline note carries a
@@ -187,16 +191,43 @@ func inlineNoteDetailsRequireGEDCOM7(details []*InlineNoteDetail) bool {
 	return false
 }
 
-// pedigreePhraseRequiresGEDCOM7 reports whether any child link carries a PEDI
-// or STAT PHRASE, which 5.5.1 has no equivalent for.
-func pedigreePhraseRequiresGEDCOM7(links []FamilyLink) bool {
-	for k := range links {
-		link := &links[k]
+// familyLinksRequireGEDCOM7 reports whether any child link carries a PEDI
+// or STAT PHRASE, which 5.5.1 has no equivalent for, or any child or spouse
+// link inline-note details needing 7.0.
+func familyLinksRequireGEDCOM7(famc, fams []FamilyLink) bool {
+	for k := range famc {
+		link := &famc[k]
 		if link.PedigreePhrase != "" || link.StatusPhrase != "" {
 			return true
 		}
 	}
+	return familyLinkNotesRequireGEDCOM7(famc) || familyLinkNotesRequireGEDCOM7(fams)
+}
+
+// familyLinkNotesRequireGEDCOM7 reports whether any family link's inline
+// notes carry details needing 7.0.
+func familyLinkNotesRequireGEDCOM7(links []FamilyLink) bool {
+	for k := range links {
+		if inlineNoteDetailsRequireGEDCOM7(links[k].InlineNoteDetails) {
+			return true
+		}
+	}
 	return false
+}
+
+// recordNotesRequireGEDCOM7 reports whether a record's inline notes, or
+// those of its CHAN, carry details needing 7.0.
+func recordNotesRequireGEDCOM7(details []*InlineNoteDetail, cd *ChangeDate) bool {
+	return inlineNoteDetailsRequireGEDCOM7(details) ||
+		(cd != nil && inlineNoteDetailsRequireGEDCOM7(cd.InlineNoteDetails))
+}
+
+// repositoryLinksRequireGEDCOM7 reports whether any source's REPO link has
+// inline notes whose details need 7.0.
+func repositoryLinksRequireGEDCOM7(links []*SourceRepositoryLink) bool {
+	return slices.ContainsFunc(links, func(l *SourceRepositoryLink) bool {
+		return l != nil && inlineNoteDetailsRequireGEDCOM7(l.InlineNoteDetails)
+	})
 }
 
 // sexDetailRequiresGEDCOM7 reports whether the substructures under SEX carry
@@ -213,7 +244,7 @@ func sexDetailRequiresGEDCOM7(d *SexDetail) bool {
 func ldsOrdinancesRequireGEDCOM7(ords []*LDSOrdinance) bool {
 	for _, o := range ords {
 		if o != nil && (o.Type == LDSInitiatory || o.ParsedDate.PhraseSubstructure(o.Date) != "" ||
-			o.StatusTime != "" || o.DateTime != "" ||
+			o.StatusTime != "" || o.DateTime != "" || inlineNoteDetailsRequireGEDCOM7(o.InlineNoteDetails) ||
 			ldsPlaceRequiresGEDCOM7(o.PlaceDetail) || citationsRequireGEDCOM7(o.SourceCitations)) {
 			return true
 		}
@@ -235,7 +266,7 @@ func familyRequiresGEDCOM7(f *Family) bool {
 		return false
 	}
 	if len(f.ExternalIDs) > 0 || f.CreationDate != nil || len(f.Associations) > 0 ||
-		inlineNoteDetailsRequireGEDCOM7(f.InlineNoteDetails) ||
+		recordNotesRequireGEDCOM7(f.InlineNoteDetails, f.ChangeDate) ||
 		f.HusbandPhrase != "" || f.WifePhrase != "" || mediaLinksRequireGEDCOM7(f.Media) ||
 		ldsOrdinancesRequireGEDCOM7(f.LDSOrdinances) || citationsRequireGEDCOM7(f.SourceCitations) {
 		return true
@@ -274,7 +305,7 @@ func eventRequiresGEDCOM7(ev *Event) bool {
 	// not: see individualRequiresGEDCOM7.
 	if ev.IsNegative || ev.SortDate != "" || ev.DateTime != "" ||
 		ev.AgePhrase != "" || ev.SortDatePhrase != "" || ev.AdoptedByPhrase != "" || ev.ParsedDate.PhraseSubstructure(ev.Date) != "" ||
-		placeRequiresGEDCOM7(ev.PlaceDetail) {
+		placeRequiresGEDCOM7(ev.PlaceDetail) || inlineNoteDetailsRequireGEDCOM7(ev.InlineNoteDetails) {
 		return true
 	}
 	// An ASSO on an event is 7.0-only by position: 5.5 and 5.5.1 define
@@ -299,7 +330,7 @@ func attributeRequiresGEDCOM7(at *Attribute) bool {
 	}
 	if at.SortDate != "" || at.SortDatePhrase != "" || at.AgePhrase != "" || at.DateTime != "" ||
 		at.ParsedDate.PhraseSubstructure(at.Date) != "" ||
-		placeRequiresGEDCOM7(at.PlaceDetail) {
+		placeRequiresGEDCOM7(at.PlaceDetail) || inlineNoteDetailsRequireGEDCOM7(at.InlineNoteDetails) {
 		return true
 	}
 	// As on an event, an ASSO under an attribute has no 5.5.1 position.
@@ -320,7 +351,7 @@ func attributeRequiresGEDCOM7(at *Attribute) bool {
 func individualAssociationsRequireGEDCOM7(assocs []*Association) bool {
 	for _, a := range assocs {
 		if a != nil && (a.Phrase != "" || a.RolePhrase != "" ||
-			citationsRequireGEDCOM7(a.SourceCitations)) {
+			citationsRequireGEDCOM7(a.SourceCitations) || inlineNoteDetailsRequireGEDCOM7(a.InlineNoteDetails)) {
 			return true
 		}
 	}
@@ -335,7 +366,8 @@ func mediaObjectRequiresGEDCOM7(m *MediaObject) bool {
 	// RESN substructure. RESN inside EVENT_DETAIL is a different position and
 	// is 5.5.1-valid, which is why Event/Attribute do not check it.
 	if len(m.ExternalIDs) > 0 || m.CreationDate != nil || len(m.SharedNoteXRefs) > 0 ||
-		m.Restriction != "" || citationsRequireGEDCOM7(m.SourceCitations) {
+		m.Restriction != "" || citationsRequireGEDCOM7(m.SourceCitations) ||
+		recordNotesRequireGEDCOM7(m.InlineNoteDetails, m.ChangeDate) {
 		return true
 	}
 	for _, f := range m.Files {
@@ -350,7 +382,7 @@ func mediaObjectRequiresGEDCOM7(m *MediaObject) bool {
 // which is a GEDCOM 7.0-only feature.
 func mediaLinksRequireGEDCOM7(links []*MediaLink) bool {
 	for _, l := range links {
-		if l != nil && l.Crop != nil {
+		if l != nil && (l.Crop != nil || inlineNoteDetailsRequireGEDCOM7(l.InlineNoteDetails)) {
 			return true
 		}
 	}
@@ -374,7 +406,7 @@ func sourceDataRequiresGEDCOM7(d *SourceData) bool {
 			return true
 		}
 	}
-	return false
+	return inlineNoteDetailsRequireGEDCOM7(d.InlineNoteDetails)
 }
 
 // citationsRequireGEDCOM7 reports whether any source citation carries a
@@ -389,7 +421,7 @@ func citationsRequireGEDCOM7(cits []*SourceCitation) bool {
 		if c.Event != nil && (c.Event.Phrase != "" || c.Event.RolePhrase != "") {
 			return true
 		}
-		if mediaLinksRequireGEDCOM7(c.Media) {
+		if mediaLinksRequireGEDCOM7(c.Media) || inlineNoteDetailsRequireGEDCOM7(c.InlineNoteDetails) {
 			return true
 		}
 		if c.Data == nil {

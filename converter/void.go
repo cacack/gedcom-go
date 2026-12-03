@@ -103,6 +103,7 @@ func pruneVoidEntity(entity any) bool {
 	case *gedcom.Repository:
 		if e != nil {
 			e.NoteXRefs = p.strings(e.NoteXRefs)
+			p.inlineNoteDetails(e.InlineNoteDetails)
 			p.changeDate(e.ChangeDate)
 			p.changeDate(e.CreationDate)
 			e.Tags = p.tags(e.Tags)
@@ -118,6 +119,7 @@ func pruneVoidEntity(entity any) bool {
 	case *gedcom.Submitter:
 		if e != nil {
 			e.NoteXRefs = p.strings(e.NoteXRefs)
+			p.inlineNoteDetails(e.InlineNoteDetails)
 			e.Media = p.mediaLinks(e.Media)
 			p.changeDate(e.ChangeDate)
 			p.changeDate(e.CreationDate)
@@ -174,6 +176,7 @@ func (p *voidPruner) individual(i *gedcom.Individual) {
 	for _, n := range i.Names {
 		if n != nil {
 			n.NoteXRefs = p.strings(n.NoteXRefs)
+			p.inlineNoteDetails(n.InlineNoteDetails)
 			n.SourceCitations = p.citations(n.SourceCitations)
 		}
 	}
@@ -240,12 +243,15 @@ func (p *voidPruner) source(s *gedcom.Source) {
 	for _, l := range s.RepositoryLinks {
 		if l != nil {
 			l.NoteXRefs = p.strings(l.NoteXRefs)
+			p.inlineNoteDetails(l.InlineNoteDetails)
 		}
 	}
 	s.NoteXRefs = p.strings(s.NoteXRefs)
+	p.inlineNoteDetails(s.InlineNoteDetails)
 	s.Media = p.mediaLinks(s.Media)
 	if s.Data != nil {
 		s.Data.NoteXRefs = p.strings(s.Data.NoteXRefs)
+		p.inlineNoteDetails(s.Data.InlineNoteDetails)
 		for _, e := range s.Data.Events {
 			if e != nil {
 				p.place(e.PlaceDetail)
@@ -272,6 +278,7 @@ func (p *voidPruner) media(m *gedcom.MediaObject) {
 		return
 	}
 	m.NoteXRefs = p.strings(m.NoteXRefs)
+	p.inlineNoteDetails(m.InlineNoteDetails)
 	m.SharedNoteXRefs = p.strings(m.SharedNoteXRefs)
 	m.SourceCitations = p.citations(m.SourceCitations)
 	p.changeDate(m.ChangeDate)
@@ -283,6 +290,7 @@ func (p *voidPruner) familyLinks(links []gedcom.FamilyLink) []gedcom.FamilyLink 
 	links = deleteVoid(p, links, func(l gedcom.FamilyLink) string { return l.FamilyXRef })
 	for k := range links {
 		links[k].NoteXRefs = p.strings(links[k].NoteXRefs)
+		p.inlineNoteDetails(links[k].InlineNoteDetails)
 	}
 	return links
 }
@@ -305,6 +313,7 @@ func (p *voidPruner) associations(assocs []*gedcom.Association) []*gedcom.Associ
 	for _, a := range assocs {
 		if a != nil {
 			a.NoteXRefs = p.strings(a.NoteXRefs)
+			p.inlineNoteDetails(a.InlineNoteDetails)
 			a.SourceCitations = p.citations(a.SourceCitations)
 		}
 	}
@@ -321,6 +330,7 @@ func (p *voidPruner) citations(cites []*gedcom.SourceCitation) []*gedcom.SourceC
 	for _, c := range cites {
 		if c != nil {
 			c.NoteXRefs = p.strings(c.NoteXRefs)
+			p.inlineNoteDetails(c.InlineNoteDetails)
 			c.Media = p.mediaLinks(c.Media)
 		}
 	}
@@ -337,6 +347,7 @@ func (p *voidPruner) mediaLinks(links []*gedcom.MediaLink) []*gedcom.MediaLink {
 	for _, l := range links {
 		if l != nil {
 			l.NoteXRefs = p.strings(l.NoteXRefs)
+			p.inlineNoteDetails(l.InlineNoteDetails)
 		}
 	}
 	return links
@@ -348,6 +359,7 @@ func (p *voidPruner) events(events []*gedcom.Event) {
 			continue
 		}
 		e.NoteXRefs = p.strings(e.NoteXRefs)
+		p.inlineNoteDetails(e.InlineNoteDetails)
 		p.place(e.PlaceDetail)
 		e.SourceCitations = p.citations(e.SourceCitations)
 		e.Media = p.mediaLinks(e.Media)
@@ -363,6 +375,7 @@ func (p *voidPruner) attributes(attrs []*gedcom.Attribute) {
 			continue
 		}
 		a.NoteXRefs = p.strings(a.NoteXRefs)
+		p.inlineNoteDetails(a.InlineNoteDetails)
 		p.place(a.PlaceDetail)
 		a.SourceCitations = p.citations(a.SourceCitations)
 		a.Media = p.mediaLinks(a.Media)
@@ -374,22 +387,26 @@ func (p *voidPruner) attributes(attrs []*gedcom.Attribute) {
 func (p *voidPruner) place(pd *gedcom.PlaceDetail) {
 	if pd != nil {
 		pd.NoteXRefs = p.strings(pd.NoteXRefs)
+		p.inlineNoteDetails(pd.InlineNoteDetails)
 	}
 }
 
 func (p *voidPruner) ordinances(ords []*gedcom.LDSOrdinance) {
 	for _, o := range ords {
-		if o != nil {
-			p.clear(&o.FamilyXRef)
-			o.NoteXRefs = p.strings(o.NoteXRefs)
-			p.place(o.PlaceDetail)
-			o.SourceCitations = p.citations(o.SourceCitations)
+		if o == nil {
+			continue
 		}
+		p.clear(&o.FamilyXRef)
+		o.NoteXRefs = p.strings(o.NoteXRefs)
+		p.inlineNoteDetails(o.InlineNoteDetails)
+		p.place(o.PlaceDetail)
+		o.SourceCitations = p.citations(o.SourceCitations)
 	}
 }
 
 func (p *voidPruner) changeDate(cd *gedcom.ChangeDate) {
 	if cd != nil {
 		cd.NoteXRefs = p.strings(cd.NoteXRefs)
+		p.inlineNoteDetails(cd.InlineNoteDetails)
 	}
 }

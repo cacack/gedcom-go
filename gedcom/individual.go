@@ -239,6 +239,12 @@ type PersonalName struct {
 	// InlineNotes are note text values written directly on this name
 	// (NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
+
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
 }
 
 // Transliteration represents an alternative representation of a name in a different
@@ -340,6 +346,12 @@ type FamilyLink struct {
 	// InlineNotes are note text values written directly on this family link
 	// (NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
+
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
 }
 
 // Association represents a link to an associated individual with a role.
@@ -379,6 +391,12 @@ type Association struct {
 	// InlineNotes are note text values written directly on this association
 	// (NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
+
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
 }
 
 // Alias is a link from an individual to another individual record that may
@@ -556,6 +574,12 @@ type Attribute struct {
 	// InlineNotes are note text values written directly on this attribute
 	// (NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
+
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
 
 	// LineNumber is the source line of the attribute's own tag (its
 	// Tag.LineNumber), or 0 for an attribute not read from a file. Comparing

@@ -36,6 +36,12 @@ type Repository struct {
 	// (1 NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
 
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
 	// ChangeDate is when the record was last modified (CHAN tag)
 	ChangeDate *ChangeDate `json:",omitempty"`
 
@@ -105,6 +111,12 @@ type SourceRepositoryLink struct {
 	// InlineNotes are note text values written directly on the REPO link
 	// (NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
+
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
 }
 
 // CallNumber is one CALN entry of a source's repository link, together with

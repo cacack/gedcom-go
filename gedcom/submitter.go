@@ -40,6 +40,12 @@ type Submitter struct {
 	// (1 NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
 
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
 	// ChangeDate is when the record was last modified (CHAN tag)
 	ChangeDate *ChangeDate `json:",omitempty"`
 

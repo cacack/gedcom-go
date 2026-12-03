@@ -504,10 +504,12 @@ func walkIndividual(i *Individual, cb refCallback) {
 	for k := range i.ChildInFamilies {
 		cb(&i.ChildInFamilies[k].FamilyXRef)
 		walkStrings(i.ChildInFamilies[k].NoteXRefs, cb)
+		walkInlineNoteDetails(i.ChildInFamilies[k].InlineNoteDetails, cb)
 	}
 	for k := range i.SpouseInFamilies {
 		cb(&i.SpouseInFamilies[k].FamilyXRef)
 		walkStrings(i.SpouseInFamilies[k].NoteXRefs, cb)
+		walkInlineNoteDetails(i.SpouseInFamilies[k].InlineNoteDetails, cb)
 	}
 	for _, n := range i.Names {
 		walkPersonalName(n, cb)
@@ -589,14 +591,17 @@ func walkSource(s *Source, cb refCallback) {
 		}
 	}
 	walkNotes(s.NoteXRefs, cb)
+	walkInlineNoteDetails(s.InlineNoteDetails, cb)
 	for _, link := range s.RepositoryLinks {
 		if link != nil {
 			walkNotes(link.NoteXRefs, cb)
+			walkInlineNoteDetails(link.InlineNoteDetails, cb)
 		}
 	}
 	walkMediaLinks(s.Media, cb)
 	if s.Data != nil {
 		walkNotes(s.Data.NoteXRefs, cb)
+		walkInlineNoteDetails(s.Data.InlineNoteDetails, cb)
 		for _, ev := range s.Data.Events {
 			if ev != nil {
 				walkPlaceDetail(ev.PlaceDetail, cb)
@@ -615,6 +620,7 @@ func walkRepository(r *Repository, cb refCallback) {
 		return
 	}
 	walkNotes(r.NoteXRefs, cb)
+	walkInlineNoteDetails(r.InlineNoteDetails, cb)
 	walkChangeDate(r.ChangeDate, cb)
 	walkChangeDate(r.CreationDate, cb)
 	for _, t := range r.Tags {
@@ -638,6 +644,7 @@ func walkMediaObject(m *MediaObject, cb refCallback) {
 		return
 	}
 	walkNotes(m.NoteXRefs, cb)
+	walkInlineNoteDetails(m.InlineNoteDetails, cb)
 	walkStrings(m.SharedNoteXRefs, cb)
 	walkCitations(m.SourceCitations, cb)
 	walkChangeDate(m.ChangeDate, cb)
@@ -652,6 +659,7 @@ func walkSubmitter(s *Submitter, cb refCallback) {
 		return
 	}
 	walkNotes(s.NoteXRefs, cb)
+	walkInlineNoteDetails(s.InlineNoteDetails, cb)
 	walkMediaLinks(s.Media, cb)
 	walkChangeDate(s.ChangeDate, cb)
 	walkChangeDate(s.CreationDate, cb)
@@ -689,6 +697,7 @@ func walkPersonalName(n *PersonalName, cb refCallback) {
 		return
 	}
 	walkNotes(n.NoteXRefs, cb)
+	walkInlineNoteDetails(n.InlineNoteDetails, cb)
 	walkCitations(n.SourceCitations, cb)
 }
 
@@ -697,6 +706,7 @@ func walkEvent(e *Event, cb refCallback) {
 		return
 	}
 	walkNotes(e.NoteXRefs, cb)
+	walkInlineNoteDetails(e.InlineNoteDetails, cb)
 	walkPlaceDetail(e.PlaceDetail, cb)
 	walkCitations(e.SourceCitations, cb)
 	walkMediaLinks(e.Media, cb)
@@ -714,6 +724,7 @@ func walkAttribute(a *Attribute, cb refCallback) {
 		return
 	}
 	walkNotes(a.NoteXRefs, cb)
+	walkInlineNoteDetails(a.InlineNoteDetails, cb)
 	walkPlaceDetail(a.PlaceDetail, cb)
 	walkCitations(a.SourceCitations, cb)
 	walkMediaLinks(a.Media, cb)
@@ -732,6 +743,7 @@ func walkCitations(citations []*SourceCitation, cb refCallback) {
 		}
 		cb(&sc.SourceXRef)
 		walkNotes(sc.NoteXRefs, cb)
+		walkInlineNoteDetails(sc.InlineNoteDetails, cb)
 		walkMediaLinks(sc.Media, cb)
 		// Copies of the raw lines, not aliases of Record.Tags, so walking
 		// them visits each pointer once.
@@ -782,6 +794,7 @@ func walkAssociations(assocs []*Association, cb refCallback) {
 		}
 		cb(&a.IndividualXRef)
 		walkNotes(a.NoteXRefs, cb)
+		walkInlineNoteDetails(a.InlineNoteDetails, cb)
 		walkCitations(a.SourceCitations, cb)
 	}
 }
@@ -795,17 +808,20 @@ func walkLDSOrdinances(ords []*LDSOrdinance, cb refCallback) {
 		}
 		cb(&ord.FamilyXRef)
 		walkNotes(ord.NoteXRefs, cb)
+		walkInlineNoteDetails(ord.InlineNoteDetails, cb)
 		walkPlaceDetail(ord.PlaceDetail, cb)
 		walkCitations(ord.SourceCitations, cb)
 	}
 }
 
-// walkChangeDate visits the notes on a CHAN or CREA structure.
+// walkChangeDate visits the notes on a CHAN or CREA structure and the
+// citations beneath its inline notes.
 func walkChangeDate(cd *ChangeDate, cb refCallback) {
 	if cd == nil {
 		return
 	}
 	walkNotes(cd.NoteXRefs, cb)
+	walkInlineNoteDetails(cd.InlineNoteDetails, cb)
 }
 
 func walkMediaLinks(links []*MediaLink, cb refCallback) {
@@ -815,14 +831,16 @@ func walkMediaLinks(links []*MediaLink, cb refCallback) {
 		}
 		cb(&ml.MediaXRef)
 		walkStrings(ml.NoteXRefs, cb)
+		walkInlineNoteDetails(ml.InlineNoteDetails, cb)
 	}
 }
 
-// walkPlaceDetail visits the note pointers on a PLAC structure. A place holds
-// no other reference, but its NOTE subordinates can point at shared notes.
+// walkPlaceDetail visits the note pointers on a PLAC structure and the
+// citations beneath its inline notes. A place holds no other reference.
 func walkPlaceDetail(p *PlaceDetail, cb refCallback) {
 	if p == nil {
 		return
 	}
 	walkStrings(p.NoteXRefs, cb)
+	walkInlineNoteDetails(p.InlineNoteDetails, cb)
 }

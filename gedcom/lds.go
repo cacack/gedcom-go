@@ -83,6 +83,12 @@ type LDSOrdinance struct {
 	// (NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
 
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
 	// SourceCitations are the citations of the ordinance (SOUR), in file
 	// order.
 	SourceCitations []*SourceCitation `json:",omitempty"`

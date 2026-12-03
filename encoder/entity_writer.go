@@ -486,7 +486,7 @@ func sourceToTags(src *gedcom.Source, opts *EncodeOptions) []*gedcom.Tag {
 	}
 
 	// Notes (level 1) - NOTE (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(src.NoteXRefs, src.InlineNotes, 1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(src.NoteXRefs, src.InlineNotes, src.InlineNoteDetails, 1, opts)...)
 
 	// Change date (level 1) - CHAN
 	if src.ChangeDate != nil {
@@ -535,7 +535,7 @@ func sourceDataToTags(data *gedcom.SourceData, opts *EncodeOptions) []*gedcom.Ta
 	if data.Agency != "" {
 		tags = append(tags, &gedcom.Tag{Level: 2, Tag: "AGNC", Value: opts.text(data.Agency)})
 	}
-	tags = append(tags, notesToTags(data.NoteXRefs, data.InlineNotes, 2, opts)...)
+	tags = append(tags, notesWithDetailsToTags(data.NoteXRefs, data.InlineNotes, data.InlineNoteDetails, 2, opts)...)
 
 	return tags
 }
@@ -609,7 +609,7 @@ func sourceRepositoryLinkToTags(link *gedcom.SourceRepositoryLink, opts *EncodeO
 	}
 
 	// Per-link notes (level 2) - NOTE (with CONT/CONC for multiline/long).
-	tags = append(tags, notesToTags(link.NoteXRefs, link.InlineNotes, 2, opts)...)
+	tags = append(tags, notesWithDetailsToTags(link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails, 2, opts)...)
 
 	return tags
 }
@@ -654,7 +654,7 @@ func submitterToTags(subm *gedcom.Submitter, opts *EncodeOptions) []*gedcom.Tag 
 	tags = append(tags, externalIDsToTags(subm.ExternalIDs, 1, opts)...)
 
 	// Notes (level 1) - NOTE (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(subm.NoteXRefs, subm.InlineNotes, 1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(subm.NoteXRefs, subm.InlineNotes, subm.InlineNoteDetails, 1, opts)...)
 
 	// Change and creation dates (level 1) - CHAN, CREA (GEDCOM 7.0)
 	tags = append(tags, changeDateToTags(subm.ChangeDate, 1, "CHAN", opts)...)
@@ -725,7 +725,7 @@ func repositoryToTags(repo *gedcom.Repository, opts *EncodeOptions) []*gedcom.Ta
 	tags = append(tags, externalIDsToTags(repo.ExternalIDs, 1, opts)...)
 
 	// Notes (level 1) - NOTE (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(repo.NoteXRefs, repo.InlineNotes, 1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(repo.NoteXRefs, repo.InlineNotes, repo.InlineNoteDetails, 1, opts)...)
 
 	// Change and creation dates (level 1) - CHAN, CREA (GEDCOM 7.0)
 	tags = append(tags, changeDateToTags(repo.ChangeDate, 1, "CHAN", opts)...)
@@ -791,7 +791,7 @@ func mediaObjectToTags(media *gedcom.MediaObject, opts *EncodeOptions) []*gedcom
 	noteXRefs := make([]string, 0, len(media.NoteXRefs)+len(media.SharedNoteXRefs))
 	noteXRefs = append(noteXRefs, media.NoteXRefs...)
 	noteXRefs = append(noteXRefs, media.SharedNoteXRefs...)
-	tags = append(tags, notesToTags(noteXRefs, media.InlineNotes, 1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(noteXRefs, media.InlineNotes, media.InlineNoteDetails, 1, opts)...)
 
 	// Source citations (level 1) - SOUR
 	for _, cite := range media.SourceCitations {
@@ -907,7 +907,7 @@ func nameToTags(name *gedcom.PersonalName, level int, opts *EncodeOptions) []*ge
 	}
 
 	// Notes (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(name.NoteXRefs, name.InlineNotes, level+1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(name.NoteXRefs, name.InlineNotes, name.InlineNoteDetails, level+1, opts)...)
 
 	return tags
 }
@@ -1048,6 +1048,7 @@ type eventDetail struct {
 	associations         []*gedcom.Association
 	noteXRefs            []string
 	inlineNotes          []string
+	inlineNoteDetails    []*gedcom.InlineNoteDetail
 	sourceCitations      []*gedcom.SourceCitation
 	media                []*gedcom.MediaLink
 }
@@ -1114,7 +1115,7 @@ func eventDetailToTags(d *eventDetail, level int, opts *EncodeOptions) []*gedcom
 	// Notes - NOTE (XRef pointers and inline text, with CONT/CONC for
 	// multiline/long). Pointers are written as "NOTE @Nn@" exactly as the
 	// record-level writers do; see notesToTags.
-	tags = append(tags, notesToTags(d.noteXRefs, d.inlineNotes, level, opts)...)
+	tags = append(tags, notesWithDetailsToTags(d.noteXRefs, d.inlineNotes, d.inlineNoteDetails, level, opts)...)
 
 	// Source citations
 	for _, cite := range d.sourceCitations {
@@ -1177,6 +1178,7 @@ func eventToTags(event *gedcom.Event, level int, opts *EncodeOptions) []*gedcom.
 		associations:         event.Associations,
 		noteXRefs:            event.NoteXRefs,
 		inlineNotes:          event.InlineNotes,
+		inlineNoteDetails:    event.InlineNoteDetails,
 		sourceCitations:      event.SourceCitations,
 		media:                event.Media,
 	}, level+1, opts)...)
@@ -1289,6 +1291,7 @@ func attributeToTags(attr *gedcom.Attribute, level int, opts *EncodeOptions) []*
 		associations:         attr.Associations,
 		noteXRefs:            attr.NoteXRefs,
 		inlineNotes:          attr.InlineNotes,
+		inlineNoteDetails:    attr.InlineNoteDetails,
 		sourceCitations:      attr.SourceCitations,
 		media:                attr.Media,
 	}, level+1, opts)...)
@@ -1343,7 +1346,7 @@ func sourceCitationToTags(cite *gedcom.SourceCitation, level int, opts *EncodeOp
 	}
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(cite.NoteXRefs, cite.InlineNotes, level+1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(cite.NoteXRefs, cite.InlineNotes, cite.InlineNoteDetails, level+1, opts)...)
 
 	// Ancestry APID (vendor extension)
 	if cite.AncestryAPID != nil {
@@ -1495,7 +1498,7 @@ func placeToTags(detail *gedcom.PlaceDetail, level int, opts *EncodeOptions) []*
 	tags = append(tags, externalIDsToTags(detail.ExternalIDs, level+1, opts)...)
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(detail.NoteXRefs, detail.InlineNotes, level+1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(detail.NoteXRefs, detail.InlineNotes, detail.InlineNoteDetails, level+1, opts)...)
 
 	return tags
 }
@@ -1594,7 +1597,7 @@ func ldsOrdinanceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions
 	}
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(ord.NoteXRefs, ord.InlineNotes, level+1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(ord.NoteXRefs, ord.InlineNotes, ord.InlineNoteDetails, level+1, opts)...)
 
 	// Source citations - SOUR, after the notes as every version orders them
 	for _, cite := range ord.SourceCitations {
@@ -1664,7 +1667,7 @@ func familyLinkToTags(link *gedcom.FamilyLink, tagName string, level int, opts *
 	}
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(link.NoteXRefs, link.InlineNotes, level+1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails, level+1, opts)...)
 
 	return tags
 }
@@ -1733,7 +1736,7 @@ func associationToTags(assoc *gedcom.Association, level int, opts *EncodeOptions
 	}
 
 	// Notes (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(assoc.NoteXRefs, assoc.InlineNotes, level+1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(assoc.NoteXRefs, assoc.InlineNotes, assoc.InlineNoteDetails, level+1, opts)...)
 
 	return tags
 }
@@ -1760,7 +1763,7 @@ func changeDateToTags(cd *gedcom.ChangeDate, level int, tagName string, opts *En
 	}
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(cd.NoteXRefs, cd.InlineNotes, level+1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(cd.NoteXRefs, cd.InlineNotes, cd.InlineNoteDetails, level+1, opts)...)
 
 	return tags
 }
@@ -1806,7 +1809,7 @@ func mediaLinkToTags(link *gedcom.MediaLink, level int, opts *EncodeOptions) []*
 	}
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
-	tags = append(tags, notesToTags(link.NoteXRefs, link.InlineNotes, level+1, opts)...)
+	tags = append(tags, notesWithDetailsToTags(link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails, level+1, opts)...)
 
 	return tags
 }

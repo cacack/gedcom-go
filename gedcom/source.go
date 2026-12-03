@@ -57,6 +57,12 @@ type Source struct {
 	// (1 NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
 
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
 	// ChangeDate is when the record was last modified (CHAN tag)
 	ChangeDate *ChangeDate `json:",omitempty"`
 
@@ -108,6 +114,12 @@ type SourceData struct {
 
 	// InlineNotes are note text values written directly under DATA.
 	InlineNotes []string `json:",omitempty"`
+
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
 }
 
 // SourceDataEvent is one DATA.EVEN substructure of a source record: a set of
@@ -257,6 +269,12 @@ type SourceCitation struct {
 	// InlineNotes are note text values written directly on this citation
 	// (NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
+
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
 
 	// Tags are the citation's extension subtags that have no typed field
 	// (a leading underscore, other than _APID), each with its subordinate
