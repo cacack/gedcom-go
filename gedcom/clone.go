@@ -252,6 +252,13 @@ func (f *Family) Clone() *Family {
 		}
 	}
 
+	if f.Associations != nil {
+		copied.Associations = make([]*Association, len(f.Associations))
+		for k, assoc := range f.Associations {
+			copied.Associations[k] = cloneAssociation(assoc)
+		}
+	}
+
 	if f.SourceCitations != nil {
 		copied.SourceCitations = make([]*SourceCitation, len(f.SourceCitations))
 		for k, sc := range f.SourceCitations {

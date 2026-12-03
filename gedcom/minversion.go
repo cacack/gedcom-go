@@ -16,6 +16,7 @@ import "slices"
 //   - NO negative event assertions
 //   - SDATE event sort dates
 //   - TRAN name transliterations
+//   - ASSO on a family (Family.Associations)
 //   - PHRASE on associations and aliases (Alias.Phrase), and the typed
 //     PHRASE beside a value (TypePhrase, PedigreePhrase, StatusPhrase, RolePhrase, AgePhrase, HusbandAgePhrase
 //     and WifeAgePhrase on a family's events and attributes, SortDatePhrase, AdoptedByPhrase, HusbandPhrase,
@@ -231,7 +232,7 @@ func familyRequiresGEDCOM7(f *Family) bool {
 	if f == nil {
 		return false
 	}
-	if len(f.ExternalIDs) > 0 || f.CreationDate != nil ||
+	if len(f.ExternalIDs) > 0 || f.CreationDate != nil || len(f.Associations) > 0 ||
 		f.HusbandPhrase != "" || f.WifePhrase != "" || mediaLinksRequireGEDCOM7(f.Media) ||
 		ldsOrdinancesRequireGEDCOM7(f.LDSOrdinances) || citationsRequireGEDCOM7(f.SourceCitations) {
 		return true

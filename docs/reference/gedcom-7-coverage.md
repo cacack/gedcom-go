@@ -105,11 +105,11 @@ the decoder supports fails `TestSpec7Coverage` until it is regenerated.
 
 | Status | Structures | Share | Meaning |
 |--------|-----------:|------:|---------|
-| typed | 1339 | 96.4% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 1346 | 96.9% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 38 | 2.7% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 37 | 2.7% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 1 | 0.1% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
-| raw (undiagnosed) | 11 | 0.8% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
+| raw (undiagnosed) | 5 | 0.4% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 
 ### By top-level structure
 
@@ -118,7 +118,7 @@ The structure each pair is nested under at level 0.
 | Level 0 | Structures | Typed | Partial | Raw (accepted) | Raw (flagged) | Raw (undiagnosed) |
 |---------|-----------:|------:|--------:|---------------:|--------------:|------------------:|
 | `INDI` | 873 | 872 | 0 | 1 | 0 | 0 |
-| `FAM` | 392 | 351 | 0 | 30 | 0 | 11 |
+| `FAM` | 392 | 358 | 0 | 29 | 0 | 5 |
 | `SOUR` | 29 | 29 | 0 | 0 | 0 | 0 |
 | `HEAD` | 27 | 24 | 0 | 3 | 0 | 0 |
 | `REPO` | 21 | 21 | 0 | 0 | 0 | 0 |
@@ -156,7 +156,7 @@ Substructures of `record-FAM`.
 | Tag | Structure | Status |
 |-----|-----------|--------|
 | `ANUL` | `ANUL` | typed |
-| `ASSO` | `ASSO` | raw (accepted) |
+| `ASSO` | `ASSO` | typed |
 | `CENS` | `FAM-CENS` | typed |
 | `CHAN` | `CHAN` | typed |
 | `CHIL` | `CHIL` | typed |
@@ -286,11 +286,11 @@ Substructures of `ASSO`.
 
 | Tag | Structure | Status |
 |-----|-----------|--------|
-| `NOTE` | `NOTE` | raw (undiagnosed) |
-| `PHRASE` | `PHRASE` | raw (undiagnosed) |
-| `ROLE` | `ROLE` | raw (undiagnosed) |
-| `SNOTE` | `SNOTE` | raw (undiagnosed) |
-| `SOUR` | `SOUR` | raw (undiagnosed) |
+| `NOTE` | `NOTE` | typed |
+| `PHRASE` | `PHRASE` | typed |
+| `ROLE` | `ROLE` | typed |
+| `SNOTE` | `SNOTE` | typed |
+| `SOUR` | `SOUR` | typed |
 
 ### `FAM.ASSO.ROLE`
 
@@ -298,7 +298,7 @@ Substructures of `ROLE`.
 
 | Tag | Structure | Status |
 |-----|-----------|--------|
-| `PHRASE` | `PHRASE` | raw (undiagnosed) |
+| `PHRASE` | `PHRASE` | typed |
 
 ### `FAM.CENS`
 

@@ -383,6 +383,13 @@ func familyToTags(fam *gedcom.Family, opts *EncodeOptions) []*gedcom.Tag {
 			attr.HusbandAge, attr.HusbandAgePhrase, attr.WifeAge, attr.WifeAgePhrase, opts)...)
 	}
 
+	// Associations (level 1) - ASSO, which only 7.0 defines on a family
+	if !opts.outputLacks(gedcom.Version70) {
+		for _, assoc := range fam.Associations {
+			tags = append(tags, associationToTags(assoc, 1, opts)...)
+		}
+	}
+
 	// LDS Ordinances (level 1) - SLGS
 	for _, ord := range fam.LDSOrdinances {
 		tags = append(tags, ldsOrdinanceToTags(ord, 1, opts)...)

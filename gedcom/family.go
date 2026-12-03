@@ -63,6 +63,12 @@ type Family struct {
 	// Individual models the same two tags.
 	Attributes []*Attribute `json:",omitempty"`
 
+	// Associations are links to individuals associated with the family as a
+	// whole, such as a marriage witness recorded on the family rather than
+	// on its MARR (ASSO, GEDCOM 7.0), in file order. Written only for 7.0
+	// output, since 5.5 and 5.5.1 define no ASSO on a family.
+	Associations []*Association `json:",omitempty"`
+
 	// SourceCitations are source citations with page/quality details
 	SourceCitations []*SourceCitation `json:",omitempty"`
 

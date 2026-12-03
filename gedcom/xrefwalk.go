@@ -560,6 +560,7 @@ func walkFamily(f *Family, cb refCallback) {
 		}
 	}
 	walkNotes(f.NoteXRefs, cb)
+	walkAssociations(f.Associations, cb)
 	walkCitations(f.SourceCitations, cb)
 	walkMediaLinks(f.Media, cb)
 	for _, ev := range f.Events {

@@ -2,6 +2,7 @@ package decoder
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
@@ -65,6 +66,29 @@ func TestInitiatoryOrdinanceTyped(t *testing.T) {
 		ord.Place != "Salt Lake City" || ord.Status != "COMPLETED" || ord.StatusDate != "2 JAN 1950" ||
 		len(ord.InlineNotes) != 1 || len(ord.SourceCitations) != 1 {
 		t.Errorf("INIL = %+v, want every substructure typed", ord)
+	}
+}
+
+func TestFamilyAssociationsTyped(t *testing.T) {
+	doc, err := Decode(strings.NewReader(head70 +
+		"0 @F1@ FAM\n1 ASSO @I1@\n2 PHRASE The officiant\n2 ROLE OFFICIATOR\n3 PHRASE Rev.\n" +
+		"2 NOTE Signed the register\n2 SNOTE @N1@\n2 SOUR @S1@\n1 ASSO @VOID@\n2 ROLE WITN\n" +
+		"0 @I1@ INDI\n0 @N1@ SNOTE Shared\n0 @S1@ SOUR\n0 TRLR\n"))
+	if err != nil {
+		t.Fatalf("Decode() error = %v", err)
+	}
+	got := doc.GetFamily("@F1@").Associations
+	if len(got) != 2 {
+		t.Fatalf("Associations = %+v, want two", got)
+	}
+	a := got[0]
+	if a.IndividualXRef != "@I1@" || a.Phrase != "The officiant" || a.Role != "OFFICIATOR" || a.RolePhrase != "Rev." ||
+		!reflect.DeepEqual(a.InlineNotes, []string{"Signed the register"}) || !reflect.DeepEqual(a.NoteXRefs, []string{"@N1@"}) ||
+		len(a.SourceCitations) != 1 || a.SourceCitations[0].SourceXRef != "@S1@" {
+		t.Errorf("Associations[0] = %+v, want every substructure typed", a)
+	}
+	if got[1].IndividualXRef != "@VOID@" || got[1].Role != "WITN" {
+		t.Errorf("Associations[1] = %+v, want @VOID@ WITN", got[1])
 	}
 }
 

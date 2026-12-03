@@ -1609,7 +1609,11 @@ func parseFamily(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 		case "RESN":
 			fam.Restriction = collector.text(tag.Value)
 
-		case "SUBM", "ASSO", "RIN":
+		case "ASSO":
+			// GEDCOM 7.0; typed whatever the version, as an event's ASSO is.
+			fam.Associations = append(fam.Associations, parseAssociation(record.Tags, i, collector))
+
+		case "SUBM", "RIN":
 			// Known tags not yet parsed into typed fields; the raw tags remain
 			// on Family.Tags (ADR 0003). Recognizing them keeps UNKNOWN_TAG
 			// meaning "nonstandard tag" for callers who filter on it (#375).

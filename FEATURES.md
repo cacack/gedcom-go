@@ -92,7 +92,7 @@ Strict mode (`DecodeOptions{StrictMode: true}`) disables recovery and returns th
 |---------|----------|----------------|-------|
 | GEDCOM 5.5 | Every readable line preserved | [941 of 998 structures](docs/reference/gedcom-5.5-coverage.md) (94.3%) | Legacy format |
 | GEDCOM 5.5.1 | Every readable line preserved | [1,256 of 1,316 structures](docs/reference/gedcom-5.5-coverage.md) (95.4%) | Most common format |
-| GEDCOM 7.0 | Every readable line preserved | [1,339 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (96.4%) | Latest standard |
+| GEDCOM 7.0 | Every readable line preserved | [1,346 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (96.9%) | Latest standard |
 
 - Automatic version detection from header (GEDCOM 7 patch and minor versions such as `VERS 7.0.14` or `7.1` detect as 7.0, with `Header.DeclaredVersion` keeping `7.1`; vendor spellings `5.51`, `551`, `5.5.5`, `55`, `7` and a version followed by text such as `5.5.1 (GEDCOM)` read as the version they mean, with an `INVALID_VALUE` diagnostic on `GEDC.VERS`; a `0 @X1@ HEAD` record is not the header and never sets the version)
 - Heuristic-based detection for malformed headers
@@ -111,7 +111,7 @@ parsing table above, which says which shapes those are.
 **Typed coverage.** How much of a version reaches typed fields rather than raw
 tags. All three versions are measured, not estimated. Every structure each
 specification defines, in every context it defines it, is derived by decoding a
-document built for it: 1,339 of 7.0's structures reach the typed model, 941 of
+document built for it: 1,346 of 7.0's structures reach the typed model, 941 of
 5.5's, and 1,256 of 5.5.1's.
 The reports say which, and why the rest do not —
 [gedcom-7-coverage.md](docs/reference/gedcom-7-coverage.md) and
@@ -169,7 +169,7 @@ encoder.EncodeWithOptions(w, doc, opts)
 `MinimumVersion` returns `Version551` by default and `Version70` when the document
 uses any 7.0-only feature the library models: `SCHMA`, `SNOTE` records, `EXID`,
 `CREA`, negative events (`NO`), event sort dates (`SDATE`), name transliterations
-(`TRAN`), association `PHRASE` and the other typed `PHRASE` fields, media
+(`TRAN`), `INIL` ordinances, a family's `ASSO`, association `PHRASE` and the other typed `PHRASE` fields, media
 `CROP`, media-file `TRAN`, `SNOTE` references, on source citations
 `TEXT.MIME`/`LANG`, `EVEN`/`ROLE` `PHRASE`, `DATA.DATE` `TIME`/`PHRASE` and
 media `CROP`, `PLAC` `EXID`, `LANG` and `TRAN`, `TIME` beneath an event,
@@ -1129,6 +1129,8 @@ for _, m := range d.Modified {
 - Family events (see Events section)
 - Family attributes (`Family.Attributes`, the counterpart of
   `Individual.Attributes`) — see Attributes section
+- Associations (`ASSO`, GEDCOM 7.0, `Family.Associations`), with the same
+  `Association` shape as an individual's; written for 7.0 output only
 - LDS ordinances (SLGS)
 - Source citations
 - Notes

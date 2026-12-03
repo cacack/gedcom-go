@@ -75,6 +75,12 @@ var typedAccess1066Cases = []typedAccess1066Case{
 		want: []string{"1 INIL\n2 DATE 1 JAN 1950\n2 TEMP SLAKE\n2 STAT COMPLETED\n3 DATE 2 JAN 1950\n2 SOUR @S1@\n3 PAGE p. 4\n",
 			"1 CONL\n2 SOUR @S1@\n"},
 	},
+	{
+		name: "FAM ASSO 7.0",
+		input: head1066v70 + "0 @F1@ FAM\n1 HUSB @I1@\n1 ASSO @I2@\n2 PHRASE The officiant\n2 ROLE OFFICIATOR\n3 PHRASE Rev.\n" +
+			"2 NOTE Signed the register\n2 SOUR @S1@\n0 @I1@ INDI\n0 @I2@ INDI\n0 @S1@ SOUR\n0 TRLR\n",
+		want: []string{"1 ASSO @I2@\n2 PHRASE The officiant\n2 ROLE OFFICIATOR\n3 PHRASE Rev.\n2 SOUR @S1@\n2 NOTE Signed the register\n"},
+	},
 }
 
 // TestTypedAccess1066DroppedForVersion: a structure written from a typed
@@ -91,6 +97,8 @@ func TestTypedAccess1066DroppedForVersion(t *testing.T) {
 			&gedcom.Individual{ChildInFamilies: []gedcom.FamilyLink{{FamilyXRef: "@F1@", Status: "proven"}}}, "STAT"},
 		{"INIL in 5.5.1", gedcom.Version551, gedcom.RecordTypeIndividual,
 			&gedcom.Individual{LDSOrdinances: []*gedcom.LDSOrdinance{{Type: gedcom.LDSInitiatory, Temple: "SLAKE"}}}, "INIL"},
+		{"FAM ASSO in 5.5.1", gedcom.Version551, gedcom.RecordTypeFamily,
+			&gedcom.Family{Associations: []*gedcom.Association{{IndividualXRef: "@I1@", Role: "WITN"}}}, "ASSO"},
 		{"INIL in 5.5", gedcom.Version55, gedcom.RecordTypeIndividual,
 			&gedcom.Individual{LDSOrdinances: []*gedcom.LDSOrdinance{{Type: gedcom.LDSInitiatory, Temple: "SLAKE"}}}, "INIL"},
 	}

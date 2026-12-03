@@ -20,6 +20,8 @@ func TestRequiresGEDCOM7_1066Fields(t *testing.T) {
 			SourceCitations: []*SourceCitation{{SourceXRef: "@S1@"}}}}}), false},
 		{"ordinance SOUR with a 7.0 citation", indiDoc(&Individual{LDSOrdinances: []*LDSOrdinance{{Type: LDSBaptism,
 			SourceCitations: []*SourceCitation{{SourceXRef: "@S1@", Data: &SourceCitationData{Time: "10:00"}}}}}}), true},
+		{"FAM ASSO", &Document{Records: []*Record{{Type: RecordTypeFamily,
+			Entity: &Family{Associations: []*Association{{IndividualXRef: "@I1@"}}}}}}, true},
 		{"ANCI and DESI", indiDoc(&Individual{AncestorInterestXRefs: []string{"@U1@"}, DescendantInterestXRefs: []string{"@U1@"}}), false},
 	}
 	for _, tt := range tests {

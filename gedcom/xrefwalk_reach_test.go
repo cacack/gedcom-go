@@ -148,6 +148,7 @@ func fullyPopulatedRecords() []*Record {
 			Tags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@F_CHIL_EXT_TAG_X@", Value: "@F_CHIL_EXT_TAG@"}},
 		}},
 		NoteXRefs:       []string{"@F_NX@"},
+		Associations:    []*Association{assoc("@F_ASSO@")},
 		SourceCitations: []*SourceCitation{cite("@F_SOUR@")},
 		Media:           []*MediaLink{medialink("@F_OBJE@", "@F_OBJE_NX@")},
 		Events:          []*Event{event("F")},

@@ -213,6 +213,7 @@ func (p *voidPruner) family(f *gedcom.Family) {
 		f.ChildExtensions[k].Tags = p.tags(f.ChildExtensions[k].Tags)
 	}
 	f.NoteXRefs = p.strings(f.NoteXRefs)
+	f.Associations = p.associations(f.Associations)
 	f.SourceCitations = p.citations(f.SourceCitations)
 	f.Media = p.mediaLinks(f.Media)
 	p.events(f.Events)
