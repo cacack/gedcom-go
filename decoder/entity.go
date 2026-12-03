@@ -2083,8 +2083,10 @@ const voidXRef = "@VOID@"
 // takes no continuation lines, so there is nothing to fold.
 //
 // "@VOID@", the GEDCOM 7.0 null pointer, fails the pointer test but is a
-// pointer here, not text: "SNOTE @VOID@" and "SOUR @VOID@" are void links,
-// and are written back as such.
+// pointer here, not text, in every version: in 7.0 "SNOTE @VOID@" and
+// "SOUR @VOID@" are void links, written back as such; 5.5 and 5.5.1 do not
+// reserve it, so there it is an ordinary identifier, whose pointer
+// Document.IsRecordPointer resolves against a record named @VOID@.
 func pointerOrText(tags []*gedcom.Tag, idx int, collector *diagnosticCollector) (ptr, text string) {
 	if p := tagToken(tags[idx].Value); p == voidXRef || collector.isPointer(p) {
 		return p, ""

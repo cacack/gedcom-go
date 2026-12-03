@@ -1165,7 +1165,8 @@ for _, m := range d.Modified {
   XRef pointers to shared NOTE/SNOTE records, `InlineNotes` holds note text
   written directly on the structure, with `CONT`/`CONC` folded. A 7.0
   `SNOTE @VOID@` is a void pointer in `NoteXRefs` (`SharedNoteXRefs` on a
-  MediaObject), written back as `SNOTE @VOID@`.
+  MediaObject), written back as `SNOTE @VOID@`; in 5.5/5.5.1, where `@VOID@`
+  is an ordinary identifier, `NOTE @VOID@` is likewise a pointer.
 - GEDCOM 7.0 `MIME`, `LANG` and `TRAN` beneath an individual's inline notes:
   `Individual.InlineNoteDetails[i]` (`InlineNoteDetail`) describes
   `InlineNotes[i]`

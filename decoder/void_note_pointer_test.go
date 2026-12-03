@@ -13,9 +13,10 @@ import (
 // "@VOID@" (#1019).
 func TestVoidSharedNotePointer(t *testing.T) {
 	tests := []struct {
-		name  string
-		lines string
-		get   func(*gedcom.Document) (xrefs, inline []string)
+		name    string
+		version string
+		lines   string
+		get     func(*gedcom.Document) (xrefs, inline []string)
 	}{
 		{
 			name:  "individual SNOTE",
@@ -49,10 +50,25 @@ func TestVoidSharedNotePointer(t *testing.T) {
 				return m.SharedNoteXRefs, m.InlineNotes
 			},
 		},
+		{
+			// 5.5.1 does not reserve @VOID@: it is an ordinary identifier,
+			// so the payload is a pointer (to a record named @VOID@), not text.
+			name:    "5.5.1 individual NOTE",
+			version: "5.5.1",
+			lines:   "0 @I1@ INDI\n1 NOTE @VOID@\n",
+			get: func(d *gedcom.Document) ([]string, []string) {
+				i := d.GetIndividual("@I1@")
+				return i.NoteXRefs, i.InlineNotes
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			input := "0 HEAD\n1 GEDC\n2 VERS 7.0\n" + tt.lines + "0 TRLR\n"
+			version := tt.version
+			if version == "" {
+				version = "7.0"
+			}
+			input := "0 HEAD\n1 GEDC\n2 VERS " + version + "\n" + tt.lines + "0 TRLR\n"
 			doc, err := Decode(strings.NewReader(input))
 			if err != nil {
 				t.Fatalf("Decode failed: %v", err)
