@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.25.0](https://github.com/cacack/gedcom-go/compare/v3.24.0...v3.25.0) (2026-12-03)
+
+
+### Features
+
+* **encoder:** edit a field read under an alternate spelling in place in SyncTags ([4726bcc](https://github.com/cacack/gedcom-go/commit/4726bccdf5f3a3ecc3164b4d20033ce40d944881)), closes [#1016](https://github.com/cacack/gedcom-go/issues/1016)
+* **encoder:** keep reordered structures' raw lines in SyncTags ([1304ded](https://github.com/cacack/gedcom-go/commit/1304dedc1f0e524830dad3434441a039e5fbea96)), closes [#1015](https://github.com/cacack/gedcom-go/issues/1015)
+* re-export SyncTags and CheckEntityTags from the facade ([deaeea0](https://github.com/cacack/gedcom-go/commit/deaeea0d30a83abd1fa6ec7811835ce2f19d9112)), closes [#1017](https://github.com/cacack/gedcom-go/issues/1017)
+
+
+### Bug Fixes
+
+* **encoder:** move a FORM with its substructure when SyncTags relays out a media link ([ad7416a](https://github.com/cacack/gedcom-go/commit/ad7416ad00fe20f7f458e415153b361e466316f1)), closes [#1016](https://github.com/cacack/gedcom-go/issues/1016)
+* **encoder:** place a structure added in a reordered group by its neighbors ([6a64709](https://github.com/cacack/gedcom-go/commit/6a6470990cdea8782239d1f785da0b928f61c798)), closes [#1015](https://github.com/cacack/gedcom-go/issues/1015)
+
 ## [3.24.0](https://github.com/cacack/gedcom-go/compare/v3.23.0...v3.24.0) (2026-12-02)
 
 
