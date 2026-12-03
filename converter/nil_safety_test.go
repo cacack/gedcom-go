@@ -128,9 +128,8 @@ func nonNilTags(tags []*gedcom.Tag) []*gedcom.Tag {
 	return out
 }
 
-// sortedReport orders the map-derived slices of a report so two runs compare
-// equal: record551Tags and dropV7OnlyTags iterate a map, so their entries
-// arrive in an arbitrary order.
+// sortedReport orders the slices of a report so two reports compare equal
+// whatever order their passes emitted entries in.
 func sortedReport(report *gedcom.ConversionReport) *gedcom.ConversionReport {
 	if report == nil {
 		return nil

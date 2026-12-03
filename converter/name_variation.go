@@ -42,6 +42,7 @@ func nameVariationLanguage(typ string) (string, bool) {
 type nameVariation struct {
 	record *gedcom.Record
 	tag    string         // FONE or ROMN
+	at     []string       // the tags above it in the record (NAME, BIRT PLAC); nil from an entity
 	typ    string         // its TYPE
 	lang   string         // the LANG of the TRAN it became; empty when dropped
 	lines  []*gedcom.Tag  // the lines removed when dropped; nil from an entity
@@ -97,10 +98,10 @@ func takeNameVariations(doc *gedcom.Document, toTRAN bool) nameVariations {
 		} else {
 			taken = takeNameVariationFields(record.Entity, toTRAN)
 		}
-		for _, v := range taken {
-			v.record = record
-			found = append(found, v)
+		for i := range taken {
+			taken[i].record = record
 		}
+		found = append(found, taken...)
 	}
 	return found
 }
@@ -130,6 +131,9 @@ func takeNameVariationTags(record *gedcom.Record, toTRAN bool) ([]*gedcom.Tag, n
 		end := blockEnd(tags, i)
 		block := tags[i:end]
 		v := nameVariation{tag: tag.Tag, typ: nameVariationType(block)}
+		for level := 1; level < tag.Level; level++ {
+			v.at = append(v.at, parents[level])
+		}
 		if tran, ok := tranStructure(record, parents[tag.Level-1], tag.Level); toTRAN && ok {
 			if lang, ok := nameVariationLanguage(v.typ); ok {
 				v.lang = lang
@@ -225,8 +229,9 @@ func retagAsTRAN(block []*gedcom.Tag, tran, lang string) (kept []*gedcom.Tag, lo
 // <tag>.<subordinate> structures DataLoss item, with a Dropped note each.
 // Each record is named by its current XRef.
 func (found nameVariations) report(report *gedcom.ConversionReport, targetVersion gedcom.Version) {
-	path := func(v nameVariation, tags ...string) string {
-		return BuildNestedPath(string(v.record.Type), v.record.XRef, append([]string{v.tag}, tags...)...)
+	path := func(v *nameVariation, tags ...string) string {
+		full := append(slices.Clone(v.at), v.tag)
+		return BuildNestedPath(string(v.record.Type), v.record.XRef, append(full, tags...)...)
 	}
 	found.reportMapped(report, targetVersion, path)
 	found.reportDropped(report, targetVersion, path)
@@ -234,11 +239,12 @@ func (found nameVariations) report(report *gedcom.ConversionReport, targetVersio
 
 // reportMapped reports the mapped variations and the subordinates dropped
 // from them, for report.
-func (found nameVariations) reportMapped(report *gedcom.ConversionReport, targetVersion gedcom.Version, path func(nameVariation, ...string) string) {
+func (found nameVariations) reportMapped(report *gedcom.ConversionReport, targetVersion gedcom.Version, path func(*nameVariation, ...string) string) {
 	mapped := 0
 	lost := map[string][]string{}
 	var lostFeatures []string
-	for _, v := range found {
+	for i := range found {
+		v := &found[i]
 		if v.lang == "" {
 			continue
 		}
@@ -281,11 +287,12 @@ func (found nameVariations) reportMapped(report *gedcom.ConversionReport, target
 }
 
 // reportDropped reports the removed variations, for report.
-func (found nameVariations) reportDropped(report *gedcom.ConversionReport, targetVersion gedcom.Version, path func(nameVariation, ...string) string) {
+func (found nameVariations) reportDropped(report *gedcom.ConversionReport, targetVersion gedcom.Version, path func(*nameVariation, ...string) string) {
 	reason := "Tag not supported in GEDCOM " + targetVersion.String()
 	for _, tag := range nameVariationTags {
 		var xrefs []string
-		for _, v := range found {
+		for i := range found {
+			v := &found[i]
 			if v.tag != tag || v.lang != "" {
 				continue
 			}

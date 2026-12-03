@@ -51,9 +51,11 @@ func dropV7OnlyTags(doc *gedcom.Document, report *gedcom.ConversionReport, targe
 				}
 			}
 		}
+		var listed []string // the tags this record is already listed for
 		for _, b := range removed {
 			tag := b.tag()
-			if !slices.Contains(found[tag], record.XRef) {
+			if !slices.Contains(listed, tag) {
+				listed = append(listed, tag)
 				found[tag] = append(found[tag], record.XRef)
 			}
 			notes[tag] = append(notes[tag], b.droppedNote(string(record.Type), record.XRef, tag, reason))
@@ -292,9 +294,11 @@ func downgradeSharedNotes(doc *gedcom.Document, report *gedcom.ConversionReport,
 			continue
 		}
 		note, _ := record.Entity.(*gedcom.SharedNote)
+		var listed []string // the tags this record is already listed for
 		for _, b := range dropSharedNoteOnlyTags(record, note) {
 			tag := b.tag()
-			if !slices.Contains(lost[tag], record.XRef) {
+			if !slices.Contains(listed, tag) {
+				listed = append(listed, tag)
 				lost[tag] = append(lost[tag], record.XRef)
 			}
 			report.AddDropped(b.droppedNote(string(record.Type), record.XRef, tag,

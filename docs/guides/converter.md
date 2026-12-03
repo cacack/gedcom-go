@@ -374,6 +374,7 @@ converted back down to 5.x (see below).
 | PHRASE tags | Phrase annotations not supported. A date `PHRASE` is folded into the value instead where 5.x has a form for it (see [Date epochs and phrases](#date-epochs-and-phrases)) |
 | CREA tags | Creation date not supported |
 | `@VOID@` null pointers | 5.x has no null pointer; a kept `@VOID@` would dangle |
+| SCHMA schema definitions | 5.x has no `SCHMA`; the header's `SCHMA` and its `TAG` lines are removed, a `Dropped` note at `Header > SCHMA` |
 | `<parent>.<tag> structures` (`MARR.SDATE`, `INDI.INIL`, `NOTE.LANG`, ...) | To 5.5.1 or 5.5: a structure the target does not define, removed with its subordinates; see [Version-foreign structures](#version-foreign-structures) |
 | Enumerated values | A valid 7.0 value with no 5.x equivalent (`SEX X`, `PEDI OTHER`) is kept unchanged and is not valid 5.x; each is a `Preserved` note. One 7.0 does not define either (an age that does not parse) is a `Preserved` note only, not data loss. See [Enumeration Mappings](#enumeration-mappings) |
 
@@ -497,7 +498,9 @@ The report has two channels. The notes (`Dropped`, `Normalized`,
 `Approximated`, `Preserved`) are authoritative: one per occurrence, at its
 full path. `DataLoss` and `Transformations` summarize the same changes by
 feature, so a removal appears both as a `DataLoss` item and as a `Dropped`
-note. Count or recover losses from `Dropped`.
+note. Count or recover removed structures from `Dropped`. `DataLoss` also
+names losses that remove no structure (a dual-year date, a `RESN` list cut to
+one value), which have no `Dropped` note.
 
 ### ConversionNote
 
@@ -520,6 +523,11 @@ are two notes, each at its own path. `Removed.Lines` holds the structure's
 line and its subordinate lines, in document order at their original levels.
 `Removed` is nil on the other notes, and for a typed field cleared from a
 record with no `Tags` (a document built in code), which has no lines to give.
+A pass reports its notes in document order. Since `Removed` is a pointer, `==`
+on two notes compares the pointers; compare `Removed.Lines` instead. A
+5.5.1 -> 5.5 conversion keeps the 5.5.1 tags in the table under
+[5.5.1 -> 5.5](#551---55) other than `FONE` and `ROMN`, yet reports each as a
+`Dropped` note per record, with no `Removed`.
 
 ```go
 for _, n := range report.Dropped {

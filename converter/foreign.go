@@ -230,8 +230,7 @@ func (dir *foreignStructures) recordCandidates(root string) []candidate {
 // clearForeignEntityFields clears, on the entity of a record with no Tags,
 // each typed field the encoder writes as a level-1 structure the target
 // lacks, and returns a block per value cleared, with no lines, as walk does
-// per block. Two
-// kinds of field need it. Submitter.RefNumbers: REFN is 7.0-only on SUBM but
+// per block. Two kinds of field need it. Submitter.RefNumbers: REFN is 7.0-only on SUBM but
 // valid on the other records, so it is not in v7OnlyTags, whose fields
 // clearV7OnlyEntityFields clears earlier. And MediaObject.Form and .Title,
 // the 5.5 record layout (#879): whatever nestMediaRecordForms could not move

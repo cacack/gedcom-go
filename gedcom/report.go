@@ -31,7 +31,9 @@ type ConversionNote struct {
 	// so a caller can show or keep what was lost. It is nil on the other
 	// notes, and on a Dropped note for a typed field cleared from a record
 	// that had no raw Tags, since such a record has no lines to give. It is a
-	// pointer so that ConversionNote stays comparable with ==.
+	// pointer so that ConversionNote stays comparable, but == on two notes
+	// then compares the pointers, not the lines: compare Removed.Lines to
+	// compare what two Dropped notes removed.
 	Removed *RemovedStructure
 }
 
@@ -40,7 +42,9 @@ type RemovedStructure struct {
 	// Lines are the structure's own line followed by its subordinate lines,
 	// in document order and at their original levels, as the conversion held
 	// them when it removed them: a step that ran earlier, such as merging
-	// CONC continuations, may already have rewritten a value.
+	// CONC continuations, may already have rewritten a value. They are no
+	// longer in the converted document, and never the caller's input tags,
+	// since a conversion works on a copy.
 	Lines []*Tag
 }
 
@@ -53,7 +57,9 @@ type RemovedStructure struct {
 // occurrence, with its path, and on a Dropped note the removed lines. The
 // summaries (DataLoss and Transformations) aggregate the same changes by
 // feature, so one removal appears in both a DataLoss item and a Dropped
-// note; count or recover losses from Dropped, not DataLoss.
+// note; count or recover removed structures from Dropped, not DataLoss.
+// DataLoss also names losses that remove no structure, such as a dual-year
+// date or a RESN list cut to one value; those have no Dropped note.
 type ConversionReport struct {
 	// SourceVersion is the original GEDCOM version before conversion
 	SourceVersion Version
@@ -77,7 +83,12 @@ type ConversionReport struct {
 
 	// Dropped contains a note per structure the conversion removed because
 	// the target version cannot represent it: actual information loss. Each
-	// note carries the removed lines in Removed.Lines.
+	// note carries the removed lines in Removed.Lines. A pass reports its
+	// notes in document order; the order across passes is not specified.
+	// The exception is a 5.5.1 -> 5.5 conversion, which keeps the 5.5.1 tags
+	// (EMAIL, FAX, WWW, FACT, MAP, LATI, LONG) that strict 5.5 readers may
+	// not recognize, and reports each as a Dropped note per record with no
+	// Removed.
 	Dropped []ConversionNote
 
 	// Normalized contains notes for formatting or structural changes.

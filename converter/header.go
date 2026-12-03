@@ -269,7 +269,9 @@ func downgradeHeaderFrom70(header *gedcom.Header, targetVersion gedcom.Version, 
 	schmaRemoved := hasHeaderTag(header.Tags, "SCHMA")
 
 	if schmaRemoved {
-		header.Tags = removeHeaderTag(header.Tags, "SCHMA")
+		reason := "SCHMA tag not supported in GEDCOM " + targetVersion.String()
+		var removed [][]*gedcom.Tag
+		header.Tags, removed = takeHeaderTag(header.Tags, "SCHMA")
 		report.AddTransformation(gedcom.Transformation{
 			Type:        "SCHMA_REMOVED",
 			Description: "Removed SCHMA tag (not supported in GEDCOM 5.x)",
@@ -277,8 +279,12 @@ func downgradeHeaderFrom70(header *gedcom.Header, targetVersion gedcom.Version, 
 		})
 		report.AddDataLoss(gedcom.DataLossItem{
 			Feature: "SCHMA schema definitions",
-			Reason:  "SCHMA tag not supported in GEDCOM " + targetVersion.String(),
+			Reason:  reason,
 		})
+		for _, lines := range removed {
+			b := removedBlock{path: []string{"SCHMA"}, lines: lines}
+			report.AddDropped(b.droppedNote("HEAD", "", "SCHMA", reason))
+		}
 	}
 }
 
@@ -351,7 +357,13 @@ func updateCharTag(header *gedcom.Header, targetVersion gedcom.Version) {
 // to it. Removing the parent alone would leave its children orphaned at a level
 // the output no longer explains.
 func removeHeaderTag(tags []*gedcom.Tag, name string) []*gedcom.Tag {
-	var kept []*gedcom.Tag
+	kept, _ := takeHeaderTag(tags, name)
+	return kept
+}
+
+// takeHeaderTag is removeHeaderTag that also returns the lines of each
+// structure it removed, in document order.
+func takeHeaderTag(tags []*gedcom.Tag, name string) (kept []*gedcom.Tag, removed [][]*gedcom.Tag) {
 	skipping := false
 
 	for _, tag := range tags {
@@ -364,12 +376,16 @@ func removeHeaderTag(tags []*gedcom.Tag, name string) []*gedcom.Tag {
 		// document worked before the removal became subtree-aware.
 		if tag.Level <= 1 {
 			skipping = tag.Tag == name
+			if skipping {
+				removed = append(removed, nil)
+			}
 		}
 		if skipping {
+			removed[len(removed)-1] = append(removed[len(removed)-1], tag)
 			continue
 		}
 		kept = append(kept, tag)
 	}
 
-	return kept
+	return kept, removed
 }

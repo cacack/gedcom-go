@@ -3,6 +3,7 @@ package converter
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
@@ -471,50 +472,28 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 }
 
 // record551Tags notes 5.5.1-specific tags that may not be recognized in 5.5.
+// The tags are kept, not removed: each is a DataLoss item and a Dropped note
+// per record that has it, with no Removed lines, in tag then record order.
 func record551Tags(doc *gedcom.Document, report *gedcom.ConversionReport) {
-	tags551 := []string{"EMAIL", "FAX", "WWW", "FACT", "MAP", "LATI", "LONG"}
-	found := make(map[string]int)
-	// Track per-record occurrences for granular notes
-	perRecord := make(map[string]map[string]bool) // tag -> xref -> true
-
-	for _, record := range doc.Records {
-		if record == nil {
-			continue
-		}
-		for _, tag := range record.Tags {
-			if tag == nil {
+	reason := "Tag introduced in GEDCOM 5.5.1, may not be recognized by strict 5.5 parsers"
+	for _, tag := range []string{"EMAIL", "FAX", "WWW", "FACT", "MAP", "LATI", "LONG"} {
+		var notes []gedcom.ConversionNote
+		for _, record := range doc.Records {
+			if record == nil || !slices.ContainsFunc(record.Tags, func(t *gedcom.Tag) bool { return t != nil && t.Tag == tag }) {
 				continue
 			}
-			for _, target := range tags551 {
-				if tag.Tag == target {
-					found[target]++
-					if perRecord[target] == nil {
-						perRecord[target] = make(map[string]bool)
-					}
-					perRecord[target][record.XRef] = true
-				}
-			}
-		}
-	}
-
-	for tag, count := range found {
-		if count > 0 {
-			report.AddDataLoss(gedcom.DataLossItem{
-				Feature: tag + " tags",
-				Reason:  "Tag introduced in GEDCOM 5.5.1, may not be recognized by strict 5.5 parsers",
+			notes = append(notes, gedcom.ConversionNote{
+				Path:     BuildNestedPath(string(record.Type), record.XRef, tag),
+				Original: tag,
+				Reason:   reason,
 			})
-
-			// Add per-item dropped notes
-			for xref := range perRecord[tag] {
-				recordType := getRecordTypeByXRef(doc, xref)
-				path := BuildNestedPath(recordType, xref, tag)
-				report.AddDropped(gedcom.ConversionNote{
-					Path:     path,
-					Original: tag,
-					Result:   "",
-					Reason:   "Tag introduced in GEDCOM 5.5.1, may not be recognized by strict 5.5 parsers",
-				})
-			}
+		}
+		if len(notes) == 0 {
+			continue
+		}
+		report.AddDataLoss(gedcom.DataLossItem{Feature: tag + " tags", Reason: reason})
+		for _, note := range notes {
+			report.AddDropped(note)
 		}
 	}
 }
@@ -531,14 +510,6 @@ func countTagsInRecord(tags []*gedcom.Tag, targetTags []string, found map[string
 			}
 		}
 	}
-}
-
-// getRecordTypeByXRef returns the record type string for a given XRef.
-func getRecordTypeByXRef(doc *gedcom.Document, xref string) string {
-	if record, ok := doc.XRefMap[xref]; ok && record != nil {
-		return string(record.Type)
-	}
-	return "UNKNOWN"
 }
 
 // recordPreservedUnknownTags identifies and records unknown/vendor tags that are preserved through conversion.

@@ -22,7 +22,7 @@ func TestConverterDataLossClaims(t *testing.T) {
 	}
 	for _, claim := range []string{
 		"Each removal is a `Dropped` note whose `Removed.Lines` holds the lines taken out",
-		"Count or recover losses from `Dropped`.",
+		"Count or recover removed structures from `Dropped`.",
 	} {
 		if !strings.Contains(guide, claim) {
 			t.Errorf("docs/guides/converter.md no longer states %q", claim)

@@ -171,7 +171,66 @@ func TestDroppedNotesCarryRemovedLines(t *testing.T) {
 `,
 			target: gedcom.Version55,
 			want: []string{
-				"Individual @I1@ > ROMN: 2 ROMN Wang /Xiaoming/ / 3 TYPE pinyin",
+				"Individual @I1@ > NAME > ROMN: 2 ROMN Wang /Xiaoming/ / 3 TYPE pinyin",
+			},
+		},
+		{
+			name: "name variations under a NAME and a PLAC are at their own paths",
+			input: `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Wang /Xiaoming/
+2 ROMN Wang /Xiaoming/
+3 TYPE pinyin
+1 BIRT
+2 PLAC Beijing
+3 ROMN Beijing
+4 TYPE pinyin
+0 TRLR
+`,
+			target: gedcom.Version55,
+			want: []string{
+				"Individual @I1@ > NAME > ROMN: 2 ROMN Wang /Xiaoming/ / 3 TYPE pinyin",
+				"Individual @I1@ > BIRT > PLAC > ROMN: 3 ROMN Beijing / 4 TYPE pinyin",
+			},
+		},
+		{
+			name: "kept 5.5.1 tags on a conversion to 5.5, in tag then record order",
+			input: `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 WWW https://example.com
+0 @I2@ INDI
+1 EMAIL a@example.com
+1 EMAIL b@example.com
+0 TRLR
+`,
+			target: gedcom.Version55,
+			want: []string{
+				"Individual @I2@ > EMAIL: <nil>",
+				"Individual @I1@ > WWW: <nil>",
+			},
+		},
+		{
+			name: "the header SCHMA removed on a downgrade from 7.0",
+			input: `0 HEAD
+1 GEDC
+2 VERS 7.0
+1 SCHMA
+2 TAG _SKYPEID http://xmlns.com/foaf/0.1/skypeID
+0 @I1@ INDI
+1 NAME John /Doe/
+0 TRLR
+`,
+			target: gedcom.Version551,
+			want: []string{
+				"Header > SCHMA: 1 SCHMA / 2 TAG _SKYPEID http://xmlns.com/foaf/0.1/skypeID",
 			},
 		},
 		{
@@ -190,7 +249,7 @@ func TestDroppedNotesCarryRemovedLines(t *testing.T) {
 `,
 			target: gedcom.Version70,
 			want: []string{
-				"Individual @I1@ > ROMN > NOTE: 3 NOTE From the census",
+				"Individual @I1@ > NAME > ROMN > NOTE: 3 NOTE From the census",
 			},
 		},
 	}
@@ -219,19 +278,20 @@ func TestDroppedNotesMatchRemovedStructures_Maximal70(t *testing.T) {
 	}
 	for _, tt := range []struct {
 		target gedcom.Version
-		want   int
+		want   int // -1 checks only the invariants below
 	}{
-		// 96 notes before #1043, which folded the repeats of a tag in a
-		// record into one note.
-		{gedcom.Version551, 148},
-		{gedcom.Version55, 0}, // only the invariants below
+		// A regression pin on maximal70.ged: 96 notes before #1043, which
+		// folded the repeats of a tag in a record into one note and did not
+		// report the header SCHMA.
+		{gedcom.Version551, 149},
+		{gedcom.Version55, -1},
 	} {
 		t.Run(tt.target.String(), func(t *testing.T) {
 			converted, report, err := converter.Convert(decodeString(t, string(data)), tt.target)
 			if err != nil {
 				t.Fatalf("Convert: %v", err)
 			}
-			if tt.want != 0 && len(report.Dropped) != tt.want {
+			if tt.want >= 0 && len(report.Dropped) != tt.want {
 				t.Errorf("len(Dropped) = %d, want %d:\n%s", len(report.Dropped), tt.want, strings.Join(droppedLines(report), "\n"))
 			}
 
