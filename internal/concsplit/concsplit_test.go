@@ -70,6 +70,24 @@ func TestSplitPoint(t *testing.T) {
 			expected: 3,
 		},
 		{
+			name:     "tab at max moves the cut back past it",
+			line:     "abcd\t",
+			maxLen:   4, // "abcd" | "\t" would write a CONC read back as empty (#1023)
+			expected: 3,
+		},
+		{
+			name:     "tab just before max moves the cut back past it",
+			line:     "abc\tde",
+			maxLen:   4,
+			expected: 2,
+		},
+		{
+			name:     "any Unicode space counts as a space",
+			line:     "abcd ",
+			maxLen:   4, // a reader's strings.Fields sees no value in a lone NBSP
+			expected: 3,
+		},
+		{
 			name:     "first character longer than max is kept whole",
 			line:     "日本",
 			maxLen:   2,
