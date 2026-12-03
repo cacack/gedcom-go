@@ -676,7 +676,8 @@ func upgradeAge(value string) (age, phrase string, unmapped bool) {
 }
 
 // downgradeAge translates a 7.0 AGE payload into 5.x syntax: no space after
-// the bound, and weeks, which 5.x lacks, counted as days. unmapped reports a
+// the bound (the form both readings of spec-interpretation policy SI-026
+// accept), and weeks, which 5.x lacks, counted as days. unmapped reports a
 // payload that does not parse.
 func downgradeAge(value string) (age string, unmapped bool) {
 	bound, terms, ok := parseAge(value)

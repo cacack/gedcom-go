@@ -28,15 +28,28 @@ func grammarIssuesForFile(t *testing.T, path string) (issues []Issue, lines []st
 }
 
 // gedcom7code's 5/age-invalid.ged holds one malformed 5.5.1 AGE_AT_EVENT per
-// AGE line; each must be reported, once, on its own line, and nothing else.
-// Its 7/ conversion and both age-valid.ged files are valid.
+// AGE line, as gedcom7code reads the grammar; each must be reported, once, on
+// its own line, and nothing else. The exceptions are its 19 ages that are
+// valid but for one space after the bound, which this library accepts
+// (spec-interpretation policy SI-026). Its 7/ conversion and both
+// age-valid.ged files are valid.
 func TestGrammar_GEDCOM7CodeAgeFiles(t *testing.T) {
 	issues, lines := grammarIssuesForFile(t, "../testdata/gedcom7code/5/age-invalid.ged")
 	var ageLines, issueLines []int
+	spacedBound := 0
 	for i, line := range lines {
 		if fields := strings.Fields(line); len(fields) >= 2 && fields[1] == "AGE" {
+			if value := strings.SplitN(line, " ", 3)[2]; strings.HasPrefix(value, "< ") || strings.HasPrefix(value, "> ") {
+				if age55.MatchString(value[:1] + value[2:]) {
+					spacedBound++
+					continue
+				}
+			}
 			ageLines = append(ageLines, i+1)
 		}
+	}
+	if spacedBound != 19 {
+		t.Errorf("age-invalid.ged has %d ages valid but for a space after the bound, want 19", spacedBound)
 	}
 	for _, i := range issues {
 		if i.Code != CodeInvalidPayload || i.Details["datatype"] != "age" {
@@ -44,8 +57,8 @@ func TestGrammar_GEDCOM7CodeAgeFiles(t *testing.T) {
 		}
 		issueLines = append(issueLines, i.LineNumber)
 	}
-	if len(ageLines) != 92 {
-		t.Fatalf("age-invalid.ged has %d AGE lines, want 92; the fixture changed", len(ageLines))
+	if len(ageLines)+spacedBound != 92 {
+		t.Fatalf("age-invalid.ged has %d AGE lines, want 92; the fixture changed", len(ageLines)+spacedBound)
 	}
 	if !slices.Equal(issueLines, ageLines) {
 		t.Errorf("issue lines differ from the AGE lines\n got: %v\nwant: %v", issueLines, ageLines)
@@ -150,5 +163,16 @@ func TestGrammar_GEDCOMIOFiles(t *testing.T) {
 	}
 	if checked < 20 {
 		t.Fatalf("checked %d files; the lock changed", checked)
+	}
+}
+
+// TestGrammar_Oxidged551Clean pins #1031: oxidged's 5.5.1 files, which write
+// "AGE > 69y 11m 2d" with a space after the bound (SI-026), break no grammar
+// rule.
+func TestGrammar_Oxidged551Clean(t *testing.T) {
+	for _, f := range []string{"full551.ged", "maximal551.ged"} {
+		if issues, _ := grammarIssuesForFile(t, "../testdata/oxidged/"+f); len(issues) > 0 {
+			t.Errorf("%s: %q, want none", f, grammarFindings(issues))
+		}
 	}
 }

@@ -95,7 +95,8 @@ type ValidatorConfig struct {
 	// reports what the decoder reads leniently: a value in the wrong case for
 	// 7.0 (spec-interpretation policy SI-003), a named event's payload other
 	// than Y (SI-004) and a 7.0 record identifier outside the tagchar
-	// alphabet (SI-010).
+	// alphabet (SI-010). A 5.5 or 5.5.1 AGE bound may be written against
+	// the number or followed by one space (SI-026).
 	// [Validator.QualityReport] honors it too, filing the issues under
 	// GrammarIssues.
 	// Default: false.

@@ -178,9 +178,10 @@ var (
 	// age70 is Age: an optional bound and space, then years, months, weeks
 	// and days in that order, each optional but at least one present.
 	age70 = regexp.MustCompile(`^([<>] )?(\d+y( \d+m)?( \d+w)?( \d+d)?|\d+m( \d+w)?( \d+d)?|\d+w( \d+d)?|\d+d)$`)
-	// age55 is AGE_AT_EVENT: a bound written against the number, then
+	// age55 is AGE_AT_EVENT: an optional bound, written against the number
+	// or followed by one space (spec-interpretation policy SI-026), then
 	// years, months and days in that order, or a keyword.
-	age55 = regexp.MustCompile(`(?i)^([<>]?(\d+y( \d+m)?( \d+d)?|\d+m( \d+d)?|\d+d)|CHILD|INFANT|STILLBORN)$`)
+	age55 = regexp.MustCompile(`(?i)^(([<>] ?)?(\d+y( \d+m)?( \d+d)?|\d+m( \d+d)?|\d+d)|CHILD|INFANT|STILLBORN)$`)
 )
 
 // grammarChecker walks one document against one grammar.
