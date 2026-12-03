@@ -46,11 +46,11 @@ type LDSOrdinance struct {
 	Place string `json:",omitempty"`
 
 	// PlaceDetail holds the substructures of the ordinance's PLAC (FORM, MAP
-	// with LATI/LONG, EXID, LANG, TRAN, NOTE), which GEDCOM 7.0 allows there. The decoder
-	// fills it beside Place from the same line, so PlaceDetail.Name repeats
-	// Place. The encoder writes its substructures beneath a PLAC written from
-	// Place and ignores PlaceDetail.Name; with Place empty no PLAC is written
-	// and PlaceDetail is not either.
+	// with LATI/LONG, EXID, LANG, TRAN, NOTE), which GEDCOM 7.0 allows there.
+	// The decoder fills it beside Place from the same line, so
+	// PlaceDetail.Name repeats Place. The encoder writes its substructures
+	// beneath a PLAC written from Place and ignores PlaceDetail.Name; with
+	// Place empty no PLAC is written and PlaceDetail is not either.
 	PlaceDetail *PlaceDetail `json:",omitempty"`
 
 	// Status is the ordinance status (STAT subordinate, e.g., "COMPLETED").

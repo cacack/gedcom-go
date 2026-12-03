@@ -218,7 +218,7 @@ func ldsOrdinancesRequireGEDCOM7(ords []*LDSOrdinance) bool {
 // ordinance PLAC (PLACE_LIVING_ORDINANCE) as a bare value, so FORM, MAP and
 // NOTE are 7.0-only there, unlike under an event PLAC (issue #1007).
 func ldsPlaceRequiresGEDCOM7(p *PlaceDetail) bool {
-	return p != nil && (p.Form != "" || p.Coordinates != nil || len(p.ExternalIDs) > 0 ||
+	return p != nil && (p.Form != "" || p.Coordinates != nil ||
 		len(p.NoteXRefs) > 0 || len(p.InlineNotes) > 0 || placeRequiresGEDCOM7(p))
 }
 

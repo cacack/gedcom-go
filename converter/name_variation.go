@@ -31,10 +31,11 @@ func dropNameVariations(doc *gedcom.Document, report *gedcom.ConversionReport, t
 // as the encoder drops them from typed names (#692): TRAN has no slot for the
 // TYPE scheme.
 //
-// The typed PersonalName.Phonetic and Romanized of an individual, and
-// PlaceDetail.Phonetic and Romanized of each event, attribute and LDS
-// ordinance place, are cleared too, so the two representations agree and the encoder cannot write them back
-// for a record without Tags. Such a record is reported from its entity.
+// The typed fields are cleared too, so the two representations agree and the
+// encoder cannot write them back for a record without Tags: an individual's
+// PersonalName.Phonetic and Romanized, and PlaceDetail.Phonetic and Romanized
+// on each event, attribute and LDS ordinance place of an individual or a
+// family. Such a record is reported from its entity.
 //
 // A conversion runs it before any transform that reports changes to text or
 // pointers, so none reports a change inside a removed block.
@@ -110,23 +111,7 @@ func clearNameVariations(entity any) map[string]bool {
 // entity's events, attributes and LDS ordinances, the positions GEDCOM 5.5.1
 // gives a PLACE_STRUCTURE. Any other entity has none.
 func entityPlaces(entity any) []*gedcom.PlaceDetail {
-	var events []*gedcom.Event
-	var attributes []*gedcom.Attribute
-	var ordinances []*gedcom.LDSOrdinance
-	switch e := entity.(type) {
-	case *gedcom.Individual:
-		if e == nil {
-			return nil
-		}
-		events, attributes, ordinances = e.Events, e.Attributes, e.LDSOrdinances
-	case *gedcom.Family:
-		if e == nil {
-			return nil
-		}
-		events, attributes, ordinances = e.Events, e.Attributes, e.LDSOrdinances
-	default:
-		return nil
-	}
+	events, attributes, ordinances := entityFacts(entity)
 	var places []*gedcom.PlaceDetail
 	for _, ev := range events {
 		if ev != nil && ev.PlaceDetail != nil {

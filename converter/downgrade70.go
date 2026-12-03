@@ -123,23 +123,7 @@ func clearV7OnlyEntityFields(record *gedcom.Record) map[string]bool {
 // nil, as decoding that 5.x DATE gives. A 5.5.1 "(text)" phrase is part of
 // the value and is kept.
 func clearV7OnlyDatePhrases(entity any) bool {
-	var events []*gedcom.Event
-	var attributes []*gedcom.Attribute
-	var ordinances []*gedcom.LDSOrdinance
-	switch e := entity.(type) {
-	case *gedcom.Individual:
-		if e == nil {
-			return false
-		}
-		events, attributes, ordinances = e.Events, e.Attributes, e.LDSOrdinances
-	case *gedcom.Family:
-		if e == nil {
-			return false
-		}
-		events, attributes, ordinances = e.Events, e.Attributes, e.LDSOrdinances
-	default:
-		return false
-	}
+	events, attributes, ordinances := entityFacts(entity)
 	cleared := false
 	for _, ev := range events {
 		if ev != nil && clearDatePhrase(ev.Date, &ev.ParsedDate) {
@@ -157,6 +141,22 @@ func clearV7OnlyDatePhrases(entity any) bool {
 		}
 	}
 	return cleared
+}
+
+// entityFacts returns the events, attributes and LDS ordinances of an
+// individual or family entity; any other entity, or a nil one, has none.
+func entityFacts(entity any) (events []*gedcom.Event, attributes []*gedcom.Attribute, ordinances []*gedcom.LDSOrdinance) {
+	switch e := entity.(type) {
+	case *gedcom.Individual:
+		if e != nil {
+			return e.Events, e.Attributes, e.LDSOrdinances
+		}
+	case *gedcom.Family:
+		if e != nil {
+			return e.Events, e.Attributes, e.LDSOrdinances
+		}
+	}
+	return nil, nil, nil
 }
 
 // clearDatePhrase clears the 7.0 PHRASE from the parsed form of a DATE whose
