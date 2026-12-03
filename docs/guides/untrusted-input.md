@@ -105,10 +105,11 @@ tests on a single record of 100,000 lines.
 | `merge.FoldRepeatedEvents`, `RepeatedEvents` | Quadratic in one record's same-tag events: they are compared pairwise | Takes no `Context` |
 | `merge.FoldRepeatedNames`, `RepeatedNames` | Quadratic in one individual's names | Takes no `Context` |
 
-A call that takes a `Context` returns its error once the deadline has passed,
-never a result. For the merges of two records the deadline is what bounds
-two large records: they return within about one substructure's comparison of
-it. The calls that take no `Context` need a cap on the record's size, or on
+A call that takes a `Context` returns its error at its next check after the
+deadline has passed. The merges of two records also check once more before
+returning, so they never return a result after it. For those merges the
+deadline is what bounds two large records: they return within about one
+substructure's comparison of it. The calls that take no `Context` need a cap on the record's size, or on
 the input's.
 
 ## Sizing `io.LimitReader`
