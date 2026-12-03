@@ -522,33 +522,92 @@ func (l *limitedReadCloser) Close() error {
 //
 // Should one entry be named as another's directory ("a" beside "a/b"), both
 // open by name and "a" is listed as a file.
+//
+// Building the file system takes time linear in the total length of the
+// entry names, however deeply they nest (#1053).
 func (r *Reader) FS() fs.FS {
-	fsys := &mediaFS{r: r, dirs: map[string][]fs.DirEntry{".": nil}}
+	root := &dirNode{file: -1}
 	for i := range r.entries {
 		if !r.isMedia(i) {
 			continue
 		}
-		e := &r.entries[i]
-		name := e.Name
-		var child fs.DirEntry = fileInfo{name: path.Base(name), size: e.Size, modTime: e.file.Modified}
+		node, rest := root, r.entries[i].Name
 		for {
-			dir := path.Dir(name)
-			_, known := fsys.dirs[dir]
-			fsys.dirs[dir] = append(fsys.dirs[dir], child)
-			// Stop at a directory already linked to its parent, and at a
-			// name that is also a media file ("a" beside "a/b"): that name
-			// is listed as the file, not as a directory
-			// (TestReaderFSFileAndDirectoryOfOneName).
-			if known || r.isMediaName(dir) {
+			seg, after, more := strings.Cut(rest, "/")
+			node = node.child(seg)
+			if !more {
 				break
 			}
-			name, child = dir, fileInfo{name: path.Base(dir), dir: true}
+			rest = after
+		}
+		node.file = i
+	}
+	root.list(r)
+	return &mediaFS{r: r, root: root}
+}
+
+// dirNode is one segment of the tree of media entry names. Keying each node's
+// children by a single segment, rather than keying every directory by its
+// full path, keeps the work linear in the length of a deep name.
+type dirNode struct {
+	file     int                 // index of the media entry of this name, or -1
+	children map[string]*dirNode // nil when nothing lies beneath
+	entries  []fs.DirEntry       // children as listed, sorted by name
+}
+
+// child returns n's child named seg, adding it if absent.
+func (n *dirNode) child(seg string) *dirNode {
+	if c, ok := n.children[seg]; ok {
+		return c
+	}
+	if n.children == nil {
+		n.children = make(map[string]*dirNode)
+	}
+	c := &dirNode{file: -1}
+	n.children[seg] = c
+	return c
+}
+
+// list fills the listings of n and every directory beneath it. A child that
+// is a media file is listed as the file, even with entries beneath it
+// (TestReaderFSFileAndDirectoryOfOneName). It walks with a stack, not
+// recursion, as a name can nest tens of thousands deep.
+func (n *dirNode) list(r *Reader) {
+	stack := []*dirNode{n}
+	for len(stack) > 0 {
+		d := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		d.entries = make([]fs.DirEntry, 0, len(d.children))
+		for seg, c := range d.children {
+			if c.file >= 0 {
+				e := &r.entries[c.file]
+				d.entries = append(d.entries, fileInfo{name: seg, size: e.Size, modTime: e.file.Modified})
+			} else {
+				d.entries = append(d.entries, fileInfo{name: seg, dir: true})
+			}
+			if c.children != nil {
+				stack = append(stack, c)
+			}
+		}
+		sort.Slice(d.entries, func(a, b int) bool { return d.entries[a].Name() < d.entries[b].Name() })
+	}
+}
+
+// lookup returns the directory named name, a valid fs path, or nil if there
+// is none. "." is the root.
+func (n *dirNode) lookup(name string) *dirNode {
+	if name == "." {
+		return n
+	}
+	for seg := range strings.SplitSeq(name, "/") {
+		if n = n.children[seg]; n == nil {
+			return nil
 		}
 	}
-	for _, list := range fsys.dirs {
-		sort.Slice(list, func(a, b int) bool { return list[a].Name() < list[b].Name() })
+	if n.children == nil {
+		return nil
 	}
-	return fsys
+	return n
 }
 
 // isMedia reports whether entry i is a usable entry other than the dataset.
@@ -565,7 +624,7 @@ func (r *Reader) isMediaName(name string) bool {
 // mediaFS is the fs.FS of a Reader's usable media entries.
 type mediaFS struct {
 	r    *Reader
-	dirs map[string][]fs.DirEntry // directory -> its entries, sorted by name
+	root *dirNode
 }
 
 // Open implements fs.FS.
@@ -583,8 +642,8 @@ func (m *mediaFS) Open(name string) (fs.File, error) {
 		info := fileInfo{name: path.Base(name), size: e.Size, modTime: e.file.Modified}
 		return &mediaFile{ReadCloser: rc, info: info}, nil
 	}
-	if list, ok := m.dirs[name]; ok {
-		return &mediaDir{info: fileInfo{name: path.Base(name), dir: true}, entries: list}, nil
+	if d := m.root.lookup(name); d != nil {
+		return &mediaDir{info: fileInfo{name: path.Base(name), dir: true}, entries: d.entries}, nil
 	}
 	return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
 }

@@ -92,7 +92,8 @@ their memory follows the document's; give them a `Context` deadline.
 A `Context` deadline bounds a call only as tightly as the work between two of
 its checks, so what matters is the cost of that work, above all within one
 record, which can be the whole input. The linear rows are guarded by scale
-tests on a single record of 100,000 lines.
+tests on a single record of 100,000 lines, and `Reader.FS` by one entry name
+30,000 segments deep.
 
 | API | Time | `Context` checked |
 |-----|------|-------------------|
@@ -102,6 +103,7 @@ tests on a single record of 100,000 lines.
 | `encoder.Encode`, `EncodeWithOptions`, `EncodeStreamingWithOptions` | Linear in the lines | Before each record |
 | `merge.Combine` (every `CollisionStrategy`, `ZipSharedXRefs` zipping a shared record included) | Linear in the lines | Before each record compared, remapped or copied |
 | `gedcom.Diff` | Linear in the lines of both documents, records sharing a type and XRef and long `CONC`/`CONT` chains included. Aligning a run of same-tag siblings builds a table of at most 2<sup>20</sup> cells per run; past that the run is compared by position | Takes no `Context` |
+| `gedzip.Reader.FS` | Linear in the total length of the media entry names, however deeply they nest | Takes no `Context` |
 | `merge.Individuals`, `Families`, `Sources`, `Repositories`, `Media` | Quadratic in the level-1 substructures of the two records merged, and in the lines under two substructures folded together | Before each record and each substructure of `drop`, and before returning |
 | `merge.FoldRepeatedEvents`, `RepeatedEvents` | Quadratic in one record's same-tag events: they are compared pairwise | Takes no `Context` |
 | `merge.FoldRepeatedNames`, `RepeatedNames` | Quadratic in one individual's names | Takes no `Context` |
