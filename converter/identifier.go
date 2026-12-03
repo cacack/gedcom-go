@@ -1,10 +1,13 @@
 package converter
 
 import (
+	"bytes"
 	"net/url"
 	"slices"
 	"strings"
 
+	"github.com/cacack/gedcom-go/v3/decoder"
+	"github.com/cacack/gedcom-go/v3/encoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
@@ -187,6 +190,61 @@ func transformEXIDToIdentifiers(doc *gedcom.Document, report *gedcom.ConversionR
 			Count:       total,
 		})
 	}
+}
+
+// materializeIdentifierRecords gives Tags to each record built in code (one
+// with no Tags) whose typed ExternalIDs hold an identifier
+// transformEXIDToIdentifiers maps for targetVersion, so the mapping, which
+// reads Tags, applies to it (#1069): the 5.x typed model has no field for
+// AFN, RFN or RIN, and a record is written from its Tags or from its entity,
+// so only Tags can carry them. The Tags are the lines the encoder writes for
+// the record in the source document, read back as Decode reads them, so the
+// record converts as a decoded one does. A record the encoder or decoder
+// cannot take is left as it is. It runs first on a 7.0 downgrade, so every
+// later pass sees the record as Tags.
+func materializeIdentifierRecords(doc *gedcom.Document, targetVersion gedcom.Version) {
+	system := ""
+	if doc.Header != nil {
+		system = headerSourceSystem(doc.Header)
+	}
+	graph := specStructures551
+	if targetVersion == gedcom.Version55 {
+		graph = specStructures55
+	}
+	for _, record := range doc.Records {
+		if record == nil || len(record.Tags) > 0 || !exidRecordTypes[record.Type] ||
+			!hasMappedIdentifier(record, graph, system) {
+			continue
+		}
+		var buf bytes.Buffer
+		if err := encoder.EncodeRecord(&buf, doc, record, nil); err != nil {
+			continue
+		}
+		decoded, _, err := decoder.DecodeRecords(&buf, doc, nil)
+		if err != nil || len(decoded) != 1 || decoded[0].XRef != record.XRef {
+			continue
+		}
+		record.Tags, record.Entity, record.Value = decoded[0].Tags, decoded[0].Entity, decoded[0].Value
+	}
+}
+
+// hasMappedIdentifier reports whether one of record's typed ExternalIDs is an
+// identifier identifierFor maps to a tag graph defines on the record.
+func hasMappedIdentifier(record *gedcom.Record, graph specGraph, system string) bool {
+	_, exids, _ := v7OnlyEntityFields(record.Entity)
+	if exids == nil {
+		return false
+	}
+	for _, exid := range *exids {
+		if exid == nil {
+			continue
+		}
+		block := []*gedcom.Tag{{Level: 1, Tag: "EXID", Value: exid.Value}, {Level: 2, Tag: "TYPE", Value: exid.Type}}
+		if name, _, ok := identifierFor(block, system); ok && recordDefines(graph, record.Type, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // rewriteIdentifierEXIDs rewrites each of record's level-1 EXIDs that

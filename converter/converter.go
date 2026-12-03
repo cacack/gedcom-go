@@ -56,7 +56,9 @@ func Convert(doc *gedcom.Document, targetVersion gedcom.Version) (*gedcom.Docume
 // Normalized notes instead of DataLoss. This mapping is skipped when
 // opts.MapEXIDToVendorTags is false, and has no inverse on the upgrade path.
 // An EXID the upgrade wrote for an AFN, RFN or RIN becomes that tag again
-// (see transformEXIDToIdentifiers), whatever the options.
+// (see transformEXIDToIdentifiers), whatever the options, and so does such an
+// ExternalID on a record with no Tags, which is given Tags to carry the tag
+// (see materializeIdentifierRecords).
 //
 //nolint:gocyclo // Routing to 6 conversion paths requires this branching structure
 func ConvertWithOptions(doc *gedcom.Document, targetVersion gedcom.Version, opts *ConvertOptions) (*gedcom.Document, *gedcom.ConversionReport, error) {
@@ -366,6 +368,8 @@ func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 // convert70To55 converts GEDCOM 7.0 to 5.5.
 func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *ConvertOptions) error {
 	return opts.runSteps(
+		// First, so every pass below sees such a record as Tags (#1069).
+		func() { materializeIdentifierRecords(doc, gedcom.Version55) },
 		// Drop negative assertions and @VOID@ pointers first, so no later
 		// transform reports a change to text inside a block that is then removed.
 		func() { dropNegativeAssertions(doc, report, gedcom.Version55) },
@@ -424,6 +428,8 @@ func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 // convert70To551 converts GEDCOM 7.0 to 5.5.1.
 func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts *ConvertOptions) error {
 	return opts.runSteps(
+		// First, so every pass below sees such a record as Tags (#1069).
+		func() { materializeIdentifierRecords(doc, gedcom.Version551) },
 		// Drop negative assertions and @VOID@ pointers first, so no later
 		// transform reports a change to text inside a block that is then removed.
 		func() { dropNegativeAssertions(doc, report, gedcom.Version551) },
