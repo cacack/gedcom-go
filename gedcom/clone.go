@@ -63,6 +63,7 @@ func (h *Header) Clone() *Header {
 		Submitter:         h.Submitter,
 		PlaceForm:         h.PlaceForm,
 		AncestryTreeID:    h.AncestryTreeID,
+		LineNumber:        h.LineNumber,
 		Tags:              CloneTags(h.Tags),
 	}
 }

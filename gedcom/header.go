@@ -140,6 +140,12 @@ type Header struct {
 	// this GEDCOM was exported from.
 	AncestryTreeID string `json:",omitempty"`
 
+	// LineNumber is the source line of the "0 HEAD" line, as Record.LineNumber
+	// is a record's, or 0 for a header not read from a file. When a file has
+	// more than one HEAD, it is the first one's line. It is a property of the
+	// source text: edits do not update it and the encoder does not read it.
+	LineNumber int `json:",omitempty"`
+
 	// Tags contains all raw header sub-tags in document order, providing a
 	// lossless record of the header (including custom/unmapped tags such as
 	// _RTLSAVE or header NOTEs) alongside the typed fields above.

@@ -248,6 +248,7 @@ func subsetHeader(src *Document, closure map[string]bool) *Header {
 		Copyright:         src.Header.Copyright,
 		PlaceForm:         src.Header.PlaceForm,
 		AncestryTreeID:    src.Header.AncestryTreeID,
+		LineNumber:        src.Header.LineNumber,
 	}
 	// Mirrors the raw-tag rule below exactly: a pointer outside the closure
 	// is dropped, anything else is carried through. The two predicates have

@@ -618,6 +618,9 @@ func buildHeader(doc *gedcom.Document, lines []*parser.Line, ver gedcom.Version,
 		// keeps it as an ordinary record and reports it.
 		if line.Level == 0 && line.Tag == "HEAD" && line.XRef == "" {
 			inHead = true
+			if doc.Header.LineNumber == 0 {
+				doc.Header.LineNumber = line.LineNumber
+			}
 			continue
 		}
 

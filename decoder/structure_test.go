@@ -165,3 +165,29 @@ func TestStructureDiagnostics_Corpus(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestHeaderLineNumber pins Header.LineNumber: the "0 HEAD" line, the first
+// one's when a file has two, and 0 when the file has none.
+func TestHeaderLineNumber(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  int
+	}{
+		{"first line", "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 TRLR\n", 1},
+		{"second HEAD", "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n0 HEAD\n1 NOTE x\n0 TRLR\n", 1},
+		{"after a record", "0 @I1@ INDI\n0 HEAD\n1 GEDC\n2 VERS 7.0\n0 TRLR\n", 2},
+		{"no HEAD", "0 @I1@ INDI\n0 TRLR\n", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := DecodeWithDiagnostics(strings.NewReader(tt.input), nil)
+			if err != nil {
+				t.Fatalf("DecodeWithDiagnostics() error = %v", err)
+			}
+			if got := result.Document.Header.LineNumber; got != tt.want {
+				t.Errorf("Header.LineNumber = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
