@@ -43,6 +43,14 @@ type spec7Spec struct {
 	// valid value for it.
 	enumValues map[string]string
 
+	// enumAll maps a structure URI whose payload is an enumeration to every
+	// member of its set, in file order.
+	enumAll map[string][]string
+
+	// cardinalities maps a (superstructure, structure) pair to the
+	// cardinality the specification states, such as "{1:1}".
+	cardinalities map[[2]string]string
+
 	// source is the provenance recorded in the vendored SOURCE file.
 	source map[string]string
 }
@@ -60,9 +68,11 @@ func loadSpec7(t *testing.T) *spec7Spec {
 	t.Helper()
 
 	s := &spec7Spec{
-		payloads:   map[string]string{},
-		enumValues: map[string]string{},
-		source:     spec7Source(t),
+		payloads:      map[string]string{},
+		enumValues:    map[string]string{},
+		enumAll:       map[string][]string{},
+		cardinalities: map[[2]string]string{},
+		source:        spec7Source(t),
 	}
 
 	var pairs []specPair
@@ -80,13 +90,19 @@ func loadSpec7(t *testing.T) *spec7Spec {
 	// value its typed field holds when the line is absent, so a probe carrying
 	// it would measure nothing. See payloadFor.
 	setMember := map[string]string{}
+	setMembers := map[string][]string{}
 	for _, row := range spec7TSV(t, "enumerationsets.tsv", "set", "value") {
 		setMember[row[0]] = row[1]
+		setMembers[row[0]] = append(setMembers[row[0]], spec7EnumTag(row[1]))
 	}
 	for _, row := range spec7TSV(t, "enumerations.tsv", "structure", "set") {
 		if member, ok := setMember[row[1]]; ok {
 			s.enumValues[row[0]] = spec7EnumTag(member)
+			s.enumAll[row[0]] = setMembers[row[1]]
 		}
+	}
+	for _, row := range spec7TSV(t, "cardinalities.tsv", "superstructure", "structure", "cardinality") {
+		s.cardinalities[[2]string{row[0], row[1]}] = row[2]
 	}
 
 	s.specGraph = newSpecGraph(pairs)

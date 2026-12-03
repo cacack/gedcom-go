@@ -149,6 +149,10 @@ type specGraph struct {
 	// paths maps a structure to its shortest path from a top-level structure,
 	// inclusive of the structure itself.
 	paths map[string][]specStep
+
+	// children maps a superstructure to its substructures, sorted by tag then
+	// structure. The empty superstructure holds the top-level structures.
+	children map[string][]specPair
 }
 
 // newSpecGraph finds each structure's shortest path from a top-level structure.
@@ -194,7 +198,7 @@ func newSpecGraph(pairs []specPair) *specGraph {
 			queue = append(queue, child.structure)
 		}
 	}
-	return &specGraph{pairs: pairs, paths: paths}
+	return &specGraph{pairs: pairs, paths: paths, children: children}
 }
 
 // pathFor returns the nesting of lines that reaches pair: the path to its

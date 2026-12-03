@@ -93,6 +93,10 @@ type spec55Spec struct {
 	// ones probed. Placeholders are not probed: any value would do for them.
 	enumValues map[string]string
 
+	// enumAll maps a value type defined as a list of literals to all of them,
+	// in the order the specification lists them.
+	enumAll map[string][]string
+
 	// defects are the specification-text problems the transcription hit.
 	defects []spec55Defect
 
@@ -111,6 +115,7 @@ func loadSpec55(t *testing.T, edition spec55Edition) *spec55Spec {
 		payloads:      map[string]string{},
 		cardinalities: map[[2]string]string{},
 		enumValues:    map[string]string{},
+		enumAll:       map[string][]string{},
 		source:        specSourceFile(t, filepath.Join(edition.dir, "SOURCE")),
 	}
 
@@ -130,6 +135,7 @@ func loadSpec55(t *testing.T, edition spec55Edition) *spec55Spec {
 		if row[2] != "" {
 			values := strings.Split(row[2], "|")
 			s.enumValues["<"+row[0]+">"] = values[len(values)-1]
+			s.enumAll["<"+row[0]+">"] = values
 		}
 	}
 	for _, row := range specTSV(t, edition.dir, "defects.tsv",
@@ -219,6 +225,10 @@ func (s *spec55Spec) payloadFor(structure string) string {
 	case spec55Vers:
 		return s.version
 	case spec55Char:
+		// 5.5 has no UTF-8; its documents, all ASCII here, say so.
+		if s.version == "5.5" {
+			return "ASCII"
+		}
 		return "UTF-8"
 	case spec55Form:
 		return "LINEAGE-LINKED"
@@ -292,6 +302,12 @@ func spec55Value(payload, structure string) string {
 		return "someone@example.com"
 	case "<ADDRESS_WEB_PAGE>":
 		return "https://example.com/"
+	case "<EVENT_TYPE_CITED_FROM>":
+		// The grammar defines it as an event or attribute tag.
+		return "BIRT"
+	case "<EVENTS_RECORDED>":
+		// A comma-separated list of event and attribute tags.
+		return "BIRT, DEAT"
 	default:
 		return "text-" + structure
 	}
