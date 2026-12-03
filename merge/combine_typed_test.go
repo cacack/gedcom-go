@@ -24,7 +24,9 @@ import (
 // left out. The header's Encoding and DetectedEncoding are left out, since
 // the encoder rewrites CHAR to the encoding it writes, and so are Version
 // and DeclaredVersion of a header that declares no version, since the
-// encoder then writes one and Decode guesses the version from the records.
+// encoder then writes one, as every version's grammar requires (GEDC.VERS is
+// {1:1} in 5.5, 5.5.1 and 7.0), and Decode guesses the version from the
+// records.
 func TestCombine_TestdataTypedMatchesRedecode(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping corpus walk in -short mode")
