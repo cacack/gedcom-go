@@ -65,12 +65,14 @@ func ageToTags(age, phrase string, level int, opts *EncodeOptions) []*gedcom.Tag
 	return appendPhrase(tags, phrase, level+1, opts)
 }
 
-// dateToTags writes a DATE line at level with its GEDCOM 7.0 PHRASE beneath.
-// The PHRASE comes from parsed.PhraseSubstructure and is written for 7.0
-// output only; 5.x output drops it rather than folding it into the value, as
-// the converter does on a 7.0 downgrade. A phrase-only date writes a DATE
-// with an empty value so the PHRASE has a line to qualify.
-func dateToTags(date string, parsed *gedcom.Date, level int, opts *EncodeOptions) []*gedcom.Tag {
+// dateToTags writes a DATE line at level with its GEDCOM 7.0 TIME (timeOfDay)
+// and PHRASE beneath. The PHRASE comes from parsed.PhraseSubstructure and is
+// written for 7.0 output only; 5.x output drops it rather than folding it into
+// the value, as the converter does on a 7.0 downgrade. A phrase-only date
+// writes a DATE with an empty value so the PHRASE has a line to qualify. TIME
+// is written only beneath a DATE line, and dropped for 5.x output, as
+// ldsStatusToTags drops a status TIME.
+func dateToTags(date string, parsed *gedcom.Date, timeOfDay string, level int, opts *EncodeOptions) []*gedcom.Tag {
 	phrase := ""
 	if opts.is70() {
 		phrase = parsed.PhraseSubstructure(date)
@@ -79,7 +81,17 @@ func dateToTags(date string, parsed *gedcom.Date, level int, opts *EncodeOptions
 		return nil
 	}
 	tags := []*gedcom.Tag{{Level: level, Tag: "DATE", Value: opts.text(date)}}
+	tags = appendTime(tags, timeOfDay, level+1, opts)
 	return appendPhrase(tags, phrase, level+1, opts)
+}
+
+// appendTime appends a GEDCOM 7.0 TIME line at level when timeOfDay is
+// non-empty and the output does not lack 7.0.
+func appendTime(tags []*gedcom.Tag, timeOfDay string, level int, opts *EncodeOptions) []*gedcom.Tag {
+	if timeOfDay == "" || opts.outputLacks(gedcom.Version70) {
+		return tags
+	}
+	return append(tags, &gedcom.Tag{Level: level, Tag: "TIME", Value: opts.text(timeOfDay)})
 }
 
 // notesToTags writes the NOTE lines for a structure at level, in order: the
@@ -983,6 +995,7 @@ func nameVariationToTags(v *gedcom.NameVariation, tagName string, level int, opt
 type eventDetail struct {
 	date                 string
 	parsedDate           *gedcom.Date
+	dateTime             string
 	placeDetail          *gedcom.PlaceDetail
 	typeDetail           string
 	cause                string
@@ -998,6 +1011,7 @@ type eventDetail struct {
 	restriction          string
 	uids                 []string
 	sortDate             string
+	sortDateTime         string
 	sortDatePhrase       string
 	associations         []*gedcom.Association
 	noteXRefs            []string
@@ -1012,7 +1026,7 @@ type eventDetail struct {
 //
 //nolint:gocyclo // One guarded append per EVENT_DETAIL substructure
 func eventDetailToTags(d *eventDetail, level int, opts *EncodeOptions) []*gedcom.Tag {
-	tags := dateToTags(d.date, d.parsedDate, level, opts)
+	tags := dateToTags(d.date, d.parsedDate, d.dateTime, level, opts)
 
 	// Place. A non-nil PlaceDetail is enough, even with an empty Name: the
 	// decoder parses a bare "2 PLAC" line to a non-nil PlaceDetail whose Name
@@ -1056,6 +1070,7 @@ func eventDetailToTags(d *eventDetail, level int, opts *EncodeOptions) []*gedcom
 
 	if d.sortDate != "" {
 		tags = append(tags, &gedcom.Tag{Level: level, Tag: "SDATE", Value: opts.text(d.sortDate)})
+		tags = appendTime(tags, d.sortDateTime, level+1, opts)
 		tags = appendPhrase(tags, d.sortDatePhrase, level+1, opts)
 	}
 
@@ -1109,6 +1124,7 @@ func eventToTags(event *gedcom.Event, level int, opts *EncodeOptions) []*gedcom.
 	tags = append(tags, eventDetailToTags(&eventDetail{
 		date:                 event.Date,
 		parsedDate:           event.ParsedDate,
+		dateTime:             event.DateTime,
 		placeDetail:          event.PlaceDetail,
 		typeDetail:           event.EventTypeDetail,
 		cause:                event.Cause,
@@ -1124,6 +1140,7 @@ func eventToTags(event *gedcom.Event, level int, opts *EncodeOptions) []*gedcom.
 		restriction:          event.Restriction,
 		uids:                 event.UIDs,
 		sortDate:             event.SortDate,
+		sortDateTime:         event.SortDateTime,
 		sortDatePhrase:       event.SortDatePhrase,
 		associations:         event.Associations,
 		noteXRefs:            event.NoteXRefs,
@@ -1219,6 +1236,7 @@ func attributeToTags(attr *gedcom.Attribute, level int, opts *EncodeOptions) []*
 	tags = append(tags, eventDetailToTags(&eventDetail{
 		date:                 attr.Date,
 		parsedDate:           attr.ParsedDate,
+		dateTime:             attr.DateTime,
 		placeDetail:          attr.PlaceDetail,
 		typeDetail:           attr.TypeDetail,
 		cause:                attr.Cause,
@@ -1234,6 +1252,7 @@ func attributeToTags(attr *gedcom.Attribute, level int, opts *EncodeOptions) []*
 		restriction:          attr.Restriction,
 		uids:                 attr.UIDs,
 		sortDate:             attr.SortDate,
+		sortDateTime:         attr.SortDateTime,
 		sortDatePhrase:       attr.SortDatePhrase,
 		associations:         attr.Associations,
 		noteXRefs:            attr.NoteXRefs,
@@ -1433,6 +1452,8 @@ func placeToTags(detail *gedcom.PlaceDetail, level int, opts *EncodeOptions) []*
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "FORM", Value: opts.text(detail.Form)})
 	}
 
+	tags = append(tags, placeVariationsToTags(detail, level+1, opts)...)
+
 	// Coordinates via MAP
 	if detail.Coordinates != nil {
 		tags = append(tags, coordinatesToTags(detail.Coordinates, level+1, opts)...)
@@ -1444,6 +1465,48 @@ func placeToTags(detail *gedcom.PlaceDetail, level int, opts *EncodeOptions) []*
 	// Notes - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesToTags(detail.NoteXRefs, detail.InlineNotes, level+1, opts)...)
 
+	return tags
+}
+
+// placeVariationsToTags writes a place's language and its other forms at
+// level, each only for the output version that defines it, as
+// nameVariationsToTags does for a name: LANG and TRAN (with its LANG) for
+// 7.0, FONE and ROMN (with their TYPE) for 5.5.1. An unknown output version
+// drops none.
+func placeVariationsToTags(detail *gedcom.PlaceDetail, level int, opts *EncodeOptions) []*gedcom.Tag {
+	var tags []*gedcom.Tag
+	if !opts.outputLacks(gedcom.Version70) {
+		if detail.Language != "" {
+			tags = append(tags, &gedcom.Tag{Level: level, Tag: "LANG", Value: opts.text(detail.Language)})
+		}
+		for _, tran := range detail.Translations {
+			if tran != nil {
+				tags = appendQualifiedValue(tags, "TRAN", tran.Value, "LANG", tran.Language, level, opts)
+			}
+		}
+	}
+	if !opts.outputLacks(gedcom.Version551) {
+		for _, v := range detail.Phonetic {
+			if v != nil {
+				tags = appendQualifiedValue(tags, "FONE", v.Value, "TYPE", v.Type, level, opts)
+			}
+		}
+		for _, v := range detail.Romanized {
+			if v != nil {
+				tags = appendQualifiedValue(tags, "ROMN", v.Value, "TYPE", v.Type, level, opts)
+			}
+		}
+	}
+	return tags
+}
+
+// appendQualifiedValue appends a tag line at level with value, and beneath it
+// a sub line carrying subValue when subValue is non-empty.
+func appendQualifiedValue(tags []*gedcom.Tag, tag, value, sub, subValue string, level int, opts *EncodeOptions) []*gedcom.Tag {
+	tags = append(tags, &gedcom.Tag{Level: level, Tag: tag, Value: opts.text(value)})
+	if subValue != "" {
+		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: sub, Value: opts.text(subValue)})
+	}
 	return tags
 }
 
@@ -1481,7 +1544,7 @@ func ldsOrdinanceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions
 	tags = append(tags, &gedcom.Tag{Level: level, Tag: string(ord.Type)})
 
 	// Subordinate tags at level+1
-	tags = append(tags, dateToTags(ord.Date, ord.ParsedDate, level+1, opts)...)
+	tags = append(tags, dateToTags(ord.Date, ord.ParsedDate, ord.DateTime, level+1, opts)...)
 
 	if ord.Temple != "" {
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "TEMP", Value: opts.text(ord.Temple)})
@@ -1534,10 +1597,7 @@ func ldsStatusToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions) [
 		return tags
 	}
 	tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "DATE", Value: opts.text(ord.StatusDate)})
-	if ord.StatusTime != "" && !opts.outputLacks(gedcom.Version70) {
-		tags = append(tags, &gedcom.Tag{Level: level + 2, Tag: "TIME", Value: opts.text(ord.StatusTime)})
-	}
-	return tags
+	return appendTime(tags, ord.StatusTime, level+2, opts)
 }
 
 // familyLinkToTags converts a FamilyLink to GEDCOM tags at the specified level.

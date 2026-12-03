@@ -33,6 +33,10 @@ type LDSOrdinance struct {
 	// This is nil if the date string could not be parsed.
 	ParsedDate *Date `json:",omitempty"`
 
+	// DateTime is the TIME beneath DATE (GEDCOM 7.0), under the same rules
+	// as Event.DateTime.
+	DateTime string `json:",omitempty"`
+
 	// Temple is the temple code where the ordinance was performed (TEMP subordinate)
 	Temple string `json:",omitempty"`
 
@@ -42,7 +46,7 @@ type LDSOrdinance struct {
 	Place string `json:",omitempty"`
 
 	// PlaceDetail holds the substructures of the ordinance's PLAC (FORM, MAP
-	// with LATI/LONG, EXID, NOTE), which GEDCOM 7.0 allows there. The decoder
+	// with LATI/LONG, EXID, LANG, TRAN, NOTE), which GEDCOM 7.0 allows there. The decoder
 	// fills it beside Place from the same line, so PlaceDetail.Name repeats
 	// Place. The encoder writes its substructures beneath a PLAC written from
 	// Place and ignores PlaceDetail.Name; with Place empty no PLAC is written

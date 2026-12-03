@@ -105,11 +105,11 @@ the decoder supports fails `TestSpec7Coverage` until it is regenerated.
 
 | Status | Structures | Share | Meaning |
 |--------|-----------:|------:|---------|
-| typed | 1315 | 94.7% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 1320 | 95.0% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 50 | 3.6% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 48 | 3.5% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 1 | 0.1% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
-| raw (undiagnosed) | 23 | 1.7% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
+| raw (undiagnosed) | 20 | 1.4% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 
 ### By top-level structure
 
@@ -118,7 +118,7 @@ The structure each pair is nested under at level 0.
 | Level 0 | Structures | Typed | Partial | Raw (accepted) | Raw (flagged) | Raw (undiagnosed) |
 |---------|-----------:|------:|--------:|---------------:|--------------:|------------------:|
 | `INDI` | 873 | 854 | 0 | 10 | 0 | 9 |
-| `FAM` | 392 | 345 | 0 | 33 | 0 | 14 |
+| `FAM` | 392 | 350 | 0 | 31 | 0 | 11 |
 | `SOUR` | 29 | 29 | 0 | 0 | 0 | 0 |
 | `HEAD` | 27 | 24 | 0 | 3 | 0 | 0 |
 | `REPO` | 21 | 21 | 0 | 0 | 0 | 0 |
@@ -222,7 +222,7 @@ Substructures of `DATE`.
 | Tag | Structure | Status |
 |-----|-----------|--------|
 | `PHRASE` | `PHRASE` | typed |
-| `TIME` | `TIME` | raw (undiagnosed) |
+| `TIME` | `TIME` | typed |
 
 ### `FAM.ANUL.HUSB`
 
@@ -240,11 +240,11 @@ Substructures of `PLAC`.
 |-----|-----------|--------|
 | `EXID` | `EXID` | typed |
 | `FORM` | `PLAC-FORM` | typed |
-| `LANG` | `LANG` | raw (accepted) |
+| `LANG` | `LANG` | typed |
 | `MAP` | `MAP` | typed |
 | `NOTE` | `NOTE` | typed |
 | `SNOTE` | `SNOTE` | typed |
-| `TRAN` | `PLAC-TRAN` | raw (accepted) |
+| `TRAN` | `PLAC-TRAN` | typed |
 
 ### `FAM.ANUL.PLAC.MAP`
 
@@ -261,7 +261,7 @@ Substructures of `PLAC-TRAN`.
 
 | Tag | Structure | Status |
 |-----|-----------|--------|
-| `LANG` | `LANG` | raw (undiagnosed) |
+| `LANG` | `LANG` | typed |
 
 ### `FAM.ANUL.SDATE`
 
@@ -270,7 +270,7 @@ Substructures of `SDATE`.
 | Tag | Structure | Status |
 |-----|-----------|--------|
 | `PHRASE` | `PHRASE` | typed |
-| `TIME` | `TIME` | raw (undiagnosed) |
+| `TIME` | `TIME` | typed |
 
 ### `FAM.ANUL.WIFE`
 

@@ -927,6 +927,7 @@ type eventDetail struct {
 	owner           detailOwner
 	date            *string
 	parsedDate      **gedcom.Date
+	dateTime        *string
 	placeDetail     **gedcom.PlaceDetail
 	cause           *string
 	age             *string
@@ -945,6 +946,7 @@ type eventDetail struct {
 	restriction     *string
 	uids            *[]string
 	sortDate        *string
+	sortDateTime    *string
 	sortDatePhrase  *string
 	sourceCitations *[]*gedcom.SourceCitation
 	media           *[]*gedcom.MediaLink
@@ -973,6 +975,7 @@ func eventDetailOf(e *gedcom.Event, owner detailOwner) eventDetail {
 		owner:           owner,
 		date:            &e.Date,
 		parsedDate:      &e.ParsedDate,
+		dateTime:        &e.DateTime,
 		placeDetail:     &e.PlaceDetail,
 		cause:           &e.Cause,
 		age:             &e.Age,
@@ -991,6 +994,7 @@ func eventDetailOf(e *gedcom.Event, owner detailOwner) eventDetail {
 		restriction:     &e.Restriction,
 		uids:            &e.UIDs,
 		sortDate:        &e.SortDate,
+		sortDateTime:    &e.SortDateTime,
 		sortDatePhrase:  &e.SortDatePhrase,
 		sourceCitations: &e.SourceCitations,
 		media:           &e.Media,
@@ -1007,6 +1011,7 @@ func eventDetailOfAttribute(a *gedcom.Attribute, owner detailOwner) eventDetail 
 		owner:           owner,
 		date:            &a.Date,
 		parsedDate:      &a.ParsedDate,
+		dateTime:        &a.DateTime,
 		placeDetail:     &a.PlaceDetail,
 		cause:           &a.Cause,
 		age:             &a.Age,
@@ -1025,6 +1030,7 @@ func eventDetailOfAttribute(a *gedcom.Attribute, owner detailOwner) eventDetail 
 		restriction:     &a.Restriction,
 		uids:            &a.UIDs,
 		sortDate:        &a.SortDate,
+		sortDateTime:    &a.SortDateTime,
 		sortDatePhrase:  &a.SortDatePhrase,
 		sourceCitations: &a.SourceCitations,
 		media:           &a.Media,
@@ -1051,6 +1057,7 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 	switch tag.Tag {
 	case "DATE":
 		*detail.date = collector.text(tag.Value)
+		*detail.dateTime = collector.text(findSubordinate(tags, i, "TIME"))
 		if parsed := parseDateValue(tags, i, collector); parsed != nil {
 			*detail.parsedDate = parsed
 		}
@@ -1081,6 +1088,7 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 		*detail.uids = append(*detail.uids, collector.text(tag.Value))
 	case "SDATE":
 		*detail.sortDate = collector.text(tag.Value)
+		*detail.sortDateTime = collector.text(findSubordinate(tags, i, "TIME"))
 		*detail.sortDatePhrase = collector.text(findSubordinate(tags, i, "PHRASE"))
 	case "SOUR":
 		cite := parseSourceCitation(tags, i, tag.Level, collector)
@@ -1315,8 +1323,17 @@ func parsePlaceDetail(tags []*gedcom.Tag, placIdx, baseLevel int, collector *dia
 			case "NOTE", "SNOTE":
 				place.NoteXRefs, place.InlineNotes = appendRecordNote(
 					tags, i, place.NoteXRefs, place.InlineNotes, collector)
-			case "FONE", "ROMN", "TRAN", "LANG":
-				// Known tags not yet parsed into typed fields
+			case "LANG":
+				place.Language = collector.text(tag.Value)
+			case "TRAN":
+				place.Translations = append(place.Translations, &gedcom.PlaceTranslation{
+					Value:    collector.text(tag.Value),
+					Language: collector.text(findSubordinate(tags, i, "LANG")),
+				})
+			case "FONE":
+				place.Phonetic = append(place.Phonetic, parsePlaceVariation(tags, i, collector))
+			case "ROMN":
+				place.Romanized = append(place.Romanized, parsePlaceVariation(tags, i, collector))
 			case "SOUR":
 				// The 5.5 citation of the place name, kept raw and reported
 				// in a document declaring another version (#730).
@@ -1330,6 +1347,15 @@ func parsePlaceDetail(tags []*gedcom.Tag, placIdx, baseLevel int, collector *dia
 	}
 
 	return place
+}
+
+// parsePlaceVariation extracts a GEDCOM 5.5.1 FONE or ROMN place-name
+// variation, with its TYPE, from the tag at varIdx.
+func parsePlaceVariation(tags []*gedcom.Tag, varIdx int, collector *diagnosticCollector) *gedcom.PlaceVariation {
+	return &gedcom.PlaceVariation{
+		Value: collector.text(tags[varIdx].Value),
+		Type:  collector.text(findSubordinate(tags, varIdx, "TYPE")),
+	}
 }
 
 // parseCoordinates extracts geographic coordinates from tags starting at mapIdx.
@@ -1447,6 +1473,7 @@ func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinan
 			switch tag.Tag {
 			case "DATE":
 				ord.Date = collector.text(tag.Value)
+				ord.DateTime = collector.text(findSubordinate(tags, i, "TIME"))
 				if parsed := parseDateValue(tags, i, collector); parsed != nil {
 					ord.ParsedDate = parsed
 				}

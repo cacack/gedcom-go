@@ -38,7 +38,10 @@ import "slices"
 //     beneath EVEN and its ROLE (SourceCitationEvent.Phrase, RolePhrase),
 //     TIME and PHRASE beneath DATA.DATE (SourceCitationData.Time,
 //     DatePhrase), and CROP on the citation's media links
-//   - EXID beneath a PLAC (PlaceDetail.ExternalIDs)
+//   - EXID, LANG and TRAN beneath a PLAC (PlaceDetail.ExternalIDs,
+//     Language, Translations)
+//   - TIME beneath an event, attribute or LDS ordinance DATE or SDATE
+//     (DateTime, SortDateTime)
 //   - MIME, LANG and TRAN beneath an individual's inline NOTE
 //     (Individual.InlineNoteDetails)
 //   - repeated name pieces (PersonalName.AdditionalGiven and its siblings),
@@ -162,9 +165,10 @@ func namePiecesRepeat(n *PersonalName) bool {
 		len(n.AdditionalNicknames) > 0 || len(n.AdditionalSurnamePrefixes) > 0
 }
 
-// placeRequiresGEDCOM7 reports whether a place carries an EXID, 7.0-only.
+// placeRequiresGEDCOM7 reports whether a place carries an EXID, LANG or
+// TRAN, all 7.0-only.
 func placeRequiresGEDCOM7(p *PlaceDetail) bool {
-	return p != nil && len(p.ExternalIDs) > 0
+	return p != nil && (len(p.ExternalIDs) > 0 || p.Language != "" || len(p.Translations) > 0)
 }
 
 // inlineNoteDetailsRequireGEDCOM7 reports whether any inline note carries a
@@ -201,7 +205,7 @@ func sexDetailRequiresGEDCOM7(d *SexDetail) bool {
 // substructure, which 5.5.1 has no equivalent for.
 func ldsOrdinancesRequireGEDCOM7(ords []*LDSOrdinance) bool {
 	for _, o := range ords {
-		if o != nil && (o.ParsedDate.PhraseSubstructure(o.Date) != "" || o.StatusTime != "" ||
+		if o != nil && (o.ParsedDate.PhraseSubstructure(o.Date) != "" || o.StatusTime != "" || o.DateTime != "" ||
 			ldsPlaceRequiresGEDCOM7(o.PlaceDetail)) {
 			return true
 		}
@@ -215,7 +219,7 @@ func ldsOrdinancesRequireGEDCOM7(ords []*LDSOrdinance) bool {
 // NOTE are 7.0-only there, unlike under an event PLAC (issue #1007).
 func ldsPlaceRequiresGEDCOM7(p *PlaceDetail) bool {
 	return p != nil && (p.Form != "" || p.Coordinates != nil || len(p.ExternalIDs) > 0 ||
-		len(p.NoteXRefs) > 0 || len(p.InlineNotes) > 0)
+		len(p.NoteXRefs) > 0 || len(p.InlineNotes) > 0 || placeRequiresGEDCOM7(p))
 }
 
 func familyRequiresGEDCOM7(f *Family) bool {
@@ -259,7 +263,7 @@ func eventRequiresGEDCOM7(ev *Event) bool {
 	}
 	// NO (negative assertion) and SDATE (sort date) are 7.0-only. UIDs are
 	// not: see individualRequiresGEDCOM7.
-	if ev.IsNegative || ev.SortDate != "" ||
+	if ev.IsNegative || ev.SortDate != "" || ev.DateTime != "" ||
 		ev.AgePhrase != "" || ev.SortDatePhrase != "" || ev.AdoptedByPhrase != "" || ev.ParsedDate.PhraseSubstructure(ev.Date) != "" ||
 		placeRequiresGEDCOM7(ev.PlaceDetail) {
 		return true
@@ -284,7 +288,7 @@ func attributeRequiresGEDCOM7(at *Attribute) bool {
 	if at == nil {
 		return false
 	}
-	if at.SortDate != "" || at.SortDatePhrase != "" || at.AgePhrase != "" ||
+	if at.SortDate != "" || at.SortDatePhrase != "" || at.AgePhrase != "" || at.DateTime != "" ||
 		at.ParsedDate.PhraseSubstructure(at.Date) != "" ||
 		placeRequiresGEDCOM7(at.PlaceDetail) {
 		return true

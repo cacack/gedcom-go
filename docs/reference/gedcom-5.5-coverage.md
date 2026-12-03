@@ -179,11 +179,11 @@ specification PDFs, which is described in
 
 | Status | 5.5 | Share | 5.5.1 | Share | Meaning |
 |--------|------:|------:|------:|------:|---------|
-| typed | 928 | 93.0% | 1238 | 94.1% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 928 | 93.0% | 1242 | 94.4% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 63 | 6.3% | 74 | 5.6% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 63 | 6.3% | 72 | 5.5% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 0 | 0.0% | 0 | 0.0% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
-| raw (undiagnosed) | 7 | 0.7% | 4 | 0.3% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
+| raw (undiagnosed) | 7 | 0.7% | 2 | 0.2% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 | **total** | **998** | 100.0% | **1316** | 100.0% | |
 
 ### By top-level structure
@@ -193,7 +193,7 @@ pairs under it reach the typed model.
 
 | Level 0 | 5.5 typed / total | 5.5.1 typed / total |
 |---------|----------------:|----------------:|
-| `FAM` | 219 / 254 | 289 / 324 |
+| `FAM` | 219 / 254 | 293 / 324 |
 | `HEAD` | 20 / 28 | 25 / 33 |
 | `INDI` | 610 / 625 | 831 / 855 |
 | `NOTE` | 8 / 9 | 8 / 9 |
@@ -2251,12 +2251,12 @@ Measured at `FAM.ANUL.PLAC` in 5.5, 5.5.1.
 
 | Tag | Structure | 5.5 | 5.5.1 | Cardinality |
 |-----|-----------|--------|--------|-------------|
-| `FONE` | `PLACE_STRUCTURE.PLAC.FONE` | — | raw (accepted) | `{0:M}` |
+| `FONE` | `PLACE_STRUCTURE.PLAC.FONE` | — | typed | `{0:M}` |
 | `FORM` | `PLACE_STRUCTURE.PLAC.FORM` | typed | typed | `{0:1}` |
 | `MAP` | `PLACE_STRUCTURE.PLAC.MAP` | — | typed | `{0:1}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE` | typed | typed | `{0:M}` |
 | `NOTE` | `NOTE_STRUCTURE.NOTE#2` | typed | typed | `{0:M}` |
-| `ROMN` | `PLACE_STRUCTURE.PLAC.ROMN` | — | raw (accepted) | `{0:M}` |
+| `ROMN` | `PLACE_STRUCTURE.PLAC.ROMN` | — | typed | `{0:M}` |
 | `SOUR` | `SOURCE_CITATION.SOUR` | raw (accepted) | — | `{0:M}` |
 | `SOUR` | `SOURCE_CITATION.SOUR#2` | raw (accepted) | — | `{0:M}` |
 
@@ -2266,7 +2266,7 @@ Measured at `FAM.ANUL.PLAC.FONE` in 5.5.1.
 
 | Tag | Structure | 5.5 | 5.5.1 | Cardinality |
 |-----|-----------|--------|--------|-------------|
-| `TYPE` | `PLACE_STRUCTURE.PLAC.FONE.TYPE` | — | raw (undiagnosed) | `{1:1}` |
+| `TYPE` | `PLACE_STRUCTURE.PLAC.FONE.TYPE` | — | typed | `{1:1}` |
 
 ### `PLACE_STRUCTURE.PLAC.MAP`
 
@@ -2283,7 +2283,7 @@ Measured at `FAM.ANUL.PLAC.ROMN` in 5.5.1.
 
 | Tag | Structure | 5.5 | 5.5.1 | Cardinality |
 |-----|-----------|--------|--------|-------------|
-| `TYPE` | `PLACE_STRUCTURE.PLAC.ROMN.TYPE` | — | raw (undiagnosed) | `{1:1}` |
+| `TYPE` | `PLACE_STRUCTURE.PLAC.ROMN.TYPE` | — | typed | `{1:1}` |
 
 ### `REPOSITORY_RECORD.REPO`
 

@@ -738,6 +738,7 @@ func cloneEvent(e *Event) *Event {
 	copied := &Event{
 		Type:                 e.Type,
 		Date:                 e.Date,
+		DateTime:             e.DateTime,
 		Description:          e.Description,
 		EventTypeDetail:      e.EventTypeDetail,
 		Cause:                e.Cause,
@@ -752,6 +753,7 @@ func cloneEvent(e *Event) *Event {
 		Restriction:          e.Restriction,
 		UIDs:                 cloneStringSlice(e.UIDs),
 		SortDate:             e.SortDate,
+		SortDateTime:         e.SortDateTime,
 		SortDatePhrase:       e.SortDatePhrase,
 		FamilyXRef:           e.FamilyXRef,
 		AdoptedBy:            e.AdoptedBy,
@@ -805,6 +807,7 @@ func cloneAttribute(a *Attribute) *Attribute {
 		Type:                 a.Type,
 		Value:                a.Value,
 		Date:                 a.Date,
+		DateTime:             a.DateTime,
 		TypeDetail:           a.TypeDetail,
 		Cause:                a.Cause,
 		Age:                  a.Age,
@@ -818,6 +821,7 @@ func cloneAttribute(a *Attribute) *Attribute {
 		Restriction:          a.Restriction,
 		UIDs:                 cloneStringSlice(a.UIDs),
 		SortDate:             a.SortDate,
+		SortDateTime:         a.SortDateTime,
 		SortDatePhrase:       a.SortDatePhrase,
 		NoteXRefs:            cloneStringSlice(a.NoteXRefs),
 		InlineNotes:          cloneStringSlice(a.InlineNotes),
@@ -888,11 +892,15 @@ func clonePlaceDetail(p *PlaceDetail) *PlaceDetail {
 	}
 
 	copied := &PlaceDetail{
-		Name:        p.Name,
-		Form:        p.Form,
-		ExternalIDs: cloneExternalIDs(p.ExternalIDs),
-		NoteXRefs:   cloneStringSlice(p.NoteXRefs),
-		InlineNotes: cloneStringSlice(p.InlineNotes),
+		Name:         p.Name,
+		Form:         p.Form,
+		Language:     p.Language,
+		Translations: clonePointerSlice(p.Translations),
+		Phonetic:     clonePointerSlice(p.Phonetic),
+		Romanized:    clonePointerSlice(p.Romanized),
+		ExternalIDs:  cloneExternalIDs(p.ExternalIDs),
+		NoteXRefs:    cloneStringSlice(p.NoteXRefs),
+		InlineNotes:  cloneStringSlice(p.InlineNotes),
 	}
 
 	if p.Coordinates != nil {
@@ -902,6 +910,23 @@ func clonePlaceDetail(p *PlaceDetail) *PlaceDetail {
 		}
 	}
 
+	return copied
+}
+
+// clonePointerSlice returns a copy of s whose elements are shallow copies of
+// the originals, keeping nil elements nil, for an element type whose fields
+// are all values. Returns nil if s is nil.
+func clonePointerSlice[T any](s []*T) []*T {
+	if s == nil {
+		return nil
+	}
+	copied := make([]*T, len(s))
+	for i, v := range s {
+		if v != nil {
+			c := *v
+			copied[i] = &c
+		}
+	}
 	return copied
 }
 
@@ -1051,6 +1076,7 @@ func cloneLDSOrdinance(ord *LDSOrdinance) *LDSOrdinance {
 		Type:        ord.Type,
 		Date:        ord.Date,
 		ParsedDate:  cloneDate(ord.ParsedDate),
+		DateTime:    ord.DateTime,
 		Temple:      ord.Temple,
 		Place:       ord.Place,
 		PlaceDetail: clonePlaceDetail(ord.PlaceDetail),

@@ -31,8 +31,9 @@ func dropNameVariations(doc *gedcom.Document, report *gedcom.ConversionReport, t
 // as the encoder drops them from typed names (#692): TRAN has no slot for the
 // TYPE scheme.
 //
-// An individual's typed PersonalName.Phonetic and Romanized are cleared too,
-// so the two representations agree and the encoder cannot write them back
+// The typed PersonalName.Phonetic and Romanized of an individual, and
+// PlaceDetail.Phonetic and Romanized of each event, attribute and LDS
+// ordinance place, are cleared too, so the two representations agree and the encoder cannot write them back
 // for a record without Tags. Such a record is reported from its entity.
 //
 // A conversion runs it before any transform that reports changes to text or
@@ -73,25 +74,74 @@ func (found droppedNameVariations) report(doc *gedcom.Document, report *gedcom.C
 }
 
 // clearNameVariations clears Phonetic and Romanized on every name of an
-// individual entity and returns the tags (FONE, ROMN) whose fields held data.
+// individual entity and on every place of an individual or family entity, and
+// returns the tags (FONE, ROMN) whose fields held data.
 func clearNameVariations(entity any) map[string]bool {
-	indi, ok := entity.(*gedcom.Individual)
-	if !ok || indi == nil {
-		return nil
-	}
 	cleared := make(map[string]bool)
-	for _, name := range indi.Names {
-		if name == nil {
-			continue
+	if indi, ok := entity.(*gedcom.Individual); ok && indi != nil {
+		for _, name := range indi.Names {
+			if name == nil {
+				continue
+			}
+			if len(name.Phonetic) > 0 {
+				cleared["FONE"] = true
+				name.Phonetic = nil
+			}
+			if len(name.Romanized) > 0 {
+				cleared["ROMN"] = true
+				name.Romanized = nil
+			}
 		}
-		if len(name.Phonetic) > 0 {
+	}
+	for _, place := range entityPlaces(entity) {
+		if len(place.Phonetic) > 0 {
 			cleared["FONE"] = true
-			name.Phonetic = nil
+			place.Phonetic = nil
 		}
-		if len(name.Romanized) > 0 {
+		if len(place.Romanized) > 0 {
 			cleared["ROMN"] = true
-			name.Romanized = nil
+			place.Romanized = nil
 		}
 	}
 	return cleared
+}
+
+// entityPlaces returns the non-nil places of an individual or family
+// entity's events, attributes and LDS ordinances, the positions GEDCOM 5.5.1
+// gives a PLACE_STRUCTURE. Any other entity has none.
+func entityPlaces(entity any) []*gedcom.PlaceDetail {
+	var events []*gedcom.Event
+	var attributes []*gedcom.Attribute
+	var ordinances []*gedcom.LDSOrdinance
+	switch e := entity.(type) {
+	case *gedcom.Individual:
+		if e == nil {
+			return nil
+		}
+		events, attributes, ordinances = e.Events, e.Attributes, e.LDSOrdinances
+	case *gedcom.Family:
+		if e == nil {
+			return nil
+		}
+		events, attributes, ordinances = e.Events, e.Attributes, e.LDSOrdinances
+	default:
+		return nil
+	}
+	var places []*gedcom.PlaceDetail
+	for _, ev := range events {
+		if ev != nil && ev.PlaceDetail != nil {
+			places = append(places, ev.PlaceDetail)
+		}
+	}
+	for _, at := range attributes {
+		if at != nil && at.PlaceDetail != nil {
+			places = append(places, at.PlaceDetail)
+		}
+	}
+	for _, o := range ordinances {
+		if o != nil && o.PlaceDetail != nil {
+			places = append(places, o.PlaceDetail)
+		}
+	}
+	return places
 }

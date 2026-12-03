@@ -403,6 +403,10 @@ type Attribute struct {
 	// This is nil if the date string could not be parsed.
 	ParsedDate *Date `json:",omitempty"`
 
+	// DateTime is the TIME beneath DATE (GEDCOM 7.0), under the same rules
+	// as Event.DateTime.
+	DateTime string `json:",omitempty"`
+
 	// PlaceDetail is where the attribute was applicable (optional), with
 	// optional coordinates. It is the sole place carrier;
 	// [Attribute.PlaceName] is the nil-safe read path for just the name.
@@ -483,6 +487,10 @@ type Attribute struct {
 	// SortDate is the date used for sorting attributes (SDATE subordinate, GEDCOM 7.0)
 	// Typically in ISO 8601 format (e.g., "1900-01-01")
 	SortDate string `json:",omitempty"`
+
+	// SortDateTime is the TIME beneath SDATE (GEDCOM 7.0), under the same
+	// rules as Event.SortDateTime.
+	SortDateTime string `json:",omitempty"`
 
 	// SortDatePhrase is the PHRASE under SDATE (GEDCOM 7.0). Written only
 	// beneath a SortDate.
