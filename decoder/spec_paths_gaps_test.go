@@ -130,7 +130,7 @@ var specKnownGaps = []specKnownGap{
 		check: checkConvert, version: "5.5.1", target: "5.5", issue: specUnfiled551To55,
 		messages: []string{
 			"ADR3 is a GEDCOM 5.5.1", "ASSO requires a TYPE", "CHAN is not permitted under",
-			`CHAR value "`, "DATE is not permitted under", "EMAIL is a GEDCOM 5.5.1",
+			"DATE is not permitted under", "EMAIL is a GEDCOM 5.5.1",
 			"FAX is a GEDCOM 5.5.1", "FILE is not permitted under", "FORM is not permitted under",
 			"NOTE is not permitted under", "OBJE is not permitted under", "OBJE requires a BLOB",
 			"OBJE requires a FORM", "QUAY is not permitted under", "RELI is not permitted under",
@@ -148,13 +148,9 @@ var specKnownGaps = []specKnownGap{
 	{
 		check: checkConvert, version: "7.0", target: "5.5", issue: "#1075",
 		messages: []string{
-			"ASSO requires a TYPE", `CHAR value "`, `EVEN value "`, "FILE is not permitted under",
-			"is not a valid exact date", `MEDI value "`, "OBJE requires a BLOB", `SEX value "`,
+			"ASSO requires a TYPE", `EVEN value "`, "FILE is not permitted under",
+			"is not a valid exact date", "OBJE requires a BLOB",
 		},
-	},
-	{
-		check: checkConvert, version: "7.0", target: "5.5.1", issue: "#1074",
-		messages: []string{`MEDI value "`},
 	},
 	{
 		check: checkConvert, version: "7.0", target: "5.5.1", issue: specUnfiled70To551,
