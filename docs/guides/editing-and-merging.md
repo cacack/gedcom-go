@@ -442,7 +442,11 @@ What to expect:
   documents' mappings. A tag the two map to different URIs keeps doc1's URI,
   so doc2's lines with that tag are now read under it; each such tag is listed
   as `Schema.<tag>` with doc1's URI as `Doc1` and doc2's as `Doc2`. Rename the
-  tag in doc2 first when the two meanings must stay apart.
+  tag in doc2 first when the two meanings must stay apart. Any other line of
+  doc2's `SCHMA` that the result does not hold is listed as `Tags.SCHMA`, one
+  entry per line with the line as `Doc2`: a level-2 line that is not a `TAG`,
+  a `TAG` that maps nothing, or a line beneath a `TAG` doc1 already maps that
+  doc1's `TAG` lacks. So every doc2 `SCHMA` line is either kept or reported.
   `KeepFirstHeader` keeps doc1's `SCHMA` alone and lists doc2's as `Schema`.
 - **Versions and encodings must agree.** Two different non-empty values fail
   with `ErrIncompatibleHeader`. Convert one document first with the

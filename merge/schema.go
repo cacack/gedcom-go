@@ -1,7 +1,9 @@
 package merge
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
@@ -92,6 +94,80 @@ func declareSchemaTags(out, h2 *gedcom.Header, schema *gedcom.SchemaDefinition) 
 	if len(added) > 0 {
 		out.Tags = slices.Insert(out.Tags, end, added...)
 	}
+}
+
+// droppedSchemaLines returns a "Tags.SCHMA" HeaderConflict, with Doc2 the
+// line, for each line of h2's SCHMA that out's SCHMA does not hold, in h2's
+// order. A level-2 line is held when out's SCHMA has a level-2 line with the
+// same lines' key, a TAG line when it has one for the same tag (a URI that
+// differs is reported as "Schema.<TAG>" instead); a line beneath it is held
+// when out holds the same line beneath such a level-2 line. Call it after
+// declareSchemaTags has added doc2's lines. It returns nil when either header
+// has no SCHMA, as then nothing of h2's is dropped.
+func droppedSchemaLines(out, h2 *gedcom.Header) []HeaderConflict {
+	if out == nil || h2 == nil {
+		return nil
+	}
+	s1, e1 := schemaSubtree(out.Tags)
+	s2, e2 := schemaSubtree(h2.Tags)
+	if s1 < 0 || s2 < 0 {
+		return nil
+	}
+	held := make(map[string]map[lineKey]bool)
+	for _, g := range schemaGroups(out.Tags[s1+1 : e1]) {
+		k := schemaHeadKey(g[0])
+		if held[k] == nil {
+			held[k] = make(map[lineKey]bool)
+		}
+		for _, t := range g[1:] {
+			held[k][keyOf(t)] = true
+		}
+	}
+	var conflicts []HeaderConflict
+	drop := func(t *gedcom.Tag) {
+		line := strings.TrimSpace(strconv.Itoa(t.Level) + " " + t.Tag + " " + t.Value)
+		conflicts = append(conflicts, HeaderConflict{Field: "Tags.SCHMA", Doc1: "kept", Doc2: line})
+	}
+	for _, g := range schemaGroups(h2.Tags[s2+1 : e2]) {
+		under, ok := held[schemaHeadKey(g[0])]
+		if !ok {
+			drop(g[0])
+		}
+		for _, t := range g[1:] {
+			if !under[keyOf(t)] {
+				drop(t)
+			}
+		}
+	}
+	return conflicts
+}
+
+// schemaGroups splits the lines beneath a SCHMA structure into groups, each
+// a level-2 line and the lines beneath it. Lines before the first level-2
+// line, which a well-formed SCHMA has none of, form a group of their own.
+func schemaGroups(sub []*gedcom.Tag) [][]*gedcom.Tag {
+	var groups [][]*gedcom.Tag
+	for _, t := range sub {
+		if t == nil {
+			continue
+		}
+		if t.Level <= 2 || len(groups) == 0 {
+			groups = append(groups, nil)
+		}
+		groups[len(groups)-1] = append(groups[len(groups)-1], t)
+	}
+	return groups
+}
+
+// schemaHeadKey is what two level-2 SCHMA lines share to be the same one: a
+// TAG line's tag name, which it maps, or any other line's lines' key.
+func schemaHeadKey(t *gedcom.Tag) string {
+	if t.Level == 2 && t.Tag == "TAG" {
+		if name, _, ok := strings.Cut(t.Value, " "); ok {
+			return "TAG " + strings.TrimSpace(name)
+		}
+	}
+	return fmt.Sprintf("%d %q %q %q", t.Level, t.XRef, t.Tag, t.Value)
 }
 
 // rewriteSchemaURIs replaces each level-2 TAG line in sub that maps its tag to

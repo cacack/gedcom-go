@@ -270,7 +270,11 @@ type CombineReport struct {
 // and lists each tag the two map to different URIs as "Schema.<TAG>", with
 // doc1's URI (kept) as Doc1 and doc2's as Doc2. The two schema entries are
 // exclusive: "Schema.<TAG>" comes only from the default policy, and "Schema"
-// (doc2's whole schema dropped) only from KeepFirstHeader.
+// (doc2's whole schema dropped) only from KeepFirstHeader. Under the default
+// policy, each other line of doc2's SCHMA the combined one does not hold (a
+// level-2 line other than TAG, a TAG that maps nothing, a line beneath a TAG
+// doc1 maps that doc1's TAG lacks) is listed as "Tags.SCHMA", one entry per
+// line, with Doc1 "kept" and Doc2 the line ("3 _NOTE text").
 type HeaderConflict struct {
 	// Field is the typed field name, e.g. "SourceSystem", "Language",
 	// "Copyright", "Schema", "Vendor", "Schema.<TAG>" for a tag mapped to
@@ -344,7 +348,11 @@ type HeaderConflict struct {
 //     does not map are added to doc1's raw SCHMA. A tag both map to
 //     different URIs keeps doc1's URI, so doc2's lines with that tag are
 //     read under it, and is recorded as a HeaderConflict named
-//     "Schema.<TAG>" with both URIs.
+//     "Schema.<TAG>" with both URIs. Every other line of doc2's SCHMA is
+//     either in the combined SCHMA or recorded, one HeaderConflict
+//     "Tags.SCHMA" per line: a level-2 line other than TAG and the lines
+//     beneath it, a TAG that maps nothing, and a line beneath a TAG doc1
+//     already maps that doc1's TAG does not hold.
 //   - Trailer: doc1's wins; if doc1 has none, doc2's is used.
 //
 // opts.KeepFirstHeader replaces this policy with doc1's header alone: every
@@ -501,6 +509,7 @@ func mergeDocMetadata(out, doc1, remappedDoc2 *gedcom.Document, conflicts []Head
 		declareSchemaTags(out.Header, remappedDoc2.Header, out.Schema)
 		conflicts = slices.DeleteFunc(conflicts, func(c HeaderConflict) bool { return c.Field == "Tags.SCHMA" })
 		conflicts = append(conflicts, schemaConflicts...)
+		conflicts = append(conflicts, droppedSchemaLines(out.Header, remappedDoc2.Header)...)
 	case remappedDoc2.Schema != nil && !schemasEqual(doc1.Schema, remappedDoc2.Schema):
 		conflicts = append(conflicts, HeaderConflict{
 			Field: "Schema",

@@ -961,7 +961,10 @@ the other input with no `FORM` of their own are read under it.
 A GEDCOM 7.0 `SCHMA` is the union of the two documents' tag mappings: doc2's
 `TAG` lines for tags doc1 does not map are added to doc1's `SCHMA`, and a tag
 the two map to different URIs keeps doc1's URI and is reported as a
-`Schema.<tag>` conflict naming both URIs.
+`Schema.<tag>` conflict naming both URIs. Any other doc2 `SCHMA` line the
+result does not hold (a level-2 line other than `TAG`, a `TAG` that maps
+nothing, a line beneath a `TAG` doc1 already maps) is reported as a
+`Tags.SCHMA` conflict giving the line.
 Set `CombineOptions.KeepFirstHeader` to keep doc1's header alone, under any
 strategy: every level-1 structure of doc2's header, including those doc1 lacks
 (a `NOTE`, a `DEST`) and vendor extensions, is dropped and reported as a
