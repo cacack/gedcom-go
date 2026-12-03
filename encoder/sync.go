@@ -23,6 +23,28 @@ var ErrSyncBaseline = errors.New("raw tags do not read back as the same records"
 // (see gedcom.Record.MoveSubstructure). Nothing is changed when it is returned.
 var ErrSyncReorder = errors.New("structures of different tags reordered")
 
+// SyncReorderError is the error SyncTags returns for ErrSyncReorder. It names
+// the record whose structures were reordered, so a caller can find it with
+// errors.As, reorder its Tags instead, or leave it out and sync the rest.
+// errors.Is(err, ErrSyncReorder) holds for it.
+type SyncReorderError struct {
+	// XRef and Type are the record's.
+	XRef string
+	Type gedcom.RecordType
+
+	// Err wraps ErrSyncReorder, saying which structure moved.
+	Err error
+}
+
+func (e *SyncReorderError) Error() string {
+	return fmt.Sprintf("%s %s: %v", e.Type, e.XRef, e.Err)
+}
+
+// Unwrap returns e.Err, so errors.Is(e, ErrSyncReorder) holds.
+func (e *SyncReorderError) Unwrap() error {
+	return e.Err
+}
+
 // SyncTags brings the raw Tags of doc's header and records in step with their
 // typed fields, so a typed edit on a decoded document reaches the encoded
 // output.
@@ -95,8 +117,9 @@ var ErrSyncReorder = errors.New("structures of different tags reordered")
 // edits the document, Encode still writes Tags verbatim.
 //
 // Returns ErrNilDocument if doc is nil, ErrSyncBaseline if the raw tags do not
-// read back as the same records, ErrSyncReorder if structures of different
-// tags were reordered, and ErrLineBreak if a typed field holds a line break
+// read back as the same records, ErrSyncReorder (as a *SyncReorderError
+// naming the first such record) if structures of different tags were
+// reordered, and ErrLineBreak if a typed field holds a line break
 // where GEDCOM cannot write one. On error doc is unchanged.
 func SyncTags(doc *gedcom.Document) error {
 	if doc == nil {
@@ -341,7 +364,7 @@ func syncRecord(record, baseline *gedcom.Record, opts *EncodeOptions, sharedNote
 	changed := foldedValue(wasRoot) != foldedValue(nowRoot)
 	parent := string(record.Type)
 	if err := crossTagReorder(parent, wasRoot.kids, nowRoot.kids); err != nil {
-		return "", nil, fmt.Errorf("%s %s: %w", record.Type, record.XRef, err)
+		return "", nil, &SyncReorderError{XRef: record.XRef, Type: record.Type, Err: err}
 	}
 
 	value := record.Value

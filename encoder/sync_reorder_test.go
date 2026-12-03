@@ -122,6 +122,10 @@ func TestSyncTagsReorderAcrossTags(t *testing.T) {
 	if !strings.Contains(err.Error(), "@I1@") {
 		t.Errorf("error %q does not name the record", err)
 	}
+	var reorder *SyncReorderError
+	if !errors.As(err, &reorder) || reorder.XRef != "@I1@" || reorder.Type != gedcom.RecordTypeIndividual {
+		t.Errorf("SyncTags = %#v, want a *SyncReorderError naming INDI @I1@", err)
+	}
 	if !sameLines(doc.Records[0].Tags, before) {
 		t.Error("SyncTags changed Tags though it returned an error")
 	}

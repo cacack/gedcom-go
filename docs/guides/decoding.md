@@ -396,8 +396,8 @@ decode and encode to, and applies the difference:
   untyped tags included.
 - Structures of different tags reordered relative to each other (a `DEAT`
   moved before a `BIRT`) cannot be placed, since raw structures are matched to
-  typed ones tag by tag: `SyncTags` returns `encoder.ErrSyncReorder` and
-  changes nothing. Move the lines with `Record.MoveSubstructure` instead (see
+  typed ones tag by tag: `SyncTags` returns `encoder.ErrSyncReorder`, as an
+  `*encoder.SyncReorderError` naming the record, and changes nothing. Move the lines with `Record.MoveSubstructure` instead (see
   [editing lines within a record](editing-and-merging.md#editing-lines-within-a-record)).
 - A line the decoder read under a spelling the writer does not use for the
   output version (`_UID` in a 7.0 file, `UID` in a 5.5.1 one, `RELA` under a
@@ -433,8 +433,10 @@ as the tags. `converter.Convert` does this on its output (#772).
 
 With `ValidateOptions.CheckEntityTags` set, `ValidateAll` reports a record or
 header whose typed fields and tags disagree as `ENTITY_TAGS_DIVERGED` (a
-warning), so the edit can be caught before writing; if `SyncTags` fails on the
-document, one Info issue under the same code says the comparison was not made.
+warning), so the edit can be caught before writing. A record whose structures
+of different tags were reordered gets a warning of its own, and the other
+records are still compared; if `SyncTags` fails on the document for another
+reason, one Info issue under the same code says the comparison was not made.
 The check reads the raw tags back through the decoder, which made
 `ValidateAll` about eight times slower on the 2,322-individual file measured
 in [performance](performance.md#entity-tags-check) (duplicate detection off),
