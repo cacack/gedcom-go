@@ -481,7 +481,9 @@ What happens:
   lines the grammar of the document's version allows once, a `drop` line with
   the value of `keep`'s is folded into it: `1 SEX F` with a `2 SOUR` under it
   adds the citation under `keep`'s `1 SEX F`, and a line `keep`'s already
-  holds is not doubled, even when `keep`'s has more lines beneath it.
+  holds is not doubled, even when `keep`'s has more lines beneath it. A
+  line is held only with its whole value: a `NOTE` whose `CONT` or `CONC`
+  lines differ from `keep`'s, even by continuing less far, is added.
   `report.Folded` lists each fold. When a line under it that may occur only
   once differs (two `CHAN` with different `DATE`s, or a `DATE` with a `TIME`
   `keep`'s lacks), it is added as before.

@@ -108,7 +108,8 @@ func (o *onceRule) conflicts() bool {
 // media record's FILE, isMediaFile), the line
 // has d's tag and value (CONT and CONC lines included), and each line
 // directly under d that may occur only once under that tag is one the line
-// lacks or covers (holds with at least the lines beneath it), so the fold
+// lacks or covers (holds with the same value, CONT and CONC lines included,
+// and at least the other lines beneath it), so the fold
 // repeats nothing.
 func (o *onceRule) match(subs []*node, d *node) int {
 	if !o.tags[d.tag.Tag] && !o.isMediaFile(d) {

@@ -158,8 +158,10 @@ type Fold struct {
 //     those that may occur once in every version) is folded into keep's
 //     line when that has the same value, CONT and CONC lines included: the
 //     lines under drop's that keep's does not hold, identically or with
-//     more lines beneath them, are added under it, as FoldSubstructure adds
-//     them, and the fold is listed in RecordMergeReport.Folded. So two SEX
+//     more lines beneath them (but the same CONT and CONC lines: a NOTE
+//     continued less far than keep's is not held), are added under it, as
+//     FoldSubstructure adds them, and the fold is listed in
+//     RecordMergeReport.Folded. So two SEX
 //     F lines, one with a citation under it, leave one SEX F with the
 //     citation. It is not folded, but added beside keep's, when a line
 //     under it that may occur only once differs from keep's (a CHAN whose
@@ -411,13 +413,18 @@ func sameTree(a, b *node, norm func(string) string) bool {
 	return true
 }
 
-// covers reports whether k writes d's line and, beneath it, a line covering
-// each line beneath d, so folding d into k's parent adds nothing k lacks.
+// covers reports whether k writes d's line, with the same value once each
+// is read with its CONT and CONC lines, and, beneath it, a line covering
+// each other line beneath d, so folding d into k's parent adds nothing k
+// lacks. A value that continues further, or less far, than d's is not d's.
 func covers(k, d *node) bool {
-	if k.tag.Level != d.tag.Level || k.tag.Tag != d.tag.Tag || k.tag.XRef != d.tag.XRef || k.tag.Value != d.tag.Value {
+	if k.tag.Level != d.tag.Level || k.tag.Tag != d.tag.Tag || k.tag.XRef != d.tag.XRef || fullValue(k) != fullValue(d) {
 		return false
 	}
 	for _, c := range d.children {
+		if isContinuation(d, c) {
+			continue
+		}
 		if !slices.ContainsFunc(k.children, func(x *node) bool { return covers(x, c) }) {
 			return false
 		}
