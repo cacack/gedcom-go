@@ -217,11 +217,14 @@ func upgradeHeaderTo70(header *gedcom.Header, report *gedcom.ConversionReport) {
 	_ = hasHeaderTag(header.Tags, "SCHMA") // Used in potential future enhancements
 }
 
-// removeGEDCForm drops the FORM subtag of GEDC, reporting whether it was there.
+// removeGEDCForm drops the FORM subtag of GEDC and its subtree, reporting
+// whether it was there. encoder.withoutGEDCForm drops the same lines from a
+// header retargeted to 7.0; change one, check the other.
 // FORM is matched under GEDC specifically: PLAC.FORM is a different structure
 // and remains valid in 7.0.
 func removeGEDCForm(header *gedcom.Header) bool {
 	inGEDC := false
+	inForm := false
 	var kept []*gedcom.Tag
 	removed := false
 
@@ -233,7 +236,12 @@ func removeGEDCForm(header *gedcom.Header) bool {
 		if tag.Level <= 1 {
 			inGEDC = tag.Level == 1 && tag.Tag == "GEDC"
 		}
-		if inGEDC && tag.Level == 2 && tag.Tag == "FORM" {
+		if tag.Level <= 2 {
+			inForm = inGEDC && tag.Level == 2 && tag.Tag == "FORM"
+		}
+		if inForm {
+			// FORM and its subtree: a 5.5.5 header's "3 VERS 5.5.5" left
+			// behind would read as a VERS under GEDC.VERS.
 			removed = true
 			continue
 		}

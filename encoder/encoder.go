@@ -213,6 +213,13 @@ func writeHeaderTags(w io.Writer, tags []*gedcom.Tag, opts *EncodeOptions) error
 
 	filtered := filterTags(tags, opts.DropUnknownTags)
 
+	// GEDC.FORM is a 5.x structure that 7.0 removed, so a header retargeted
+	// to 7.0 leaves it out, as converter.removeGEDCForm does on an upgrade.
+	// A plain re-encode keeps it: the header is the caller's, written as given.
+	if opts.TargetVersion != "" && opts.is70() {
+		filtered = withoutGEDCForm(filtered)
+	}
+
 	// No GEDC at all in the source -- royal92.ged is such a file. Preserving
 	// that absence is right for a plain re-encode, but a caller who asked for a
 	// specific version must get a document that declares it. The synthesized
@@ -257,6 +264,29 @@ func writeHeaderTags(w io.Writer, tags []*gedcom.Tag, opts *EncodeOptions) error
 	}
 
 	return nil
+}
+
+// withoutGEDCForm returns tags without GEDC's FORM subtag and its subtree (a
+// 5.5.5 header's "3 VERS 5.5.5"). FORM is matched under GEDC only: PLAC.FORM
+// is a different structure, and 7.0 keeps it. tags is never modified.
+func withoutGEDCForm(tags []*gedcom.Tag) []*gedcom.Tag {
+	result := make([]*gedcom.Tag, 0, len(tags))
+	inGEDC, inForm := false, false
+	for _, tag := range tags {
+		if tag != nil {
+			if tag.Level <= 1 {
+				inGEDC = tag.Level == 1 && tag.Tag == "GEDC"
+			}
+			if tag.Level <= 2 {
+				inForm = inGEDC && tag.Level == 2 && tag.Tag == "FORM"
+			}
+			if inForm {
+				continue
+			}
+		}
+		result = append(result, tag)
+	}
+	return result
 }
 
 // hasGEDC reports whether tags carry a level-1 GEDC structure, by the same
