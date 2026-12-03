@@ -52,9 +52,9 @@ type nameVariation struct {
 type nameVariations []nameVariation
 
 // dropNameVariations removes and reports every FONE and ROMN tag in one step,
-// for a conversion with no later XRef normalization.
+// for a conversion to 5.5, which has no TRAN and no later XRef normalization.
 func dropNameVariations(doc *gedcom.Document, report *gedcom.ConversionReport, targetVersion gedcom.Version) {
-	takeNameVariations(doc, false).report(report, targetVersion)
+	takeNameVariations(doc, false /* toTRAN */).report(report, targetVersion)
 }
 
 // takeNameVariations takes every FONE and ROMN tag, at any level and together
@@ -89,6 +89,9 @@ func takeNameVariations(doc *gedcom.Document, toTRAN bool) nameVariations {
 		var taken nameVariations
 		if len(record.Tags) > 0 {
 			record.Tags, taken = takeNameVariationTags(record, toTRAN)
+			// The typed fields are converted for effect only: the Tags
+			// result is what is reported, and SyncEntities later rebuilds
+			// the entity from the Tags.
 			takeNameVariationFields(record.Entity, toTRAN)
 		} else {
 			taken = takeNameVariationFields(record.Entity, toTRAN)
@@ -249,9 +252,7 @@ func (found nameVariations) reportMapped(report *gedcom.ConversionReport, target
 			if _, ok := lost[feature]; !ok {
 				lostFeatures = append(lostFeatures, feature)
 			}
-			if !slices.Contains(lost[feature], v.record.XRef) {
-				lost[feature] = append(lost[feature], v.record.XRef)
-			}
+			lost[feature] = appendXRef(lost[feature], v.record.XRef)
 			report.AddDropped(gedcom.ConversionNote{
 				Path:     path(v, sub),
 				Original: sub,
@@ -284,9 +285,7 @@ func (found nameVariations) reportDropped(report *gedcom.ConversionReport, targe
 			if v.tag != tag || v.lang != "" {
 				continue
 			}
-			if !slices.Contains(xrefs, v.record.XRef) {
-				xrefs = append(xrefs, v.record.XRef)
-			}
+			xrefs = appendXRef(xrefs, v.record.XRef)
 			noteReason := reason
 			if targetVersion == gedcom.Version70 {
 				if _, ok := nameVariationLanguage(v.typ); ok {
@@ -311,6 +310,16 @@ func (found nameVariations) reportDropped(report *gedcom.ConversionReport, targe
 	}
 }
 
+// appendXRef appends xref to xrefs unless it is already the last one. found
+// is in record order, so a record's variations are adjacent and this lists
+// each record once without a linear scan.
+func appendXRef(xrefs []string, xref string) []string {
+	if n := len(xrefs); n > 0 && xrefs[n-1] == xref {
+		return xrefs
+	}
+	return append(xrefs, xref)
+}
+
 // takeNameVariationFields clears Phonetic and Romanized on every name of an
 // individual entity and on every place of an individual or family entity, and
 // returns the variations they held, FONE before ROMN for each name or place.
@@ -319,7 +328,9 @@ func (found nameVariations) reportDropped(report *gedcom.ConversionReport, targe
 // Translations, with that language.
 func takeNameVariationFields(entity any, toTRAN bool) nameVariations {
 	var found nameVariations
-	take := func(tag, typ string) (string, bool) {
+	// classify records a variation in found and returns the language it maps
+	// to, and whether it maps to one.
+	classify := func(tag, typ string) (string, bool) {
 		v := nameVariation{tag: tag, typ: typ}
 		if toTRAN {
 			v.lang, _ = nameVariationLanguage(typ)
@@ -330,20 +341,20 @@ func takeNameVariationFields(entity any, toTRAN bool) nameVariations {
 	if indi, ok := entity.(*gedcom.Individual); ok && indi != nil {
 		for _, name := range indi.Names {
 			if name != nil {
-				takeNameFields(name, take)
+				takeNameFields(name, classify)
 			}
 		}
 	}
 	for _, place := range entityPlaces(entity) {
-		takePlaceFields(place, take)
+		takePlaceFields(place, classify)
 	}
 	return found
 }
 
 // takeNameFields clears name's Phonetic and Romanized, passing each
-// variation to take and appending it to Transliterations when take gives it a
-// language.
-func takeNameFields(name *gedcom.PersonalName, take func(tag, typ string) (string, bool)) {
+// variation to classify and appending it to Transliterations when classify
+// gives it a language.
+func takeNameFields(name *gedcom.PersonalName, classify func(tag, typ string) (string, bool)) {
 	for _, tag := range nameVariationTags {
 		variations := name.Phonetic
 		if tag == "ROMN" {
@@ -353,7 +364,7 @@ func takeNameFields(name *gedcom.PersonalName, take func(tag, typ string) (strin
 			if nv == nil {
 				continue
 			}
-			if lang, ok := take(tag, nv.Type); ok {
+			if lang, ok := classify(tag, nv.Type); ok {
 				name.Transliterations = append(name.Transliterations, &gedcom.Transliteration{
 					Value: nv.Value, Language: lang,
 					Given: nv.Given, Surname: nv.Surname, Prefix: nv.Prefix, Suffix: nv.Suffix,
@@ -366,9 +377,9 @@ func takeNameFields(name *gedcom.PersonalName, take func(tag, typ string) (strin
 }
 
 // takePlaceFields clears place's Phonetic and Romanized, passing each
-// variation to take and appending it to Translations when take gives it a
-// language.
-func takePlaceFields(place *gedcom.PlaceDetail, take func(tag, typ string) (string, bool)) {
+// variation to classify and appending it to Translations when classify gives
+// it a language.
+func takePlaceFields(place *gedcom.PlaceDetail, classify func(tag, typ string) (string, bool)) {
 	for _, tag := range nameVariationTags {
 		variations := place.Phonetic
 		if tag == "ROMN" {
@@ -378,7 +389,7 @@ func takePlaceFields(place *gedcom.PlaceDetail, take func(tag, typ string) (stri
 			if pv == nil {
 				continue
 			}
-			if lang, ok := take(tag, pv.Type); ok {
+			if lang, ok := classify(tag, pv.Type); ok {
 				place.Translations = append(place.Translations, &gedcom.PlaceTranslation{Value: pv.Value, Language: lang})
 			}
 		}
