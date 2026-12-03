@@ -299,8 +299,9 @@ func collapseAll(ctx context.Context, out *gedcom.Document, typ gedcom.RecordTyp
 // line that may occur only once (once.match), folded into keep's event
 // (when fold is not nil) or moved under them, and records which in report.
 // Each substructure of drop is compared with each of keep's, so the cost is
-// quadratic in their number; ctx is checked before each, and once it is
-// done mergeSubstructures returns its error, wrapped.
+// quadratic in their number; ctx is checked before each, not within one
+// comparison, and once it is done mergeSubstructures returns its error,
+// wrapped.
 func mergeSubstructures(ctx context.Context, keep, drop []*gedcom.Tag, fold *folder, once *onceRule, report *RecordMergeReport) ([]*gedcom.Tag, error) {
 	roots := buildTree(keep)
 	keepRoots := slices.Clone(roots)

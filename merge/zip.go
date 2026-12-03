@@ -157,14 +157,15 @@ func newLayout(tags []*gedcom.Tag, dropped []gedcom.DroppedPointer) *layout {
 		}
 		l.dropped[p] = &dropped[i]
 	}
-	// isDroppedLine for every dropped pointer at once: by Tag and Target.
-	reported := make(map[[2]string]bool, len(dropped))
-	for _, d := range dropped {
-		reported[[2]string{d.Tag, d.Target}] = true
+	// isDroppedLine for every dropped pointer at once, by droppedKey.
+	reported := make(map[droppedKey]bool, len(dropped))
+	for i := range dropped {
+		reported[keyOfDropped(&dropped[i])] = true
 	}
 	p := 1
 	for _, t := range own {
-		if reported[[2]string{t.Tag, t.Value}] || reported[[2]string{t.Tag, t.XRef}] {
+		byValue, byXRef := droppedKeys(t)
+		if reported[byValue] || reported[byXRef] {
 			return nil
 		}
 		for l.dropped[p] != nil {
@@ -178,7 +179,22 @@ func newLayout(tags []*gedcom.Tag, dropped []gedcom.DroppedPointer) *layout {
 
 // isDroppedLine reports whether t is the line d reports as dropped.
 func isDroppedLine(d *gedcom.DroppedPointer, t *gedcom.Tag) bool {
-	return d.Tag == t.Tag && (d.Target == t.Value || d.Target == t.XRef)
+	k := keyOfDropped(d)
+	byValue, byXRef := droppedKeys(t)
+	return k == byValue || k == byXRef
+}
+
+// droppedKey is what isDroppedLine compares: a dropped pointer's Tag and
+// Target against a line's Tag and its Value or XRef.
+type droppedKey struct{ tag, target string }
+
+func keyOfDropped(d *gedcom.DroppedPointer) droppedKey {
+	return droppedKey{tag: d.Tag, target: d.Target}
+}
+
+// droppedKeys returns the keys under which t matches a dropped pointer.
+func droppedKeys(t *gedcom.Tag) (byValue, byXRef droppedKey) {
+	return droppedKey{tag: t.Tag, target: t.Value}, droppedKey{tag: t.Tag, target: t.XRef}
 }
 
 // find returns the first position past after that holds t: a line of the
@@ -472,17 +488,6 @@ func (z zipper) zipRun(a, b []*node) ([]*node, bool) {
 	return z.mergeByLine(run, extra), true
 }
 
-// lineKey is what sameLine compares: two tags write the same line when
-// their keys are equal.
-type lineKey struct {
-	level           int
-	tag, value, ref string
-}
-
-func keyOf(t *gedcom.Tag) lineKey {
-	return lineKey{level: t.Level, tag: t.Tag, value: t.Value, ref: t.XRef}
-}
-
 // mergeByLine merges two runs into one, keeping the order within each and
 // interleaving them by source line number; on a tie a's line comes first.
 // Subsets cut in memory from one decoded document keep that document's line
@@ -547,7 +552,18 @@ func (z zipper) namesPersonOrFamily(ref string) bool {
 // sameLine reports whether two tags write the same line. LineNumber is
 // where the line was read from, not part of it.
 func sameLine(a, b *gedcom.Tag) bool {
-	return a.Level == b.Level && a.Tag == b.Tag && a.Value == b.Value && a.XRef == b.XRef
+	return keyOf(a) == keyOf(b)
+}
+
+// lineKey is what sameLine compares: two tags write the same line when
+// their keys are equal.
+type lineKey struct {
+	level           int
+	tag, value, ref string
+}
+
+func keyOf(t *gedcom.Tag) lineKey {
+	return lineKey{level: t.Level, tag: t.Tag, value: t.Value, ref: t.XRef}
 }
 
 // sameLines reports whether a and b write the same lines, skipping nil tags.
