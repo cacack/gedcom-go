@@ -52,9 +52,10 @@ var ErrSyncReorder = errors.New("structures of different tags reordered")
 //     other (a DEAT moved before a BIRT) are not applied: SyncTags returns
 //     ErrSyncReorder. Reorder Record.Tags for such a move.
 //   - A line the decoder read under a spelling the writer does not use for
-//     the output version (_UID for UID, RELA for ROLE beneath ASSO, SNOTE for
-//     a NOTE pointer, or the reverse, but not SNOTE beneath a SUBN or OBJE
-//     record) is paired with the typed field it was read into. An edit
+//     the output version (_UID for UID, RELA for ROLE beneath ASSO, TYPE for
+//     MEDI beneath FORM, SNOTE for a NOTE pointer, or the reverse, but not
+//     SNOTE beneath a SUBN or OBJE record) is paired with the typed field it
+//     was read into. An edit
 //     rewrites it in place under the writer's spelling, and removing the
 //     field removes it; a line left unedited keeps the spelling it was read
 //     under. A FORM beside an inline link's FILE (the 5.5 layout) or beneath
@@ -454,6 +455,8 @@ func groupKey(parent string, parentLevel int, n *tagNode) string {
 //   - _UID and UID, wherever a UID is read: the writer spells it _UID for
 //     5.5/5.5.1 and UID otherwise (uidTagName).
 //   - RELA and ROLE beneath ASSO: RELA for 5.5/5.5.1, ROLE otherwise.
+//   - TYPE and MEDI beneath FORM: TYPE in a 5.5/5.5.1 OBJE record, MEDI
+//     otherwise (mediaObjectToTags).
 //   - SNOTE and NOTE: the writer picks by what the pointer names in the
 //     output version (retagSharedNotePointers). Not beneath a SUBN record,
 //     which reads NOTE alone, nor an OBJE record, which reads the two into
@@ -467,6 +470,8 @@ func spellingKey(parent string, parentLevel int, tag string) string {
 		return "UID"
 	case tag == "RELA" && parent == "ASSO":
 		return "ROLE"
+	case tag == "TYPE" && parent == "FORM":
+		return "MEDI"
 	case tag == "SNOTE" && (parentLevel > 0 || (parent != "SUBN" && parent != "OBJE")):
 		return "NOTE"
 	}
