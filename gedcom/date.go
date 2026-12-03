@@ -484,12 +484,15 @@ var gedcom7Calendars = map[string]Calendar{
 	"FRENCH_R":  CalendarFrenchRepublican,
 }
 
-// uninterpretedCalendarEscape returns @#DROMAN@ or @#DUNKNOWN@ when s holds
-// that escape, in any case (SI-003), or "" when it holds neither. GEDCOM 5.5
-// and 5.5.1 define both calendars but give neither a date structure, so the
-// library does not interpret a date in one (ErrUninterpretedCalendar).
+// uninterpretedCalendarEscape returns @#DROMAN@ or @#DUNKNOWN@ when the date
+// components of s hold that escape, in any case (SI-003), or "" when they hold
+// neither. GEDCOM 5.5 and 5.5.1 define both calendars but give neither a date
+// structure, so the library does not interpret a date in one
+// (ErrUninterpretedCalendar). Text from the first "(" on is an INT phrase, not
+// a date component, so an escape named there does not count.
 func uninterpretedCalendarEscape(s string) string {
-	upper := strings.ToUpper(s)
+	components, _, _ := strings.Cut(s, "(")
+	upper := strings.ToUpper(components)
 	for _, escape := range []string{"@#DROMAN@", "@#DUNKNOWN@"} {
 		if strings.Contains(upper, escape) {
 			return escape

@@ -2319,9 +2319,17 @@ func TestParseDate_UninterpretedCalendar(t *testing.T) {
 			t.Errorf("ParseDate(%q) error = %v, want ErrUninterpretedCalendar and ErrInvalidDate", input, err)
 		}
 	}
-	for _, input := range []string{"FOO BAR", "@#DMAYAN@ 1700", "ABT @#DGREGORIAN@", "(@#DROMAN@ 1860)"} {
+	for _, input := range []string{"FOO BAR", "@#DMAYAN@ 1700", "ABT @#DGREGORIAN@", "(@#DROMAN@ 1860)",
+		"INT 1700 (in the @#DROMAN@ calendar)", "INT 1700 (@#dunknown@)"} {
 		if _, err := ParseDate(input); errors.Is(err, ErrUninterpretedCalendar) {
 			t.Errorf("ParseDate(%q) error = %v, want no ErrUninterpretedCalendar", input, err)
+		}
+	}
+	// An INT phrase that names an escape is a phrase, not a calendar: the
+	// date before it still parses.
+	for _, input := range []string{"INT 1700 (in the @#DROMAN@ calendar)", "INT 1700 (@#dunknown@)"} {
+		if d, err := ParseDate(input); err != nil || d == nil || d.Year != 1700 {
+			t.Errorf("ParseDate(%q) = %v, %v, want year 1700 and no error", input, d, err)
 		}
 	}
 }
