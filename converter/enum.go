@@ -1,6 +1,7 @@
 package converter
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -107,6 +108,10 @@ var v5OrdinanceStatuses = map[gedcom.Version]map[string]map[string]bool{
 	},
 }
 
+// v55Undefined lists the 5.x spellings in v5Enums that GEDCOM 5.5 does not
+// define (testdata/spec/gedcom-5.5/primitives.tsv): its SEX_VALUE is M or F.
+var v55Undefined = map[enumKind]map[string]bool{enumSex: {"U": true}}
+
 // setOf returns the set of values.
 func setOf(values ...string) map[string]bool {
 	set := make(map[string]bool, len(values))
@@ -130,9 +135,10 @@ var v7Values = func() map[enumKind]map[string]bool {
 }()
 
 // v5OpenEnums are the 5.x payloads that admit user-defined text, so a 7.0
-// value they do not define (NAME.TYPE PROFESSIONAL, MEDI OTHER) is kept as
-// that text, and an OTHER with a PHRASE becomes the phrase.
-var v5OpenEnums = map[enumKind]bool{enumNameType: true, enumMedia: true}
+// value they do not define (NAME.TYPE PROFESSIONAL) is kept as that text, and
+// an OTHER with a PHRASE becomes the phrase. 5.x SOURCE_MEDIA_TYPE is closed,
+// so MEDI is not one: its OTHER is dropped (downgradeEnum).
+var v5OpenEnums = map[enumKind]bool{enumNameType: true}
 
 // v7Roles maps each GEDCOM 7.0 ROLE value to the word for it, which a 5.x
 // RELA or role descriptor spells out.
@@ -172,8 +178,9 @@ var v5AgeKeywords = map[string]string{"CHILD": "< 8y", "INFANT": "< 1y", "STILLB
 // age syntax (<8 -> "< 8y", 11m99y -> "99y 11m").
 //
 // To 5.5/5.5.1 the inverse applies: values are written in the 5.x spelling,
-// OTHER + PHRASE in a payload that admits free text becomes the phrase,
-// ASSO.ROLE becomes RELA (its PHRASE, or the role's word), a SOUR.EVEN.ROLE
+// OTHER + PHRASE in a payload that admits free text becomes the phrase, a
+// MEDI OTHER, which the closed 5.x set lacks, is removed with its PHRASE
+// (a Dropped note and data loss), ASSO.ROLE becomes RELA (its PHRASE, or the role's word), a SOUR.EVEN.ROLE
 // 5.x does not define becomes a parenthesised descriptor, an AGE whose PHRASE
 // is a 5.x keyword becomes that keyword, and a 7.0 age loses the space after
 // its bound and has its weeks counted as days. A PHRASE consumed this way is
@@ -205,6 +212,13 @@ func transformEnumerations(doc *gedcom.Document, target gedcom.Version, report *
 			Count:       t.count,
 		})
 	}
+	if len(t.dropped) > 0 {
+		report.AddDataLoss(gedcom.DataLossItem{
+			Feature:         "MEDI OTHER",
+			Reason:          "GEDCOM " + target.String() + " has no OTHER media type; MEDI OTHER and its PHRASE removed",
+			AffectedRecords: t.dropped,
+		})
+	}
 	if len(t.unmapped) > 0 {
 		report.AddDataLoss(gedcom.DataLossItem{
 			Feature:         "Enumerated values",
@@ -225,6 +239,9 @@ type enumTranslator struct {
 	// with no target equivalent.
 	unmapped     []string
 	unmappedSeen map[string]bool
+	// dropped lists, once each in visit order, the records a MEDI OTHER was
+	// removed from.
+	dropped []string
 }
 
 // enumResult is the outcome of translating one enumerated payload.
@@ -237,6 +254,9 @@ type enumResult struct {
 	// unmapped says the value has no target equivalent and is left as is;
 	// invalid says it is not a valid source-version value either.
 	unmapped, invalid bool
+	// dropped says the structure has no target equivalent and is removed
+	// with its PHRASE (to 5.x).
+	dropped bool
 }
 
 // translateTags returns tags with every enumerated payload translated.
@@ -273,7 +293,12 @@ func (t *enumTranslator) translateTags(tags []*gedcom.Tag, recordType, xref stri
 			continue
 		}
 
-		added, consumed := t.translate(tags, i, kind, path, recordType, xref)
+		added, consumed, dropped := t.translate(tags, i, kind, path, recordType, xref)
+		if dropped {
+			out = out[:len(out)-1]
+			skipBelow = tag.Level
+			continue
+		}
 		if added != nil {
 			out = append(out, added)
 		}
@@ -287,8 +312,9 @@ func (t *enumTranslator) translateTags(tags []*gedcom.Tag, recordType, xref stri
 // translate translates the enumerated payload of kind at tags[i], whose path
 // is path, renaming the tag in place and recording the rewrite. It returns the
 // PHRASE to insert after the tag (to 7.0) and the existing PHRASE it folded
-// into the value, which the caller removes (to 5.x).
-func (t *enumTranslator) translate(tags []*gedcom.Tag, i int, kind enumKind, path []string, recordType, xref string) (added, consumed *gedcom.Tag) {
+// into the value, which the caller removes (to 5.x), or reports dropped for a
+// payload with no 5.x form (MEDI OTHER), whose block the caller removes.
+func (t *enumTranslator) translate(tags []*gedcom.Tag, i int, kind enumKind, path []string, recordType, xref string) (added, consumed *gedcom.Tag, dropped bool) {
 	tag := tags[i]
 	phraseTag := subordinatePhrase(tags, i)
 	var phrase string
@@ -301,14 +327,19 @@ func (t *enumTranslator) translate(tags []*gedcom.Tag, i int, kind enumKind, pat
 	} else {
 		r = downgradeEnum(kind, tag.Tag, tag.Value, phrase)
 		t.checkOrdinanceStatus(kind, r, path, recordType, xref)
+		t.check55Value(kind, r, path, recordType, xref)
 	}
 
+	if r.dropped {
+		t.reportDropped(tags, i, path, recordType, xref, phrase)
+		return nil, nil, true
+	}
 	if r.unmapped {
 		t.reportUnmapped(BuildNestedPath(recordType, xref, path...), tag.Tag, tag.Value, xref, r.invalid)
-		return nil, nil
+		return nil, nil, false
 	}
 	if r.tag == tag.Tag && r.value == tag.Value && (r.phrase == "" || phraseTag != nil) && !r.usePhrase {
-		return nil, nil
+		return nil, nil, false
 	}
 	original := tag.Value
 	if r.usePhrase {
@@ -336,7 +367,22 @@ func (t *enumTranslator) translate(tags []*gedcom.Tag, i int, kind enumKind, pat
 		Result:   result,
 		Reason:   "Translated to the GEDCOM " + t.target.String() + " " + r.tag + " vocabulary",
 	})
-	return added, consumed
+	return added, consumed, false
+}
+
+// reportDropped reports the block tags[i] opens, at path, with phrase its
+// PHRASE, as a Dropped note, and lists its record for the data loss item.
+func (t *enumTranslator) reportDropped(tags []*gedcom.Tag, i int, path []string, recordType, xref, phrase string) {
+	original := tags[i].Tag + " " + tags[i].Value
+	if phrase != "" {
+		original += " + PHRASE " + phrase
+	}
+	block := removedBlock{path: path, lines: blockLines(tags[i:blockEnd(tags, i)])}
+	t.report.AddDropped(block.droppedNote(recordType, xref, original,
+		"GEDCOM "+t.target.String()+" has no OTHER media type and no place for its phrase"))
+	if !slices.Contains(t.dropped, xref) {
+		t.dropped = append(t.dropped, xref)
+	}
 }
 
 // reportUnmapped reports a value with no equivalent in the target version: as
@@ -363,6 +409,18 @@ func (t *enumTranslator) checkOrdinanceStatus(kind enumKind, r enumResult, path 
 	}
 	reason := "GEDCOM " + t.target.String() + " does not define this STAT value for " + ordinance + "; written in its " + t.target.String() + " spelling"
 	t.addUnmapped(BuildNestedPath(recordType, xref, path...), value, xref, reason, false)
+}
+
+// check55Value reports a value r translated to that 5.x spells but 5.5 does
+// not define (SEX U), as reportUnmapped reports a value with no equivalent,
+// on a conversion to 5.5. The value is still written. Any other result is
+// left alone.
+func (t *enumTranslator) check55Value(kind enumKind, r enumResult, path []string, recordType, xref string) {
+	if t.target != gedcom.Version55 || r.unmapped || !v55Undefined[kind][r.value] {
+		return
+	}
+	reason := "GEDCOM 5.5 does not define this " + r.tag + " value; left unchanged"
+	t.addUnmapped(BuildNestedPath(recordType, xref, path...), r.value, xref, reason, false)
 }
 
 // addUnmapped adds the Preserved note for an unmapped value and, unless it
@@ -575,11 +633,17 @@ func downgradeEnum(kind enumKind, tag, value, phrase string) enumResult {
 		r.value, r.unmapped = downgradeAge(value)
 		r.invalid = r.unmapped
 	default:
-		if v, ok := v5Enums[kind][upper]; ok {
+		v, ok := v5Enums[kind][upper]
+		switch {
+		case ok:
 			r.value = v
-		} else if !v5OpenEnums[kind] {
-			r.unmapped, r.invalid = true, !v7Values[kind][upper]
-		} else if upper == "OTHER" && phrase != "" {
+		case kind == enumMedia && upper == "OTHER":
+			// 5.x SOURCE_MEDIA_TYPE is closed and has no OTHER, and no
+			// structure beside it can hold the phrase.
+			r.dropped = true
+		case !v5OpenEnums[kind]:
+			r.unmapped, r.invalid = true, !isV7Value(kind, upper)
+		case upper == "OTHER" && phrase != "":
 			r.value, r.usePhrase = phrase, true
 		}
 	}
@@ -587,6 +651,13 @@ func downgradeEnum(kind enumKind, tag, value, phrase string) enumResult {
 		return enumResult{tag: tag, value: value, unmapped: true, invalid: r.invalid}
 	}
 	return r
+}
+
+// isV7Value reports whether upper is a valid 7.0 value of kind: one 7.0
+// defines, or an extension tag (MEDI _MICROFILM), which 7.0 admits in any
+// enumeration set.
+func isV7Value(kind enumKind, upper string) bool {
+	return v7Values[kind][upper] || isExtension(upper)
 }
 
 // downgradeRole describes a 7.0 ROLE for 5.x: its PHRASE when it has one,

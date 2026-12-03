@@ -135,7 +135,7 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 | Date calendars | `DATE_CALENDAR_CONVERTED` | Calendar keywords (`JULIAN`) converted to escapes (`@#DJULIAN@`) |
 | Date epochs | `DATE_EPOCH_CONVERTED` | `BCE` spelled `B.C.` |
 | Date phrases | `DATE_PHRASE_CONVERTED` | `DATE <date>` + `PHRASE` becomes `INT <date> (<phrase>)`, an empty `DATE` + `PHRASE` becomes `(<phrase>)` |
-| `RESN` | `RESTRICTION_VALUES_MAPPED` | Restriction notice keywords at any level become lower case (`LOCKED` -> `locked`); a `Normalized` note each. 5.x takes one value, so a 7.0 list (`CONFIDENTIAL, LOCKED`) keeps its most protective keyword (privacy, then confidential, then locked) and the rest is reported as `DataLoss` (`RESN restriction lists`) |
+| `RESN` | `RESTRICTION_VALUES_MAPPED` | Restriction notice keywords at any level become lower case (`LOCKED` -> `locked`); a `Normalized` note each. 5.x takes one value, so a 7.0 list (`CONFIDENTIAL, LOCKED`) keeps its most protective keyword (privacy, then confidential, then locked) and the rest is reported as `DataLoss` (`RESN restriction lists`). 5.5 defines `locked` and `privacy` only, so to 5.5 a kept `confidential` is a `Preserved` note in place of the `Normalized` one and `RESN restriction values` data loss |
 | Enumerations | `ENUMERATION_CONVERTED` | Enumerated payloads translated to the 5.x vocabulary (`PEDI BIRTH` → `PEDI birth`, `ASSO.ROLE` → `RELA`); see [Enumeration Mappings](#enumeration-mappings) |
 | `EXID` to `AFN`, `RFN`, `RIN` | `EXID_TO_IDENTIFIER` | The inverse of the upgrade's `IDENTIFIER_TO_EXID`, so the identifiers survive 5.x -> 7.0 -> 5.x: a record's level-1 `EXID` whose only subordinate is a `TYPE` of `https://gedcom.io/terms/v7/AFN`, `.../RFN` or `.../RFN#<resource>` (`EXID 5431` -> `RFN Resource:5431`), or `.../RIN` with no fragment or the header's `SOUR` as fragment, becomes that tag, where the target grammar defines it on the record (`AFN` on an `INDI`, `RFN` on an `INDI` or `SUBM`, `RIN` on every record). 5.x allows each tag once per record, so only the first such `EXID` per tag is mapped, and none when the record already has the tag. Each is a `Normalized` note, and not data loss. Any other `EXID` (another `TYPE`, a `RIN` from another system, extra subordinates, a second `EXID` for the same tag) is still dropped. A record built in code (no `Tags`) whose `ExternalIDs` hold such an identifier is first given the `Tags` the encoder writes for it, read back as `Decode` reads them, since only `Tags` can carry `AFN`, `RFN` and `RIN`; it then converts as a decoded record does, and its converted record has `Tags` |
 | Repository citations of `@VOID@` | `VOID_REPO_TO_EMPTY` | The inverse of the upgrade's `EMPTY_REPO_TO_VOID`: a source record's `REPO @VOID@` with substructures becomes a `REPO` with no pointer, keeping its `NOTE` and `CALN`, so a 5.x round trip through 7.0 keeps them. A `Normalized` note each to 5.5.1; 5.5 requires the pointer, so there the `REPO` is kept with none and each is a `Preserved` note. A bare `REPO @VOID@` has nothing to keep and is dropped as every other `@VOID@` pointer is |
@@ -211,7 +211,9 @@ each inline `OBJE` link, including the links a 7.0 -> 5.5 conversion makes from
 `OBJE` records. A changed value is an `Approximated` note. A value with no
 mapping is left as it is and is a `Preserved` note, since it is not a valid
 `FORM` in the target: to 7.0, a legacy value with no IANA media type (5.5.1's
-`pcx` and `ole`); to 5.x, a media type with no legacy format (`audio/mp3`):
+`pcx` and `ole`); to 5.x, a media type with no legacy format (`audio/mp3`).
+To 5.5, whose `MULTIMEDIA_FORMAT` spells it in full, `image/jpeg` becomes
+`JPEG` rather than `JPG`:
 
 | Legacy (5.5/5.5.1) | IANA (7.0) |
 |-------------------|------------|
@@ -316,7 +318,7 @@ Converting to or from 7.0 translates every enumerated payload in
 | `FAMC.PEDI` | `adopted`, `birth`, `foster`, `sealing` | `ADOPTED` ... `SEALING`, `OTHER` + `PHRASE` |
 | `FAMC.STAT` | `challenged`, `disproven`, `proven` | `CHALLENGED`, `DISPROVEN`, `PROVEN` |
 | LDS ordinance `STAT` | `PRE-1970`, `DNS/CAN`, ... | `PRE_1970`, `DNS_CAN`, ... |
-| `MEDI` (and 5.5.1 `OBJE.FILE.FORM.TYPE`) | `audio`, `photo`, ..., free text | `AUDIO`, `PHOTO`, ..., `OTHER` + `PHRASE` (`OBJE.FILE.FORM.MEDI`) |
+| `MEDI` (and 5.5.1 `OBJE.FILE.FORM.TYPE`) | `audio`, `photo`, ... | `AUDIO`, `PHOTO`, ..., `OTHER` + `PHRASE` (`OBJE.FILE.FORM.MEDI`) |
 | `ASSO` role | `RELA <text>` | `ROLE <enum>` |
 | `SOUR.EVEN.ROLE` | `CHIL` ... `SPOU`, `(<descriptor>)` | `ROLE <enum>` |
 | `AGE` | `CHILD`, `INFANT`, `STILLBORN`, `<8`, `11m99y` | `< 8y`, `< 1y`, `0y` + `PHRASE <keyword>`; `< 8y`, `99y 11m` |
@@ -332,9 +334,11 @@ syntax: a bare count is years, units are lowercased and ordered, and the bound
 is followed by a space.
 
 To 5.x, a 7.0 value takes the 5.x spelling. `OTHER` + `PHRASE` in a payload
-that admits free text (`NAME.TYPE`, `MEDI`) becomes the phrase; a 7.0 value
+that admits free text (`NAME.TYPE`) becomes the phrase; a 7.0 value
 5.x does not define but whose payload admits free text (`NAME.TYPE
-PROFESSIONAL`) is kept as that text. `ASSO.ROLE` becomes `RELA`, written as
+PROFESSIONAL`) is kept as that text. 5.x `SOURCE_MEDIA_TYPE` is closed and
+has no `OTHER`, so a `MEDI OTHER` is removed with its `PHRASE`, a `Dropped`
+note and `MEDI OTHER` data loss. `ASSO.ROLE` becomes `RELA`, written as
 its `PHRASE` when it has one and the role's word (`WITN` → `witness`)
 otherwise; a `SOUR.EVEN.ROLE` other than `CHIL`, `HUSB`, `WIFE`, `MOTH`,
 `FATH`, `SPOU` becomes a parenthesised descriptor (`CLERGY` → `(clergy)`). An
@@ -344,7 +348,7 @@ counted as days. A `PHRASE` folded in this way is removed; any other is
 removed and reported as `PHRASE tags` data loss.
 
 A valid source value with no equivalent in the target -- `SEX X` or `PEDI
-OTHER` to 5.x -- is left unchanged and reported as a `Preserved` note and,
+OTHER` to 5.x, `SEX U` to 5.5, whose `SEX_VALUE` is `M` or `F`, or a 7.0 extension value such as `MEDI _MICROFILM` in a set 5.x closes -- is left unchanged and reported as a `Preserved` note and,
 once per conversion, as `Enumerated values` data loss naming the affected
 records, so `StrictDataLoss` rejects the conversion. A value the source version does not define either -- an unknown value in a
 closed set, or an age that does not parse, such as a 5.x `AGE Abt 45` -- is
@@ -382,7 +386,14 @@ converted back down to 5.x (see below).
 | `@VOID@` null pointers | 5.x has no null pointer; a kept `@VOID@` would dangle |
 | SCHMA schema definitions | 5.x has no `SCHMA`; the header's `SCHMA` and its `TAG` lines are removed, a `Dropped` note at `Header > SCHMA` |
 | `<parent>.<tag> structures` (`MARR.SDATE`, `INDI.INIL`, `NOTE.LANG`, ...) | To 5.5.1 or 5.5: a structure the target does not define, removed with its subordinates; see [Version-foreign structures](#version-foreign-structures) |
-| Enumerated values | A valid 7.0 value with no 5.x equivalent (`SEX X`, `PEDI OTHER`) is kept unchanged and is not valid 5.x; each is a `Preserved` note. So is an ordinance status the target defines for other ordinances only, since 5.x gives each ordinance its own statuses (`CONL.STAT INFANT` in 5.5.1), written in its 5.x spelling. One 7.0 does not define either (an age that does not parse) is a `Preserved` note only, not data loss. See [Enumeration Mappings](#enumeration-mappings) |
+| Enumerated values | A valid 7.0 value with no 5.x equivalent (`SEX X`, `PEDI OTHER`; `SEX U` to 5.5) is kept unchanged and is not valid 5.x; each is a `Preserved` note. So is an ordinance status the target defines for other ordinances only, since 5.x gives each ordinance its own statuses (`CONL.STAT INFANT` in 5.5.1), written in its 5.x spelling. One 7.0 does not define either (an age that does not parse) is a `Preserved` note only, not data loss. See [Enumeration Mappings](#enumeration-mappings) |
+| MEDI OTHER | 5.x `SOURCE_MEDIA_TYPE` has no `OTHER` and no place for its phrase; the `MEDI` (5.5.1 `FORM.TYPE`) and its `PHRASE` are removed, a `Dropped` note each |
+| RESN restriction values | To 5.5 only: 5.5 defines `locked` and `privacy`, not `confidential`; a kept `confidential` is not valid 5.5 and is a `Preserved` note |
+| SOUR.REPO repeats | To 5.5 only: a 5.5 source record takes one `REPO`, where 5.5.1 and 7.0 take any number; each `REPO` after the first is kept, is not valid 5.5, and is a `Preserved` note |
+
+To 5.5, the header's `CHAR UTF-8` is a `Preserved` note but not data loss:
+5.5's `CHARACTER_SET` has no UTF-8, but the output is UTF-8 and declares it,
+as 5.5.1 does.
 
 Each `EXID`, `TRAN`, `PHRASE` and `CREA` is removed from the record's
 `Record.Tags` with its subordinate lines, at any level, so the output matches

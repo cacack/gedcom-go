@@ -295,20 +295,21 @@ func (s *Source) Clone() *Source {
 	}
 
 	copied := &Source{
-		XRef:         s.XRef,
-		Title:        s.Title,
-		Author:       s.Author,
-		Publication:  s.Publication,
-		Abbreviation: s.Abbreviation,
-		Text:         s.Text,
-		TextMIME:     s.TextMIME,
-		TextLanguage: s.TextLanguage,
-		Data:         cloneSourceData(s.Data),
-		NoteXRefs:    cloneStringSlice(s.NoteXRefs),
-		InlineNotes:  cloneStringSlice(s.InlineNotes),
-		RefNumbers:   cloneRefNumbers(s.RefNumbers),
-		UIDs:         cloneStringSlice(s.UIDs),
-		ExternalIDs:  cloneExternalIDs(s.ExternalIDs),
+		XRef:              s.XRef,
+		Title:             s.Title,
+		Author:            s.Author,
+		Publication:       s.Publication,
+		Abbreviation:      s.Abbreviation,
+		Text:              s.Text,
+		TextMIME:          s.TextMIME,
+		TextLanguage:      s.TextLanguage,
+		Data:              cloneSourceData(s.Data),
+		NoteXRefs:         cloneStringSlice(s.NoteXRefs),
+		InlineNotes:       cloneStringSlice(s.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(s.InlineNoteDetails),
+		RefNumbers:        cloneRefNumbers(s.RefNumbers),
+		UIDs:              cloneStringSlice(s.UIDs),
+		ExternalIDs:       cloneExternalIDs(s.ExternalIDs),
 	}
 
 	if s.RepositoryLinks != nil {
@@ -339,21 +340,22 @@ func (r *Repository) Clone() *Repository {
 	}
 
 	return &Repository{
-		XRef:         r.XRef,
-		Name:         r.Name,
-		Address:      cloneAddress(r.Address),
-		Phone:        cloneStringSlice(r.Phone),
-		Email:        cloneStringSlice(r.Email),
-		Fax:          cloneStringSlice(r.Fax),
-		Website:      cloneStringSlice(r.Website),
-		NoteXRefs:    cloneStringSlice(r.NoteXRefs),
-		InlineNotes:  cloneStringSlice(r.InlineNotes),
-		ChangeDate:   cloneChangeDate(r.ChangeDate),
-		CreationDate: cloneChangeDate(r.CreationDate),
-		RefNumbers:   cloneRefNumbers(r.RefNumbers),
-		UIDs:         cloneStringSlice(r.UIDs),
-		ExternalIDs:  cloneExternalIDs(r.ExternalIDs),
-		Tags:         CloneTags(r.Tags),
+		XRef:              r.XRef,
+		Name:              r.Name,
+		Address:           cloneAddress(r.Address),
+		Phone:             cloneStringSlice(r.Phone),
+		Email:             cloneStringSlice(r.Email),
+		Fax:               cloneStringSlice(r.Fax),
+		Website:           cloneStringSlice(r.Website),
+		NoteXRefs:         cloneStringSlice(r.NoteXRefs),
+		InlineNotes:       cloneStringSlice(r.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(r.InlineNoteDetails),
+		ChangeDate:        cloneChangeDate(r.ChangeDate),
+		CreationDate:      cloneChangeDate(r.CreationDate),
+		RefNumbers:        cloneRefNumbers(r.RefNumbers),
+		UIDs:              cloneStringSlice(r.UIDs),
+		ExternalIDs:       cloneExternalIDs(r.ExternalIDs),
+		Tags:              CloneTags(r.Tags),
 	}
 }
 
@@ -365,9 +367,10 @@ func cloneSourceData(d *SourceData) *SourceData {
 	}
 
 	copied := &SourceData{
-		Agency:      d.Agency,
-		NoteXRefs:   cloneStringSlice(d.NoteXRefs),
-		InlineNotes: cloneStringSlice(d.InlineNotes),
+		Agency:            d.Agency,
+		NoteXRefs:         cloneStringSlice(d.NoteXRefs),
+		InlineNotes:       cloneStringSlice(d.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(d.InlineNoteDetails),
 	}
 
 	if d.Events != nil {
@@ -396,9 +399,10 @@ func cloneSourceRepositoryLink(link *SourceRepositoryLink) *SourceRepositoryLink
 	}
 
 	copied := &SourceRepositoryLink{
-		XRef:        link.XRef,
-		NoteXRefs:   cloneStringSlice(link.NoteXRefs),
-		InlineNotes: cloneStringSlice(link.InlineNotes),
+		XRef:              link.XRef,
+		NoteXRefs:         cloneStringSlice(link.NoteXRefs),
+		InlineNotes:       cloneStringSlice(link.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(link.InlineNoteDetails),
 	}
 
 	if link.Inline != nil {
@@ -451,16 +455,17 @@ func (m *MediaObject) Clone() *MediaObject {
 	}
 
 	copied := &MediaObject{
-		XRef:            m.XRef,
-		Form:            m.Form,
-		Title:           m.Title,
-		NoteXRefs:       cloneStringSlice(m.NoteXRefs),
-		InlineNotes:     cloneStringSlice(m.InlineNotes),
-		SharedNoteXRefs: cloneStringSlice(m.SharedNoteXRefs),
-		RefNumbers:      cloneRefNumbers(m.RefNumbers),
-		Restriction:     m.Restriction,
-		UIDs:            cloneStringSlice(m.UIDs),
-		ExternalIDs:     cloneExternalIDs(m.ExternalIDs),
+		XRef:              m.XRef,
+		Form:              m.Form,
+		Title:             m.Title,
+		NoteXRefs:         cloneStringSlice(m.NoteXRefs),
+		InlineNotes:       cloneStringSlice(m.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(m.InlineNoteDetails),
+		SharedNoteXRefs:   cloneStringSlice(m.SharedNoteXRefs),
+		RefNumbers:        cloneRefNumbers(m.RefNumbers),
+		Restriction:       m.Restriction,
+		UIDs:              cloneStringSlice(m.UIDs),
+		ExternalIDs:       cloneExternalIDs(m.ExternalIDs),
 	}
 
 	if m.Files != nil {
@@ -491,22 +496,23 @@ func (s *Submitter) Clone() *Submitter {
 	}
 
 	copied := &Submitter{
-		XRef:         s.XRef,
-		Name:         s.Name,
-		Address:      cloneAddress(s.Address),
-		Phone:        cloneStringSlice(s.Phone),
-		Email:        cloneStringSlice(s.Email),
-		Fax:          cloneStringSlice(s.Fax),
-		Website:      cloneStringSlice(s.Website),
-		Language:     cloneStringSlice(s.Language),
-		NoteXRefs:    cloneStringSlice(s.NoteXRefs),
-		InlineNotes:  cloneStringSlice(s.InlineNotes),
-		ChangeDate:   cloneChangeDate(s.ChangeDate),
-		CreationDate: cloneChangeDate(s.CreationDate),
-		RefNumbers:   cloneRefNumbers(s.RefNumbers),
-		UIDs:         cloneStringSlice(s.UIDs),
-		ExternalIDs:  cloneExternalIDs(s.ExternalIDs),
-		Tags:         CloneTags(s.Tags),
+		XRef:              s.XRef,
+		Name:              s.Name,
+		Address:           cloneAddress(s.Address),
+		Phone:             cloneStringSlice(s.Phone),
+		Email:             cloneStringSlice(s.Email),
+		Fax:               cloneStringSlice(s.Fax),
+		Website:           cloneStringSlice(s.Website),
+		Language:          cloneStringSlice(s.Language),
+		NoteXRefs:         cloneStringSlice(s.NoteXRefs),
+		InlineNotes:       cloneStringSlice(s.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(s.InlineNoteDetails),
+		ChangeDate:        cloneChangeDate(s.ChangeDate),
+		CreationDate:      cloneChangeDate(s.CreationDate),
+		RefNumbers:        cloneRefNumbers(s.RefNumbers),
+		UIDs:              cloneStringSlice(s.UIDs),
+		ExternalIDs:       cloneExternalIDs(s.ExternalIDs),
+		Tags:              CloneTags(s.Tags),
 	}
 	if s.Media != nil {
 		copied.Media = make([]*MediaLink, len(s.Media))
@@ -636,18 +642,19 @@ func clonePersonalName(n *PersonalName) *PersonalName {
 	}
 
 	copied := &PersonalName{
-		Full:          n.Full,
-		Given:         n.Given,
-		Surname:       n.Surname,
-		Prefix:        n.Prefix,
-		Suffix:        n.Suffix,
-		Nickname:      n.Nickname,
-		SurnamePrefix: n.SurnamePrefix,
-		MarriedName:   n.MarriedName,
-		Type:          n.Type,
-		TypePhrase:    n.TypePhrase,
-		NoteXRefs:     cloneStringSlice(n.NoteXRefs),
-		InlineNotes:   cloneStringSlice(n.InlineNotes),
+		Full:              n.Full,
+		Given:             n.Given,
+		Surname:           n.Surname,
+		Prefix:            n.Prefix,
+		Suffix:            n.Suffix,
+		Nickname:          n.Nickname,
+		SurnamePrefix:     n.SurnamePrefix,
+		MarriedName:       n.MarriedName,
+		Type:              n.Type,
+		TypePhrase:        n.TypePhrase,
+		NoteXRefs:         cloneStringSlice(n.NoteXRefs),
+		InlineNotes:       cloneStringSlice(n.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(n.InlineNoteDetails),
 	}
 
 	copied.AdditionalGiven = cloneStringSlice(n.AdditionalGiven)
@@ -732,13 +739,14 @@ func cloneAssociation(a *Association) *Association {
 	}
 
 	copied := &Association{
-		IndividualXRef: a.IndividualXRef,
-		Role:           a.Role,
-		RolePhrase:     a.RolePhrase,
-		RecordType:     a.RecordType,
-		Phrase:         a.Phrase,
-		NoteXRefs:      cloneStringSlice(a.NoteXRefs),
-		InlineNotes:    cloneStringSlice(a.InlineNotes),
+		IndividualXRef:    a.IndividualXRef,
+		Role:              a.Role,
+		RolePhrase:        a.RolePhrase,
+		RecordType:        a.RecordType,
+		Phrase:            a.Phrase,
+		NoteXRefs:         cloneStringSlice(a.NoteXRefs),
+		InlineNotes:       cloneStringSlice(a.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(a.InlineNoteDetails),
 	}
 
 	if a.SourceCitations != nil {
@@ -783,6 +791,7 @@ func cloneEvent(e *Event) *Event {
 		Occurred:             e.Occurred,
 		NoteXRefs:            cloneStringSlice(e.NoteXRefs),
 		InlineNotes:          cloneStringSlice(e.InlineNotes),
+		InlineNoteDetails:    cloneInlineNoteDetails(e.InlineNoteDetails),
 		Phone:                cloneStringSlice(e.Phone),
 		Email:                cloneStringSlice(e.Email),
 		Fax:                  cloneStringSlice(e.Fax),
@@ -846,6 +855,7 @@ func cloneAttribute(a *Attribute) *Attribute {
 		SortDatePhrase:       a.SortDatePhrase,
 		NoteXRefs:            cloneStringSlice(a.NoteXRefs),
 		InlineNotes:          cloneStringSlice(a.InlineNotes),
+		InlineNoteDetails:    cloneInlineNoteDetails(a.InlineNoteDetails),
 		Phone:                cloneStringSlice(a.Phone),
 		Email:                cloneStringSlice(a.Email),
 		Fax:                  cloneStringSlice(a.Fax),
@@ -913,15 +923,16 @@ func clonePlaceDetail(p *PlaceDetail) *PlaceDetail {
 	}
 
 	copied := &PlaceDetail{
-		Name:         p.Name,
-		Form:         p.Form,
-		Language:     p.Language,
-		Translations: clonePointerSlice(p.Translations),
-		Phonetic:     clonePointerSlice(p.Phonetic),
-		Romanized:    clonePointerSlice(p.Romanized),
-		ExternalIDs:  cloneExternalIDs(p.ExternalIDs),
-		NoteXRefs:    cloneStringSlice(p.NoteXRefs),
-		InlineNotes:  cloneStringSlice(p.InlineNotes),
+		Name:              p.Name,
+		Form:              p.Form,
+		Language:          p.Language,
+		Translations:      clonePointerSlice(p.Translations),
+		Phonetic:          clonePointerSlice(p.Phonetic),
+		Romanized:         clonePointerSlice(p.Romanized),
+		ExternalIDs:       cloneExternalIDs(p.ExternalIDs),
+		NoteXRefs:         cloneStringSlice(p.NoteXRefs),
+		InlineNotes:       cloneStringSlice(p.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(p.InlineNoteDetails),
 	}
 
 	if p.Coordinates != nil {
@@ -965,12 +976,13 @@ func cloneSourceCitation(sc *SourceCitation) *SourceCitation {
 	}
 
 	copied := &SourceCitation{
-		SourceXRef:  sc.SourceXRef,
-		InlineText:  sc.InlineText,
-		Page:        sc.Page,
-		NoteXRefs:   cloneStringSlice(sc.NoteXRefs),
-		InlineNotes: cloneStringSlice(sc.InlineNotes),
-		Tags:        CloneTags(sc.Tags),
+		SourceXRef:        sc.SourceXRef,
+		InlineText:        sc.InlineText,
+		Page:              sc.Page,
+		NoteXRefs:         cloneStringSlice(sc.NoteXRefs),
+		InlineNotes:       cloneStringSlice(sc.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(sc.InlineNoteDetails),
+		Tags:              CloneTags(sc.Tags),
 	}
 
 	// Deep-copy the pointer so a mutation through the copy cannot reach the
@@ -1035,10 +1047,11 @@ func cloneMediaLink(ml *MediaLink) *MediaLink {
 	}
 
 	copied := &MediaLink{
-		MediaXRef:   ml.MediaXRef,
-		NoteXRefs:   cloneStringSlice(ml.NoteXRefs),
-		InlineNotes: cloneStringSlice(ml.InlineNotes),
-		Title:       ml.Title,
+		MediaXRef:         ml.MediaXRef,
+		NoteXRefs:         cloneStringSlice(ml.NoteXRefs),
+		InlineNotes:       cloneStringSlice(ml.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(ml.InlineNoteDetails),
+		Title:             ml.Title,
 	}
 
 	if ml.Crop != nil {
@@ -1094,19 +1107,20 @@ func cloneLDSOrdinance(ord *LDSOrdinance) *LDSOrdinance {
 		return nil
 	}
 	return &LDSOrdinance{
-		Type:        ord.Type,
-		Date:        ord.Date,
-		ParsedDate:  cloneDate(ord.ParsedDate),
-		DateTime:    ord.DateTime,
-		Temple:      ord.Temple,
-		Place:       ord.Place,
-		PlaceDetail: clonePlaceDetail(ord.PlaceDetail),
-		Status:      ord.Status,
-		StatusDate:  ord.StatusDate,
-		StatusTime:  ord.StatusTime,
-		FamilyXRef:  ord.FamilyXRef,
-		NoteXRefs:   cloneStringSlice(ord.NoteXRefs),
-		InlineNotes: cloneStringSlice(ord.InlineNotes),
+		Type:              ord.Type,
+		Date:              ord.Date,
+		ParsedDate:        cloneDate(ord.ParsedDate),
+		DateTime:          ord.DateTime,
+		Temple:            ord.Temple,
+		Place:             ord.Place,
+		PlaceDetail:       clonePlaceDetail(ord.PlaceDetail),
+		Status:            ord.Status,
+		StatusDate:        ord.StatusDate,
+		StatusTime:        ord.StatusTime,
+		FamilyXRef:        ord.FamilyXRef,
+		NoteXRefs:         cloneStringSlice(ord.NoteXRefs),
+		InlineNotes:       cloneStringSlice(ord.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(ord.InlineNoteDetails),
 
 		SourceCitations: cloneSourceCitations(ord.SourceCitations),
 	}
@@ -1130,10 +1144,11 @@ func cloneChangeDate(cd *ChangeDate) *ChangeDate {
 		return nil
 	}
 	return &ChangeDate{
-		Date:        cd.Date,
-		Time:        cd.Time,
-		NoteXRefs:   cloneStringSlice(cd.NoteXRefs),
-		InlineNotes: cloneStringSlice(cd.InlineNotes),
+		Date:              cd.Date,
+		Time:              cd.Time,
+		NoteXRefs:         cloneStringSlice(cd.NoteXRefs),
+		InlineNotes:       cloneStringSlice(cd.InlineNotes),
+		InlineNoteDetails: cloneInlineNoteDetails(cd.InlineNoteDetails),
 	}
 }
 
@@ -1168,13 +1183,14 @@ func cloneFamilyLinks(links []FamilyLink) []FamilyLink {
 	for i := range links {
 		link := &links[i]
 		copied[i] = FamilyLink{
-			FamilyXRef:     link.FamilyXRef,
-			Pedigree:       link.Pedigree,
-			PedigreePhrase: link.PedigreePhrase,
-			Status:         link.Status,
-			StatusPhrase:   link.StatusPhrase,
-			NoteXRefs:      cloneStringSlice(link.NoteXRefs),
-			InlineNotes:    cloneStringSlice(link.InlineNotes),
+			FamilyXRef:        link.FamilyXRef,
+			Pedigree:          link.Pedigree,
+			PedigreePhrase:    link.PedigreePhrase,
+			Status:            link.Status,
+			StatusPhrase:      link.StatusPhrase,
+			NoteXRefs:         cloneStringSlice(link.NoteXRefs),
+			InlineNotes:       cloneStringSlice(link.InlineNotes),
+			InlineNoteDetails: cloneInlineNoteDetails(link.InlineNoteDetails),
 		}
 	}
 	return copied

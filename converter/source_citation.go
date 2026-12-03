@@ -323,3 +323,57 @@ func repositoryLinkHasContent(link *gedcom.SourceRepositoryLink) bool {
 		len(link.NoteXRefs) > 0 || len(link.InlineNotes) > 0 ||
 		(link.Inline != nil && link.Inline.Name != "")
 }
+
+// reportRepeatedRepositories reports each repository citation of a source
+// record after its first on a conversion to 5.5, whose SOURCE_RECORD takes
+// one REPO where 5.5.1 and 7.0 take any number. The citation is kept, since
+// 5.5 has nowhere else to put it, and is a Preserved note each and SOUR.REPO
+// repeats data loss, as other structures kept and not valid 5.5 are. A
+// record without Tags is reported from its entity.
+func reportRepeatedRepositories(doc *gedcom.Document, report *gedcom.ConversionReport) {
+	var affected []string
+	for _, record := range doc.Records {
+		if record == nil || record.Type != gedcom.RecordTypeSource {
+			continue
+		}
+		pointers := repositoryPointers(record)
+		if len(pointers) < 2 {
+			continue
+		}
+		affected = append(affected, record.XRef)
+		for _, pointer := range pointers[1:] {
+			report.AddPreserved(gedcom.ConversionNote{
+				Path:     BuildNestedPath(string(record.Type), record.XRef, "REPO"),
+				Original: strings.TrimSpace("REPO " + pointer),
+				Result:   strings.TrimSpace("REPO " + pointer),
+				Reason:   "GEDCOM 5.5 allows one REPO on a source record; kept as written and not valid 5.5",
+			})
+		}
+	}
+	if len(affected) > 0 {
+		report.AddDataLoss(gedcom.DataLossItem{
+			Feature:         "SOUR.REPO repeats",
+			Reason:          "GEDCOM 5.5 allows one REPO on a source record; the others are kept and not valid 5.5",
+			AffectedRecords: affected,
+		})
+	}
+}
+
+// repositoryPointers returns the payload of each REPO of a source record, in
+// source order: from its Tags, or from its entity when it has none.
+func repositoryPointers(record *gedcom.Record) []string {
+	var pointers []string
+	for _, tag := range record.Tags {
+		if tag != nil && tag.Level == 1 && tag.Tag == "REPO" {
+			pointers = append(pointers, tag.Value)
+		}
+	}
+	if src, ok := record.Entity.(*gedcom.Source); ok && src != nil && len(record.Tags) == 0 {
+		for _, link := range src.RepositoryLinks {
+			if link != nil {
+				pointers = append(pointers, link.XRef)
+			}
+		}
+	}
+	return pointers
+}

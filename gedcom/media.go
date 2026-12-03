@@ -74,6 +74,12 @@ type MediaLink struct {
 	// (NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
 
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
 	// Title is an optional title that overrides the FILE's TITL
 	Title string `json:",omitempty"`
 }
@@ -104,6 +110,12 @@ type MediaObject struct {
 	// InlineNotes are note text values written directly on this record
 	// (1 NOTE <text> form, including CONT/CONC continuations).
 	InlineNotes []string `json:",omitempty"`
+
+	// InlineNoteDetails holds the substructures of the inline notes, under
+	// the same rules as Individual.InlineNoteDetails: InlineNoteDetails[i]
+	// describes InlineNotes[i]. Keep the two slices in step when adding or
+	// removing a note.
+	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
 
 	// RefNumbers are user reference numbers (REFN tags, repeatable), each
 	// with its optional TYPE, in file order.

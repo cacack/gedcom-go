@@ -334,10 +334,10 @@ func TestDowngrade70To55DemotesMediaRecords(t *testing.T) {
 
 	for _, want := range []string{
 		"0 @I1@ INDI\n" +
-			"1 OBJE\n2 FORM JPG\n2 TITL Pointer title\n2 FILE a.jpg\n3 _FX kept under FILE\n2 NOTE A note\n2 _EXT kept\n" +
+			"1 OBJE\n2 FORM JPEG\n2 TITL Pointer title\n2 FILE a.jpg\n3 _FX kept under FILE\n2 NOTE A note\n2 _EXT kept\n" +
 			"1 OBJE\n2 FORM PDF\n2 TITL Pointer title\n2 FILE b.pdf\n2 NOTE A note\n" +
 			"1 BIRT\n" +
-			"2 OBJE\n3 FORM JPG\n3 TITL File title\n3 FILE a.jpg\n4 _FX kept under FILE\n3 NOTE A note\n" +
+			"2 OBJE\n3 FORM JPEG\n3 TITL File title\n3 FILE a.jpg\n4 _FX kept under FILE\n3 NOTE A note\n" +
 			"2 OBJE\n3 FORM PDF\n3 FILE b.pdf\n3 NOTE A note\n",
 		// A record with no FILE is not demoted.
 		"1 OBJE @O3@\n", "0 @O3@ OBJE\n",
@@ -374,7 +374,7 @@ func TestDowngrade70To55DemotesMediaRecords(t *testing.T) {
 	}
 	// FORMs are mapped (#777) in the inline links that hold them, and the
 	// dropped @O2@'s is not reported.
-	if !hasApproximated(report, "Individual @I1@ > BIRT > OBJE > FORM", "image/jpeg", "JPG") {
+	if !hasApproximated(report, "Individual @I1@ > BIRT > OBJE > FORM", "image/jpeg", "JPEG") {
 		t.Errorf("no Approximated note for a link's FORM: %+v", report.Approximated)
 	}
 	for _, n := range report.Approximated {
@@ -441,7 +441,7 @@ func TestDowngrade70To55KeepsOversizedMediaRecord(t *testing.T) {
 	if converted.XRefMap["@O1@"] == nil || !strings.Contains(out, "1 OBJE @O1@\n") {
 		t.Fatal("oversized record @O1@ was demoted")
 	}
-	if converted.XRefMap["@O2@"] != nil || !strings.Contains(out, "1 OBJE\n2 FORM JPG\n2 FILE b.jpg\n") {
+	if converted.XRefMap["@O2@"] != nil || !strings.Contains(out, "1 OBJE\n2 FORM JPEG\n2 FILE b.jpg\n") {
 		t.Errorf("small record @O2@ was not demoted")
 	}
 	if !hasDataLoss(report, "Oversized OBJE records", "@O1@") || hasDataLoss(report, "Oversized OBJE records", "@O2@") {

@@ -422,6 +422,8 @@ func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		func() { transformMediaTypes(doc, gedcom.Version55, report) },
 		// After the drop, so no RESN it removes (OBJE.RESN) is reported here.
 		func() { transformRestrictions(doc, report, gedcom.Version55) },
+		// After the drop, so a REPO @VOID@ it removes is not counted.
+		func() { reportRepeatedRepositories(doc, report) },
 		func() { opts.reportPreservedTags(doc, report) },
 		func() {
 			report.AddTransformation(gedcom.Transformation{

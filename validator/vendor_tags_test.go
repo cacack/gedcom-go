@@ -82,6 +82,28 @@ func TestRegistryForVendor_TestdataExports(t *testing.T) {
 	}
 }
 
+// ValidateCustomTags with the Ancestry registry reports no INVALID_TAG_PARENT
+// on the Family Tree Maker export, which writes _DEST directly under INDI
+// (#1077).
+func TestAncestryRegistry_FTMExportPlacements(t *testing.T) {
+	f, err := os.Open("../testdata/edge-cases/vendor-ftm.ged")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	doc, err := decoder.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	v := NewWithOptions(&ValidateOptions{TagRegistry: AncestryRegistry(), ValidateCustomTags: true})
+	for _, issue := range v.ValidateCustomTags(doc) {
+		if issue.Code == CodeInvalidTagParent {
+			t.Errorf("%s: %s", issue.Code, issue.Message)
+		}
+	}
+}
+
 func TestAncestryRegistry(t *testing.T) {
 	r := AncestryRegistry()
 
@@ -98,7 +120,7 @@ func TestAncestryRegistry(t *testing.T) {
 		{"_APID", []string{"SOUR"}, false},
 		{"_TREE", []string{"HEAD"}, false},
 		{"_MILT", []string{"INDI"}, false},
-		{"_DEST", []string{"EMIG", "IMMI"}, false},
+		{"_DEST", []string{"INDI", "EMIG", "IMMI"}, false},
 		{"_PRIM", []string{"OBJE"}, true}, // Has YesNoPattern
 		{"_PHOTO", []string{"INDI"}, false},
 	}

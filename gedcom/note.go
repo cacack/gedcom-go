@@ -45,8 +45,10 @@ type Note struct {
 // same fields of SharedNote, and the citations of the note (SOUR, GEDCOM 5.5
 // and 7.0).
 //
-// Only Individual and Family carry it (InlineNoteDetails) so far; the same
-// substructures beneath any other owner's inline note stay in Record.Tags.
+// Every owner of InlineNotes whose NOTE has these substructures in some
+// version carries it as InlineNoteDetails. SexDetail and Submission, whose
+// NOTE has none in any version, do not; neither does the header's NOTE,
+// which has no InlineNotes. Their substructures stay in Record.Tags.
 type InlineNoteDetail struct {
 	// MIME is the media type of the note text (NOTE.MIME), e.g. "text/html".
 	MIME string `json:",omitempty"`

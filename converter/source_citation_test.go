@@ -7,6 +7,53 @@ import (
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
+// TestDowngrade55ReportsRepeatedRepositories pins #1075: a 5.5 source record
+// takes one REPO, so each after the first is kept, a Preserved note, and
+// SOUR.REPO repeats data loss, whether the record is written from its Tags or
+// its entity. 5.5.1 takes any number.
+func TestDowngrade55ReportsRepeatedRepositories(t *testing.T) {
+	const input = "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @S1@ SOUR\n1 REPO @R1@\n1 REPO @R2@\n0 @S2@ SOUR\n1 REPO @R1@\n0 @R1@ REPO\n1 NAME A\n0 @R2@ REPO\n1 NAME B\n0 TRLR\n"
+	entityOnly := decodeText(t, input)
+	for _, r := range entityOnly.Records {
+		r.Tags = nil
+	}
+	for name, doc := range map[string]*gedcom.Document{"tags": decodeText(t, input), "entity": entityOnly} {
+		t.Run(name, func(t *testing.T) {
+			_, report, err := Convert(doc, gedcom.Version55)
+			if err != nil {
+				t.Fatalf("Convert: %v", err)
+			}
+			var repeats []gedcom.ConversionNote
+			for _, n := range report.Preserved {
+				if strings.HasSuffix(n.Path, "> REPO") {
+					repeats = append(repeats, n)
+				}
+			}
+			if len(repeats) != 1 || repeats[0].Path != "Source @S1@ > REPO" || repeats[0].Original != "REPO @R2@" {
+				t.Errorf("Preserved REPO notes = %+v, want one for @S1@'s REPO @R2@", repeats)
+			}
+			var affected []string
+			for _, loss := range report.DataLoss {
+				if loss.Feature == "SOUR.REPO repeats" {
+					affected = loss.AffectedRecords
+				}
+			}
+			if len(affected) != 1 || affected[0] != "@S1@" {
+				t.Errorf("DataLoss = %+v, want SOUR.REPO repeats for @S1@", report.DataLoss)
+			}
+		})
+	}
+	_, report, err := Convert(decodeText(t, input), gedcom.Version551)
+	if err != nil {
+		t.Fatalf("Convert: %v", err)
+	}
+	for _, loss := range report.DataLoss {
+		if loss.Feature == "SOUR.REPO repeats" {
+			t.Errorf("5.5.1 reports SOUR.REPO repeats: %+v", loss)
+		}
+	}
+}
+
 // TestUpgradePromotesInlineSourceCitation: on an upgrade to 7.0 an inline
 // citation becomes a pointer to a new SOUR record holding its description,
 // its TEXT moves under DATA, and an empty citation points to @VOID@ (issues

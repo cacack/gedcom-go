@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
 	"github.com/cacack/gedcom-go/v3/internal/atsign"
@@ -384,11 +385,8 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 			indi.SourceCitations = append(indi.SourceCitations, cite)
 
 		case "NOTE", "SNOTE":
-			inline := len(indi.InlineNotes)
-			indi.NoteXRefs, indi.InlineNotes = appendRecordNote(record.Tags, i, indi.NoteXRefs, indi.InlineNotes, collector)
-			if len(indi.InlineNotes) > inline {
-				indi.InlineNoteDetails = appendInlineNoteDetail(indi.InlineNoteDetails, inline, record.Tags, i, collector)
-			}
+			indi.NoteXRefs, indi.InlineNotes, indi.InlineNoteDetails = appendNote(
+				record.Tags, i, indi.NoteXRefs, indi.InlineNotes, indi.InlineNoteDetails, collector)
 
 		case "OBJE":
 			link := parseMediaLink(record.Tags, i, tag.Level, collector)
@@ -503,8 +501,8 @@ func parsePersonalName(tags []*gedcom.Tag, nameIdx int, collector *diagnosticCol
 				cite := parseSourceCitation(tags, i, tag.Level, collector)
 				name.SourceCitations = append(name.SourceCitations, cite)
 			case "NOTE", "SNOTE":
-				name.NoteXRefs, name.InlineNotes = appendRecordNote(
-					tags, i, name.NoteXRefs, name.InlineNotes, collector)
+				name.NoteXRefs, name.InlineNotes, name.InlineNoteDetails = appendNote(
+					tags, i, name.NoteXRefs, name.InlineNotes, name.InlineNoteDetails, collector)
 			case "FONE":
 				name.Phonetic = append(name.Phonetic, parseNameVariation(tags, i, collector))
 			case "ROMN":
@@ -654,8 +652,8 @@ func parseFamilyLink(tags []*gedcom.Tag, linkIdx int, tagName string, collector 
 				famLink.Pedigree = collector.text(tag.Value)
 				famLink.PedigreePhrase = collector.text(findSubordinate(tags, i, "PHRASE"))
 			case "NOTE", "SNOTE":
-				famLink.NoteXRefs, famLink.InlineNotes = appendRecordNote(
-					tags, i, famLink.NoteXRefs, famLink.InlineNotes, collector)
+				famLink.NoteXRefs, famLink.InlineNotes, famLink.InlineNoteDetails = appendNote(
+					tags, i, famLink.NoteXRefs, famLink.InlineNotes, famLink.InlineNoteDetails, collector)
 			case "STAT":
 				famLink.Status = collector.text(tag.Value)
 				famLink.StatusPhrase = collector.text(findSubordinate(tags, i, "PHRASE"))
@@ -699,8 +697,8 @@ func parseAssociation(tags []*gedcom.Tag, assoIdx int, collector *diagnosticColl
 			case "PHRASE":
 				assoc.Phrase = collector.text(tag.Value)
 			case "NOTE", "SNOTE":
-				assoc.NoteXRefs, assoc.InlineNotes = appendRecordNote(
-					tags, i, assoc.NoteXRefs, assoc.InlineNotes, collector)
+				assoc.NoteXRefs, assoc.InlineNotes, assoc.InlineNoteDetails = appendNote(
+					tags, i, assoc.NoteXRefs, assoc.InlineNotes, assoc.InlineNoteDetails, collector)
 			case "SOUR":
 				cite := parseSourceCitation(tags, i, tag.Level, collector)
 				assoc.SourceCitations = append(assoc.SourceCitations, cite)
@@ -803,7 +801,8 @@ func parseSourceCitation(tags []*gedcom.Tag, sourIdx, baseLevel int, collector *
 				// Parse Ancestry Permanent Identifier (vendor extension)
 				cite.AncestryAPID = gedcom.ParseAPID(collector.text(tag.Value))
 			case "NOTE", "SNOTE":
-				cite.NoteXRefs, cite.InlineNotes = appendRecordNote(tags, i, cite.NoteXRefs, cite.InlineNotes, collector)
+				cite.NoteXRefs, cite.InlineNotes, cite.InlineNoteDetails = appendNote(
+					tags, i, cite.NoteXRefs, cite.InlineNotes, cite.InlineNoteDetails, collector)
 			case "EVEN":
 				cite.Event = parseSourceCitationEvent(tags, i, collector)
 			case "OBJE":
@@ -931,36 +930,37 @@ func parseSourceText(tags []*gedcom.Tag, textIdx int, collector *diagnosticColle
 // Every field must be set by the constructors below: parseEventDetailTag writes
 // through the pointers unguarded.
 type eventDetail struct {
-	owner           detailOwner
-	date            *string
-	parsedDate      **gedcom.Date
-	dateTime        *string
-	placeDetail     **gedcom.PlaceDetail
-	cause           *string
-	age             *string
-	agePhrase       *string
-	husbandAge      *string
-	husbandPhrase   *string
-	wifeAge         *string
-	wifePhrase      *string
-	agency          *string
-	religion        *string
-	address         **gedcom.Address
-	phone           *[]string
-	email           *[]string
-	fax             *[]string
-	website         *[]string
-	restriction     *string
-	uids            *[]string
-	sortDate        *string
-	sortDateTime    *string
-	sortDatePhrase  *string
-	sourceCitations *[]*gedcom.SourceCitation
-	media           *[]*gedcom.MediaLink
-	associations    *[]*gedcom.Association
-	noteXRefs       *[]string
-	inlineNotes     *[]string
-	tags            *[]*gedcom.Tag
+	owner             detailOwner
+	date              *string
+	parsedDate        **gedcom.Date
+	dateTime          *string
+	placeDetail       **gedcom.PlaceDetail
+	cause             *string
+	age               *string
+	agePhrase         *string
+	husbandAge        *string
+	husbandPhrase     *string
+	wifeAge           *string
+	wifePhrase        *string
+	agency            *string
+	religion          *string
+	address           **gedcom.Address
+	phone             *[]string
+	email             *[]string
+	fax               *[]string
+	website           *[]string
+	restriction       *string
+	uids              *[]string
+	sortDate          *string
+	sortDateTime      *string
+	sortDatePhrase    *string
+	sourceCitations   *[]*gedcom.SourceCitation
+	media             *[]*gedcom.MediaLink
+	associations      *[]*gedcom.Association
+	noteXRefs         *[]string
+	inlineNotes       *[]string
+	inlineNoteDetails *[]*gedcom.InlineNoteDetail
+	tags              *[]*gedcom.Tag
 }
 
 // detailOwner names the record an event or attribute belongs to. It decides
@@ -979,72 +979,74 @@ const (
 // eventDetailOf returns the EVENT_DETAIL view of an event.
 func eventDetailOf(e *gedcom.Event, owner detailOwner) eventDetail {
 	return eventDetail{
-		owner:           owner,
-		date:            &e.Date,
-		parsedDate:      &e.ParsedDate,
-		dateTime:        &e.DateTime,
-		placeDetail:     &e.PlaceDetail,
-		cause:           &e.Cause,
-		age:             &e.Age,
-		agePhrase:       &e.AgePhrase,
-		husbandAge:      &e.HusbandAge,
-		husbandPhrase:   &e.HusbandAgePhrase,
-		wifeAge:         &e.WifeAge,
-		wifePhrase:      &e.WifeAgePhrase,
-		agency:          &e.Agency,
-		religion:        &e.ReligiousAffiliation,
-		address:         &e.Address,
-		phone:           &e.Phone,
-		email:           &e.Email,
-		fax:             &e.Fax,
-		website:         &e.Website,
-		restriction:     &e.Restriction,
-		uids:            &e.UIDs,
-		sortDate:        &e.SortDate,
-		sortDateTime:    &e.SortDateTime,
-		sortDatePhrase:  &e.SortDatePhrase,
-		sourceCitations: &e.SourceCitations,
-		media:           &e.Media,
-		associations:    &e.Associations,
-		noteXRefs:       &e.NoteXRefs,
-		inlineNotes:     &e.InlineNotes,
-		tags:            &e.Tags,
+		owner:             owner,
+		date:              &e.Date,
+		parsedDate:        &e.ParsedDate,
+		dateTime:          &e.DateTime,
+		placeDetail:       &e.PlaceDetail,
+		cause:             &e.Cause,
+		age:               &e.Age,
+		agePhrase:         &e.AgePhrase,
+		husbandAge:        &e.HusbandAge,
+		husbandPhrase:     &e.HusbandAgePhrase,
+		wifeAge:           &e.WifeAge,
+		wifePhrase:        &e.WifeAgePhrase,
+		agency:            &e.Agency,
+		religion:          &e.ReligiousAffiliation,
+		address:           &e.Address,
+		phone:             &e.Phone,
+		email:             &e.Email,
+		fax:               &e.Fax,
+		website:           &e.Website,
+		restriction:       &e.Restriction,
+		uids:              &e.UIDs,
+		sortDate:          &e.SortDate,
+		sortDateTime:      &e.SortDateTime,
+		sortDatePhrase:    &e.SortDatePhrase,
+		sourceCitations:   &e.SourceCitations,
+		media:             &e.Media,
+		associations:      &e.Associations,
+		noteXRefs:         &e.NoteXRefs,
+		inlineNotes:       &e.InlineNotes,
+		inlineNoteDetails: &e.InlineNoteDetails,
+		tags:              &e.Tags,
 	}
 }
 
 // eventDetailOfAttribute returns the EVENT_DETAIL view of an attribute.
 func eventDetailOfAttribute(a *gedcom.Attribute, owner detailOwner) eventDetail {
 	return eventDetail{
-		owner:           owner,
-		date:            &a.Date,
-		parsedDate:      &a.ParsedDate,
-		dateTime:        &a.DateTime,
-		placeDetail:     &a.PlaceDetail,
-		cause:           &a.Cause,
-		age:             &a.Age,
-		agePhrase:       &a.AgePhrase,
-		husbandAge:      &a.HusbandAge,
-		husbandPhrase:   &a.HusbandAgePhrase,
-		wifeAge:         &a.WifeAge,
-		wifePhrase:      &a.WifeAgePhrase,
-		agency:          &a.Agency,
-		religion:        &a.ReligiousAffiliation,
-		address:         &a.Address,
-		phone:           &a.Phone,
-		email:           &a.Email,
-		fax:             &a.Fax,
-		website:         &a.Website,
-		restriction:     &a.Restriction,
-		uids:            &a.UIDs,
-		sortDate:        &a.SortDate,
-		sortDateTime:    &a.SortDateTime,
-		sortDatePhrase:  &a.SortDatePhrase,
-		sourceCitations: &a.SourceCitations,
-		media:           &a.Media,
-		associations:    &a.Associations,
-		noteXRefs:       &a.NoteXRefs,
-		inlineNotes:     &a.InlineNotes,
-		tags:            &a.Tags,
+		owner:             owner,
+		date:              &a.Date,
+		parsedDate:        &a.ParsedDate,
+		dateTime:          &a.DateTime,
+		placeDetail:       &a.PlaceDetail,
+		cause:             &a.Cause,
+		age:               &a.Age,
+		agePhrase:         &a.AgePhrase,
+		husbandAge:        &a.HusbandAge,
+		husbandPhrase:     &a.HusbandAgePhrase,
+		wifeAge:           &a.WifeAge,
+		wifePhrase:        &a.WifeAgePhrase,
+		agency:            &a.Agency,
+		religion:          &a.ReligiousAffiliation,
+		address:           &a.Address,
+		phone:             &a.Phone,
+		email:             &a.Email,
+		fax:               &a.Fax,
+		website:           &a.Website,
+		restriction:       &a.Restriction,
+		uids:              &a.UIDs,
+		sortDate:          &a.SortDate,
+		sortDateTime:      &a.SortDateTime,
+		sortDatePhrase:    &a.SortDatePhrase,
+		sourceCitations:   &a.SourceCitations,
+		media:             &a.Media,
+		associations:      &a.Associations,
+		noteXRefs:         &a.NoteXRefs,
+		inlineNotes:       &a.InlineNotes,
+		inlineNoteDetails: &a.InlineNoteDetails,
+		tags:              &a.Tags,
 	}
 }
 
@@ -1107,8 +1109,8 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 		assoc := parseAssociation(tags, i, collector)
 		*detail.associations = append(*detail.associations, assoc)
 	case "NOTE", "SNOTE":
-		*detail.noteXRefs, *detail.inlineNotes = appendRecordNote(
-			tags, i, *detail.noteXRefs, *detail.inlineNotes, collector)
+		*detail.noteXRefs, *detail.inlineNotes, *detail.inlineNoteDetails = appendNote(
+			tags, i, *detail.noteXRefs, *detail.inlineNotes, *detail.inlineNoteDetails, collector)
 	case "HUSB", "WIFE":
 		// FAMILY_EVENT_DETAIL: the spouse ages on a family event or family
 		// attribute (maximal70.ged carries one under FAM.FACT). An
@@ -1334,8 +1336,8 @@ func parsePlaceDetail(tags []*gedcom.Tag, placIdx, baseLevel int, collector *dia
 			case "EXID":
 				place.ExternalIDs = append(place.ExternalIDs, parseExternalID(tags, i, collector))
 			case "NOTE", "SNOTE":
-				place.NoteXRefs, place.InlineNotes = appendRecordNote(
-					tags, i, place.NoteXRefs, place.InlineNotes, collector)
+				place.NoteXRefs, place.InlineNotes, place.InlineNoteDetails = appendNote(
+					tags, i, place.NoteXRefs, place.InlineNotes, place.InlineNoteDetails, collector)
 			case "LANG":
 				place.Language = collector.text(tag.Value)
 			case "TRAN":
@@ -1506,7 +1508,8 @@ func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinan
 			case "FAMC":
 				ord.FamilyXRef = tagToken(tag.Value)
 			case "NOTE", "SNOTE":
-				ord.NoteXRefs, ord.InlineNotes = appendRecordNote(tags, i, ord.NoteXRefs, ord.InlineNotes, collector)
+				ord.NoteXRefs, ord.InlineNotes, ord.InlineNoteDetails = appendNote(
+					tags, i, ord.NoteXRefs, ord.InlineNotes, ord.InlineNoteDetails, collector)
 			case "SOUR":
 				ord.SourceCitations = append(ord.SourceCitations, parseSourceCitation(tags, i, tag.Level, collector))
 			default:
@@ -1585,11 +1588,8 @@ func parseFamily(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 			fam.SourceCitations = append(fam.SourceCitations, cite)
 
 		case "NOTE", "SNOTE":
-			inline := len(fam.InlineNotes)
-			fam.NoteXRefs, fam.InlineNotes = appendRecordNote(record.Tags, i, fam.NoteXRefs, fam.InlineNotes, collector)
-			if len(fam.InlineNotes) > inline {
-				fam.InlineNoteDetails = appendInlineNoteDetail(fam.InlineNoteDetails, inline, record.Tags, i, collector)
-			}
+			fam.NoteXRefs, fam.InlineNotes, fam.InlineNoteDetails = appendNote(
+				record.Tags, i, fam.NoteXRefs, fam.InlineNotes, fam.InlineNoteDetails, collector)
 
 		case "OBJE":
 			link := parseMediaLink(record.Tags, i, tag.Level, collector)
@@ -1667,7 +1667,8 @@ func parseSource(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 		case "REPO":
 			src.RepositoryLinks = append(src.RepositoryLinks, parseSourceRepositoryLink(record.Tags, i, collector))
 		case "NOTE", "SNOTE":
-			src.NoteXRefs, src.InlineNotes = appendRecordNote(record.Tags, i, src.NoteXRefs, src.InlineNotes, collector)
+			src.NoteXRefs, src.InlineNotes, src.InlineNoteDetails = appendNote(
+				record.Tags, i, src.NoteXRefs, src.InlineNotes, src.InlineNoteDetails, collector)
 		case "OBJE":
 			link := parseMediaLink(record.Tags, i, tag.Level, collector)
 			src.Media = append(src.Media, link)
@@ -1742,7 +1743,8 @@ func parseSourceData(tags []*gedcom.Tag, dataIdx int, collector *diagnosticColle
 		case "AGNC":
 			data.Agency = collector.text(tag.Value)
 		case "NOTE", "SNOTE":
-			data.NoteXRefs, data.InlineNotes = appendRecordNote(tags, i, data.NoteXRefs, data.InlineNotes, collector)
+			data.NoteXRefs, data.InlineNotes, data.InlineNoteDetails = appendNote(
+				tags, i, data.NoteXRefs, data.InlineNotes, data.InlineNoteDetails, collector)
 		default:
 			if !strings.HasPrefix(tag.Tag, "_") {
 				collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
@@ -1824,8 +1826,8 @@ func parseSourceRepositoryLink(tags []*gedcom.Tag, repoIdx int, collector *diagn
 		case "CALN":
 			link.CallNumbers = append(link.CallNumbers, parseCallNumber(tags, i, collector))
 		case "NOTE", "SNOTE":
-			link.NoteXRefs, link.InlineNotes = appendRecordNote(
-				tags, i, link.NoteXRefs, link.InlineNotes, collector)
+			link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails = appendNote(
+				tags, i, link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails, collector)
 		default:
 			if !strings.HasPrefix(tag.Tag, "_") {
 				collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
@@ -1904,7 +1906,8 @@ func parseChangeDate(tags []*gedcom.Tag, chanIdx int, collector *diagnosticColle
 					}
 				}
 			case "NOTE", "SNOTE":
-				cd.NoteXRefs, cd.InlineNotes = appendRecordNote(tags, i, cd.NoteXRefs, cd.InlineNotes, collector)
+				cd.NoteXRefs, cd.InlineNotes, cd.InlineNoteDetails = appendNote(
+					tags, i, cd.NoteXRefs, cd.InlineNotes, cd.InlineNoteDetails, collector)
 			default:
 				if !strings.HasPrefix(tag.Tag, "_") {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
@@ -1957,7 +1960,8 @@ func parseSubmitter(record *gedcom.Record, collector *diagnosticCollector) *gedc
 			subm.Language = append(subm.Language, collector.text(tag.Value))
 
 		case "NOTE", "SNOTE":
-			subm.NoteXRefs, subm.InlineNotes = appendRecordNote(record.Tags, i, subm.NoteXRefs, subm.InlineNotes, collector)
+			subm.NoteXRefs, subm.InlineNotes, subm.InlineNoteDetails = appendNote(
+				record.Tags, i, subm.NoteXRefs, subm.InlineNotes, subm.InlineNoteDetails, collector)
 
 		case "EXID":
 			subm.ExternalIDs = append(subm.ExternalIDs, parseExternalID(record.Tags, i, collector))
@@ -2075,7 +2079,8 @@ func parseRepository(record *gedcom.Record, collector *diagnosticCollector) *ged
 			repo.Website = append(repo.Website, collector.text(tag.Value))
 
 		case "NOTE", "SNOTE":
-			repo.NoteXRefs, repo.InlineNotes = appendRecordNote(record.Tags, i, repo.NoteXRefs, repo.InlineNotes, collector)
+			repo.NoteXRefs, repo.InlineNotes, repo.InlineNoteDetails = appendNote(
+				record.Tags, i, repo.NoteXRefs, repo.InlineNotes, repo.InlineNoteDetails, collector)
 
 		case "EXID":
 			repo.ExternalIDs = append(repo.ExternalIDs, parseExternalID(record.Tags, i, collector))
@@ -2157,15 +2162,41 @@ const voidXRef = "@VOID@"
 // "SOUR @VOID@" are void links, written back as such; 5.5 and 5.5.1 do not
 // reserve it, so there it is an ordinary identifier, whose pointer
 // Document.IsRecordPointer resolves against a record named @VOID@.
+//
+// A GEDCOM 7.0 NOTE is the exception to the trim: its payload is text, and
+// in the 7.0 grammar a value that does not begin with "@" is text, which the
+// 7.0 escape rule (a leading "@" doubled) cannot otherwise protect. So a
+// 7.0 NOTE drops only trailing whitespace before the pointer test, and
+// "1 NOTE  @I1@ " reads back as the text " @I1@ " (#1022). SNOTE, whose 7.0
+// payload is only a pointer, keeps the full trim.
 func pointerOrText(tags []*gedcom.Tag, idx int, collector *diagnosticCollector) (ptr, text string) {
-	if p := tagToken(tags[idx].Value); p == voidXRef || collector.isPointer(p) {
+	p := tagToken(tags[idx].Value)
+	if tags[idx].Tag == "NOTE" && collector != nil && collector.textVersion == gedcom.Version70 {
+		p = strings.TrimRightFunc(tags[idx].Value, unicode.IsSpace)
+	}
+	if p == voidXRef || collector.isPointer(p) {
 		return p, ""
 	}
 	return "", collector.text(foldedValue(tags, idx))
 }
 
-// appendInlineNoteDetail reads the GEDCOM 7.0 MIME, LANG and TRAN beneath
-// the inline NOTE at tags[noteIdx], the owner's InlineNotes[note], and stores
+// appendNote is appendRecordNote for an owner that types the substructures
+// of its inline notes: an inline note's MIME, LANG, TRAN and SOUR are read
+// into details by appendInlineNoteDetail.
+func appendNote(
+	tags []*gedcom.Tag, noteIdx int, xrefs, inline []string, details []*gedcom.InlineNoteDetail,
+	collector *diagnosticCollector,
+) (newXRefs, newInline []string, newDetails []*gedcom.InlineNoteDetail) {
+	n := len(inline)
+	xrefs, inline = appendRecordNote(tags, noteIdx, xrefs, inline, collector)
+	if len(inline) > n {
+		details = appendInlineNoteDetail(details, n, tags, noteIdx, collector)
+	}
+	return xrefs, inline, details
+}
+
+// appendInlineNoteDetail reads the MIME, LANG, TRAN and SOUR beneath the
+// inline NOTE at tags[noteIdx], the owner's InlineNotes[note], and stores
 // them as details[note]. A note without any leaves details as it is; one with
 // some first pads details with nil so its entries line up with InlineNotes.
 func appendInlineNoteDetail(
@@ -2442,7 +2473,8 @@ func parseMediaObject(record *gedcom.Record, collector *diagnosticCollector) *ge
 			file := parseMediaFile(record.Tags, i, tag.Level, collector)
 			media.Files = append(media.Files, file)
 		case "NOTE":
-			media.NoteXRefs, media.InlineNotes = appendRecordNote(record.Tags, i, media.NoteXRefs, media.InlineNotes, collector)
+			media.NoteXRefs, media.InlineNotes, media.InlineNoteDetails = appendNote(
+				record.Tags, i, media.NoteXRefs, media.InlineNotes, media.InlineNoteDetails, collector)
 		case "SNOTE":
 			// SharedNoteXRefs holds the GEDCOM 7.0 SNOTE pointers and NoteXRefs
 			// the NOTE ones, so the two partition (#499). A caller wanting every
@@ -2458,7 +2490,8 @@ func parseMediaObject(record *gedcom.Record, collector *diagnosticCollector) *ge
 			if ptr := tagToken(tag.Value); ptr == voidXRef || collector.isPointer(ptr) {
 				media.SharedNoteXRefs = append(media.SharedNoteXRefs, ptr)
 			} else {
-				media.NoteXRefs, media.InlineNotes = appendRecordNote(record.Tags, i, media.NoteXRefs, media.InlineNotes, collector)
+				media.NoteXRefs, media.InlineNotes, media.InlineNoteDetails = appendNote(
+					record.Tags, i, media.NoteXRefs, media.InlineNotes, media.InlineNoteDetails, collector)
 			}
 		case "SOUR":
 			cite := parseSourceCitation(record.Tags, i, tag.Level, collector)
@@ -2596,8 +2629,8 @@ func parseMediaLink(tags []*gedcom.Tag, objeIdx, baseLevel int, collector *diagn
 			case "NOTE", "SNOTE":
 				// Before #472 this fell through to default and every
 				// OBJE-level NOTE was reported as an unknown tag (#470).
-				link.NoteXRefs, link.InlineNotes = appendRecordNote(
-					tags, i, link.NoteXRefs, link.InlineNotes, collector)
+				link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails = appendNote(
+					tags, i, link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails, collector)
 			case "FILE":
 				link.Files = append(link.Files, parseMediaFile(tags, i, tag.Level, collector))
 			case "FORM":

@@ -5258,7 +5258,7 @@ func TestPaddedTokenValues(t *testing.T) {
 	}
 
 	if len(indi.SpouseInFamilies) != 1 || indi.SpouseInFamilies[0].FamilyXRef != "@F1@" {
-		t.Errorf("SpouseInFamilies = %q, want [\"@F1@\"]", indi.SpouseInFamilies)
+		t.Errorf("SpouseInFamilies = %+v, want [\"@F1@\"]", indi.SpouseInFamilies)
 	}
 
 	fam := doc.GetFamily("@F1@")
