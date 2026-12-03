@@ -557,7 +557,11 @@ Each group folds into its first member, which keeps its lines and gains the
 citations, notes and other lines of the rest; `report.Folded` lists each
 structure removed with its record's XRef. Records with no group keep their
 lines, so a layout-preserving encode writes them unchanged. Folding the
-result again folds nothing. The input is not modified.
+result again folds nothing. The input is not modified. Events are compared
+pairwise, so on untrusted input use `RepeatedEventsContext` and
+`FoldRepeatedEventsContext` (and `RepeatedNamesContext`,
+`FoldRepeatedNamesContext` below) with a deadline; see
+[Time per API](untrusted-input.md#time-per-api).
 
 ### Folding Two Events You Name
 

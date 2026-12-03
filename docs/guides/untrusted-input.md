@@ -108,14 +108,15 @@ tests on a single record of 100,000 lines, and `Reader.FS` by one entry name
 | The relationship helpers: `Individual.Parents`, `ParentLinks`, `Spouses`, `Children`, `Siblings`, `FamiliesAsChild`, `FamiliesAsSpouse`; `Document.Ancestors`, `Descendants` and their `WithGenerations` forms | Linear in the families and individuals walked, and in one individual's own FAMC and FAMS links. Each spouse or child a family names costs a scan of that person's links (the reciprocal-link rule, `IsSpouseIn` and `IsChildIn`), so a person reached through *k* families, with *k* links of their own, costs *k*² | Takes no `Context` |
 | `gedzip.Reader.FS` | Linear in the total length of the media entry names, however deeply they nest | Takes no `Context` |
 | `merge.Individuals`, `Families`, `Sources`, `Repositories`, `Media` | Quadratic in the level-1 substructures of the two records merged, and in the lines under two substructures folded together | Before each record and each substructure of `drop`, and before returning |
-| `merge.FoldRepeatedEvents`, `RepeatedEvents` | Quadratic in one record's same-tag events: they are compared pairwise | Takes no `Context` |
-| `merge.FoldRepeatedNames`, `RepeatedNames` | Quadratic in one individual's names | Takes no `Context` |
+| `merge.FoldRepeatedEventsContext`, `RepeatedEventsContext` | Quadratic in one record's same-tag events: they are compared pairwise | Before each record and each level-1 substructure compared; the folds also while copying and before returning. `FoldRepeatedEvents` and `RepeatedEvents` take no `Context` |
+| `merge.FoldRepeatedNamesContext`, `RepeatedNamesContext` | Quadratic in one individual's names | As the event searches. `FoldRepeatedNames` and `RepeatedNames` take no `Context` |
 
 A call that takes a `Context` returns its error at its next check after the
-deadline has passed. The merges of two records also check once more before
-returning, so they never return a result after it. For those merges the
-deadline is what bounds two large records: they return within about one
-substructure's comparison of it. The calls that take no `Context` need a cap on the record's size, or on
+deadline has passed. The merges of two records, and the searches for
+repeated events and names, also check once more before returning, so they
+never return a result after it. For them the deadline is what bounds a large
+record: they return within about one substructure's comparison of it, which a
+scale test holds to on one individual of 50,000 events or names. The calls that take no `Context` need a cap on the record's size, or on
 the input's.
 
 ## Sizing `io.LimitReader`

@@ -1,6 +1,7 @@
 package merge
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -65,18 +66,49 @@ type RecordFold struct {
 // A record with no raw Tags (a hand-built one), or one xrefs names that is
 // missing or neither an individual nor a family, has no groups; so does a
 // nil doc. doc is not modified.
+//
+// Each substructure is compared with each earlier one left, so the time is
+// quadratic in a record's events; RepeatedEventsContext bounds it.
 func RepeatedEvents(doc *gedcom.Document, xrefs ...string) []EventGroup {
-	if doc == nil {
-		return nil
-	}
+	groups, _ := RepeatedEventsContext(context.Background(), doc, xrefs...)
+	return groups
+}
+
+// RepeatedEventsContext is RepeatedEvents honoring ctx: it checks ctx before
+// each record and each level-1 substructure it compares, and once ctx is done
+// returns nil groups and an error wrapping ctx.Err(). A nil ctx is never
+// done.
+func RepeatedEventsContext(ctx context.Context, doc *gedcom.Document, xrefs ...string) ([]EventGroup, error) {
 	var groups []EventGroup
-	for _, r := range foldTargets(doc, eventScope, xrefs) {
-		_, repeats := foldEvents(doc.Header, r)
+	err := findRepeats(ctx, doc, eventScope, xrefs, foldEvents, func(xref string, members []Substructure) {
+		groups = append(groups, EventGroup{XRef: xref, Members: members})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return groups, nil
+}
+
+// findRepeats calls add with each group fold finds in each record of doc in
+// scope, only those xrefs names when it names any, in order. It checks ctx
+// as RepeatedEventsContext documents. doc is not modified.
+func findRepeats(ctx context.Context, doc *gedcom.Document, scope foldScope, xrefs []string, fold foldFunc, add func(xref string, members []Substructure)) error {
+	if doc == nil {
+		return cancelled(ctx)
+	}
+	for _, r := range foldTargets(doc, scope, xrefs) {
+		if err := cancelled(ctx); err != nil {
+			return err
+		}
+		_, repeats, err := fold(ctx, doc.Header, r)
+		if err != nil {
+			return err
+		}
 		for _, rep := range repeats {
-			groups = append(groups, EventGroup{XRef: r.XRef, Members: rep.members})
+			add(r.XRef, rep.members)
 		}
 	}
-	return groups
+	return cancelled(ctx)
 }
 
 // FoldRepeatedEvents returns a copy of doc with each group RepeatedEvents
@@ -101,25 +133,53 @@ func RepeatedEvents(doc *gedcom.Document, xrefs ...string) []EventGroup {
 // ErrInvalidMerge and gedcom.ErrUnknownXRef, and one that names a record
 // that is not an individual or a family, or has no raw Tags, returns one
 // wrapping ErrInvalidMerge.
+//
+// Each substructure is compared with each earlier one left, so the time is
+// quadratic in a record's events; FoldRepeatedEventsContext bounds it.
 func FoldRepeatedEvents(doc *gedcom.Document, xrefs ...string) (*gedcom.Document, *FoldReport, error) {
-	return foldRepeated(doc, eventScope, xrefs, foldEvents)
+	return FoldRepeatedEventsContext(context.Background(), doc, xrefs...)
 }
+
+// FoldRepeatedEventsContext is FoldRepeatedEvents honoring ctx: it checks ctx
+// before the fold starts, before each record copied or folded, before each
+// level-1 substructure compared, and once more before returning; once ctx is
+// done it returns a nil document and report and an error wrapping ctx.Err().
+// A nil ctx is never done.
+func FoldRepeatedEventsContext(ctx context.Context, doc *gedcom.Document, xrefs ...string) (*gedcom.Document, *FoldReport, error) {
+	return foldRepeated(ctx, doc, eventScope, xrefs, foldEvents)
+}
+
+// foldFunc folds the repeated substructures of one record, checking ctx
+// before each level-1 substructure (see foldRecord).
+type foldFunc func(ctx context.Context, header *gedcom.Header, r *gedcom.Record) ([]*node, []*repeat, error)
 
 // foldRepeated returns a copy of doc with each record in scope, only those
 // xrefs names when it names any, folded by fold, and the report of what it
-// folded, as FoldRepeatedEvents and FoldRepeatedNames do.
-func foldRepeated(doc *gedcom.Document, scope foldScope, xrefs []string, fold func(*gedcom.Header, *gedcom.Record) ([]*node, []*repeat)) (*gedcom.Document, *FoldReport, error) {
+// folded, as FoldRepeatedEventsContext and FoldRepeatedNamesContext do.
+func foldRepeated(ctx context.Context, doc *gedcom.Document, scope foldScope, xrefs []string, fold foldFunc) (*gedcom.Document, *FoldReport, error) {
 	if doc == nil {
 		return nil, nil, errmark.Mark(ErrNilDocument, errors.New("merge: doc is nil"))
+	}
+	if err := cancelled(ctx); err != nil {
+		return nil, nil, err
 	}
 	if err := checkFoldTargets(doc, scope, xrefs); err != nil {
 		return nil, nil, err
 	}
-	out := doc.Clone()
+	out, err := cloneDoc(ctx, doc)
+	if err != nil {
+		return nil, nil, err
+	}
 	report := &FoldReport{}
 	var changed []*gedcom.Record
 	for _, r := range foldTargets(out, scope, xrefs) {
-		kept, repeats := fold(out.Header, r)
+		if err := cancelled(ctx); err != nil {
+			return nil, nil, err
+		}
+		kept, repeats, err := fold(ctx, out.Header, r)
+		if err != nil {
+			return nil, nil, err
+		}
 		if len(repeats) == 0 {
 			continue
 		}
@@ -133,6 +193,10 @@ func foldRepeated(doc *gedcom.Document, scope foldScope, xrefs []string, fold fu
 		}
 	}
 	decoder.SyncEntities(&gedcom.Document{Header: out.Header, Records: changed})
+	// A deadline that passed during the last of the work is still an error.
+	if err := cancelled(ctx); err != nil {
+		return nil, nil, err
+	}
 	return out, report, nil
 }
 
@@ -219,20 +283,25 @@ type repeat struct {
 // foldEvents folds each level-1 substructure of r into the first earlier
 // one left that records the same event (folder.match, foldEvent), as
 // foldRecord does.
-func foldEvents(header *gedcom.Header, r *gedcom.Record) ([]*node, []*repeat) {
+func foldEvents(ctx context.Context, header *gedcom.Header, r *gedcom.Record) ([]*node, []*repeat, error) {
 	f := &folder{header: header, typ: r.Type}
-	return foldRecord(r, f.match, foldEvent)
+	return foldRecord(ctx, r, f.match, foldEvent)
 }
 
 // foldRecord folds each level-1 substructure of r into the first earlier
 // one left that match finds (its index in kept, or -1 for none), by fold,
 // and returns the substructures left and the groups folded, in order of
 // first member. Only the tree is changed: r's Tags and the tags in them are
-// not.
-func foldRecord(r *gedcom.Record, match func(kept []*node, n *node) int, fold func(k, d *node)) ([]*node, []*repeat) {
+// not. match compares a substructure with each one kept, so the cost is
+// quadratic in their number; ctx is checked before each substructure, and
+// once it is done foldRecord returns its error, wrapped.
+func foldRecord(ctx context.Context, r *gedcom.Record, match func(kept []*node, n *node) int, fold func(k, d *node)) ([]*node, []*repeat, error) {
 	var kept []*node
 	byInto := map[*node]*repeat{}
 	for _, n := range buildTree(r.Tags) {
+		if err := cancelled(ctx); err != nil {
+			return nil, nil, err
+		}
 		i := match(kept, n)
 		if i < 0 {
 			kept = append(kept, n)
@@ -252,5 +321,5 @@ func foldRecord(r *gedcom.Record, match func(kept []*node, n *node) int, fold fu
 			ordered = append(ordered, rep)
 		}
 	}
-	return kept, ordered
+	return kept, ordered, nil
 }
