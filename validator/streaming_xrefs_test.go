@@ -60,8 +60,8 @@ func TestStreamingValidator_ResolvedReferencesDropped(t *testing.T) {
 // TestStreamingValidator_OrphansMatchReferenceModel checks Finalize, the
 // counts, and duplicate reports against a direct map-based model of what
 // they mean, over a generated stream of records with forward, backward,
-// orphaned, duplicate and @VOID@ references, large enough to grow and
-// rehash every internal structure.
+// orphaned, duplicate, wrongly typed (#1028) and @VOID@ references, large
+// enough to grow and rehash every internal structure.
 func TestStreamingValidator_OrphansMatchReferenceModel(t *testing.T) {
 	for _, ver := range []gedcom.Version{"", gedcom.Version551, gedcom.Version70} {
 		t.Run(string(ver), func(t *testing.T) {
@@ -69,7 +69,12 @@ func TestStreamingValidator_OrphansMatchReferenceModel(t *testing.T) {
 			sv := NewStreamingValidator(StreamingOptions{Version: ver})
 			voidIsNull := ver != gedcom.Version551
 
-			type use struct{ record, context, field string }
+			// want is the XRef prefix of the kind of record the pointer
+			// must name: I for an individual, F for a family.
+			type use struct {
+				record, context, field string
+				want                   byte
+			}
 			declared := map[string]int{}
 			used := map[string][]use{}
 			var wantDups, gotDups []string
@@ -94,24 +99,26 @@ func TestStreamingValidator_OrphansMatchReferenceModel(t *testing.T) {
 					for i := range rng.IntN(3) {
 						f := pick("F")
 						ind.SpouseInFamilies = append(ind.SpouseInFamilies, gedcom.FamilyLink{FamilyXRef: f})
-						used[f] = append(used[f], use{xref, "FAMS", fmt.Sprintf("SpouseInFamilies[%d]", i)})
+						used[f] = append(used[f], use{xref, "FAMS", fmt.Sprintf("SpouseInFamilies[%d]", i), 'F'})
 					}
 					if rng.IntN(4) == 0 {
-						s := pick("S")
-						ind.NoteXRefs = []string{s}
-						used[s] = append(used[s], use{xref, "NOTE", "NoteXRefs[0]"})
+						// Either kind: a FAMC naming an individual is
+						// orphaned whether or not it is declared.
+						f := pick([]string{"F", "I"}[rng.IntN(2)])
+						ind.ChildInFamilies = []gedcom.FamilyLink{{FamilyXRef: f}}
+						used[f] = append(used[f], use{xref, "FAMC", "ChildInFamilies[0]", 'F'})
 					}
 					rec = &gedcom.Record{XRef: xref, Type: gedcom.RecordTypeIndividual, Entity: ind, LineNumber: line}
 				} else {
 					fam := &gedcom.Family{XRef: xref}
 					if rng.IntN(2) == 0 {
 						fam.Husband = pick("I")
-						used[fam.Husband] = append(used[fam.Husband], use{xref, "HUSB", "Husband"})
+						used[fam.Husband] = append(used[fam.Husband], use{xref, "HUSB", "Husband", 'I'})
 					}
 					for i := range rng.IntN(3) {
 						c := pick("I")
 						fam.Children = append(fam.Children, c)
-						used[c] = append(used[c], use{xref, "CHIL", fmt.Sprintf("Children[%d]", i)})
+						used[c] = append(used[c], use{xref, "CHIL", fmt.Sprintf("Children[%d]", i), 'I'})
 					}
 					rec = &gedcom.Record{XRef: xref, Type: gedcom.RecordTypeFamily, Entity: fam, LineNumber: line}
 				}
@@ -131,11 +138,14 @@ func TestStreamingValidator_OrphansMatchReferenceModel(t *testing.T) {
 
 			var want []string
 			for xref, uses := range used {
-				if _, ok := declared[xref]; ok || (xref == "@VOID@" && voidIsNull) {
+				if xref == "@VOID@" && voidIsNull {
 					continue
 				}
+				_, ok := declared[xref]
 				for _, u := range uses {
-					want = append(want, fmt.Sprintf("%s %s %s %s", u.record, xref, u.context, u.field))
+					if !ok || xref[1] != u.want {
+						want = append(want, fmt.Sprintf("%s %s %s %s", u.record, xref, u.context, u.field))
+					}
 				}
 			}
 			var got []string

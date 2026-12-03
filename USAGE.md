@@ -1497,8 +1497,10 @@ if sv != nil {
 }
 ```
 
-Only individuals and families are checked in full, and checks that need the
-whole document (duplicate detection, parent-child date logic) do not run; use
+For the checks it runs -- dates, pointers, duplicate XRefs and the date logic
+of each individual alone -- it reports what `ValidateAll` reports on the same
+file. Checks that need the whole document (the header, duplicate detection,
+date logic across records, unreciprocated family links) do not run; use
 `ValidateAll` when the document fits in memory. See
 [Streaming Validator](FEATURES.md#streaming-validator) in FEATURES.md and
 [When to Use Streaming APIs](docs/guides/performance.md#when-to-use-streaming-apis).

@@ -2273,19 +2273,20 @@ for raw, err := range parser.Records(charset.NewReader(file)) {
     if err != nil {
         return err
     }
-    for _, issue := range v.ValidateRecord(record) { // Immediate issues (date logic, structure)
+    for _, issue := range v.ValidateRecord(record) { // Immediate issues (dates, date logic, duplicate XRefs)
         fmt.Printf("[%s] %s\n", issue.Severity, issue.Message)
     }
 }
 
 // Check cross-references after all records processed
-finalIssues := v.Finalize()  // Orphaned reference detection
+finalIssues := v.Finalize()  // Pointers that name no record
 ```
 
-`ValidateRecord` reads the record's typed `Entity`. The streaming parsers yield
-raw lines only, so decode each record with `decoder.DecodeRecord` first (see
-[Typed Records](#typed-records)): a record holding only raw `Tags` is
-registered as declared and has its `DATE` lines checked, but nothing else in it is checked.
+`ValidateRecord` reads the record's typed `Entity` and its raw `Tags`. The
+streaming parsers yield raw lines only, so decode each record with
+`decoder.DecodeRecord` first (see [Typed Records](#typed-records)): a record
+holding only raw `Tags` has its `DATE` lines and raw pointers checked, but no
+typed pointers or date logic.
 
 Set `StreamingOptions.Version` to the document's GEDCOM version: the streaming
 validator never sees the header, and `Finalize` needs it to treat `@VOID@` as
@@ -2293,10 +2294,19 @@ the 7.0 null pointer (never orphaned) or as a 5.5/5.5.1 identifier that must be
 declared. Left empty, `@VOID@` is taken as the null pointer.
 
 **Two-Phase Validation**:
-- **Immediate**: Date logic errors (death before birth), `INVALID_DATE` on every record type (as `ValidateAll` reports it), and `DATE_CASE`, `DATE_LEADING_ZERO` and `DATE_V5_FORM` when `Version` is 7.0, structural issues detected per-record
-- **Deferred**: Cross-reference validation (orphaned FAMC, FAMS, HUSB, WIFE, CHIL, SOUR, ASSO, REPO, NOTE) in `Finalize()`. Note pointers are checked on individual, family and source records and on every typed structure below them that carries notes -- names, events, attributes, source citations, LDS ordinances, change and creation dates, FAMC/FAMS links, ASSO, OBJE links, PLAC and REPO links; `Details["field"]` locates each (e.g. `Events[0].PlaceDetail.NoteXRefs[0]`)
+- **Immediate**: `DUPLICATE_XREF`, `DUPLICATE_HEAD` and `CONTENT_AFTER_TRLR`; `INVALID_DATE` on every record type, and `DATE_CASE`, `DATE_LEADING_ZERO` and `DATE_V5_FORM` when `Version` is 7.0; and on an individual the date logic of that individual alone, `DEATH_BEFORE_BIRTH` and `IMPOSSIBLE_AGE`
+- **Deferred**: in `Finalize()`, each typed `FAMC`, `FAMS`, `SOUR` (on an individual), `HUSB`, `WIFE` and `CHIL` that names no record of the kind it must, under its `ORPHANED_*` code, and every other pointer in the raw `Tags` that names no record, as `BROKEN_XREF`, each with the line of the pointer; then `MISSING_TRLR` and `MISSING_HEAD`
 
-**Note**: Parent-child date logic checks (child born before parent) require a complete document and are not supported in streaming mode.
+For these checks the streaming validator reports what `ValidateAll` reports on
+the same file: the same code for the same record and line, which a test holds
+over every testdata file. The rest of `ValidateAll` needs the whole document or
+is not a per-record conformance check, and does not run in streaming mode: the
+header and encoding checks (`MISSING_SUBM`, `INVALID_ENCODING_FOR_VERSION`,
+`BANNED_CONTROL_CHARACTER`), date logic across records (`CHILD_BEFORE_PARENT`,
+`MARRIAGE_BEFORE_BIRTH`, `UNREASONABLE_PARENT_AGE`), the `UNRECIPROCATED_*`
+codes, `MISSING_NAME`, `EMPTY_FAMILY`, `XREF_TOO_LONG`,
+`OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, duplicate detection and the opt-in
+checks.
 
 **Memory**: O(declared XRefs) not O(records) - keeps each declared XRef once, compactly, and only the references to XRefs not yet declared; a reference to a record already seen is checked and dropped. About 136 MB peak RSS for a 1.5 M-record file (see `docs/guides/performance.md`).
 

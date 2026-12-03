@@ -100,16 +100,7 @@ func (v *ReferenceValidator) checkIndividualReferences(doc *gedcom.Document, rec
 			continue
 		}
 		if doc.GetFamily(link.FamilyXRef) == nil {
-			issue := NewIssue(
-				SeverityError,
-				CodeOrphanedFAMC,
-				fmt.Sprintf("FAMC reference to non-existent family %s", link.FamilyXRef),
-				ind.XRef,
-			).WithRelatedXRef(link.FamilyXRef).
-				WithLineNumber(lines.next("FAMC", link.FamilyXRef)).
-				WithDetail("reference_type", string(RefTypeFAMC)).
-				WithDetail("field", fmt.Sprintf("ChildInFamilies[%d]", i))
-			issues = append(issues, issue)
+			issues = append(issues, orphaned(RefTypeFAMC, ind.XRef, link.FamilyXRef, lines.next("FAMC", link.FamilyXRef), fmt.Sprintf("ChildInFamilies[%d]", i)))
 		} else if fam := doc.GetFamily(link.FamilyXRef); !children.childIn(ind, fam) {
 			issues = append(issues, unreciprocated(CodeUnreciprocatedFAMC, RefTypeFAMC,
 				fmt.Sprintf("FAMC to family %s, which does not name %s as CHIL", link.FamilyXRef, ind.XRef),
@@ -123,16 +114,7 @@ func (v *ReferenceValidator) checkIndividualReferences(doc *gedcom.Document, rec
 			continue
 		}
 		if doc.GetFamily(link.FamilyXRef) == nil {
-			issue := NewIssue(
-				SeverityError,
-				CodeOrphanedFAMS,
-				fmt.Sprintf("FAMS reference to non-existent family %s", link.FamilyXRef),
-				ind.XRef,
-			).WithRelatedXRef(link.FamilyXRef).
-				WithLineNumber(lines.next("FAMS", link.FamilyXRef)).
-				WithDetail("reference_type", string(RefTypeFAMS)).
-				WithDetail("field", fmt.Sprintf("SpouseInFamilies[%d]", i))
-			issues = append(issues, issue)
+			issues = append(issues, orphaned(RefTypeFAMS, ind.XRef, link.FamilyXRef, lines.next("FAMS", link.FamilyXRef), fmt.Sprintf("SpouseInFamilies[%d]", i)))
 		} else if fam := doc.GetFamily(link.FamilyXRef); !ind.IsSpouseIn(fam) {
 			issues = append(issues, unreciprocated(CodeUnreciprocatedFAMS, RefTypeFAMS,
 				fmt.Sprintf("FAMS to family %s, which does not name %s as HUSB or WIFE", link.FamilyXRef, ind.XRef),
@@ -146,16 +128,7 @@ func (v *ReferenceValidator) checkIndividualReferences(doc *gedcom.Document, rec
 			continue
 		}
 		if doc.GetSource(citation.SourceXRef) == nil {
-			issue := NewIssue(
-				SeverityError,
-				CodeOrphanedSOUR,
-				fmt.Sprintf("SOUR reference to non-existent source %s", citation.SourceXRef),
-				ind.XRef,
-			).WithRelatedXRef(citation.SourceXRef).
-				WithLineNumber(lines.next("SOUR", citation.SourceXRef)).
-				WithDetail("reference_type", string(RefTypeSOUR)).
-				WithDetail("field", fmt.Sprintf("SourceCitations[%d]", i))
-			issues = append(issues, issue)
+			issues = append(issues, orphaned(RefTypeSOUR, ind.XRef, citation.SourceXRef, lines.next("SOUR", citation.SourceXRef), fmt.Sprintf("SourceCitations[%d]", i)))
 		}
 	}
 
@@ -171,16 +144,7 @@ func (v *ReferenceValidator) checkFamilyReferences(doc *gedcom.Document, record 
 	// Check HUSB reference
 	if !skipReference(doc, fam.Husband) {
 		if doc.GetIndividual(fam.Husband) == nil {
-			issue := NewIssue(
-				SeverityError,
-				CodeOrphanedHUSB,
-				fmt.Sprintf("HUSB reference to non-existent individual %s", fam.Husband),
-				fam.XRef,
-			).WithRelatedXRef(fam.Husband).
-				WithLineNumber(lines.next("HUSB", fam.Husband)).
-				WithDetail("reference_type", string(RefTypeHUSB)).
-				WithDetail("field", "Husband")
-			issues = append(issues, issue)
+			issues = append(issues, orphaned(RefTypeHUSB, fam.XRef, fam.Husband, lines.next("HUSB", fam.Husband), "Husband"))
 		} else if ind := doc.GetIndividual(fam.Husband); !ind.IsSpouseIn(fam) {
 			issues = append(issues, unreciprocated(CodeUnreciprocatedHUSB, RefTypeHUSB,
 				fmt.Sprintf("HUSB %s in family %s has no FAMS to the family", fam.Husband, fam.XRef),
@@ -191,16 +155,7 @@ func (v *ReferenceValidator) checkFamilyReferences(doc *gedcom.Document, record 
 	// Check WIFE reference
 	if !skipReference(doc, fam.Wife) {
 		if doc.GetIndividual(fam.Wife) == nil {
-			issue := NewIssue(
-				SeverityError,
-				CodeOrphanedWIFE,
-				fmt.Sprintf("WIFE reference to non-existent individual %s", fam.Wife),
-				fam.XRef,
-			).WithRelatedXRef(fam.Wife).
-				WithLineNumber(lines.next("WIFE", fam.Wife)).
-				WithDetail("reference_type", string(RefTypeWIFE)).
-				WithDetail("field", "Wife")
-			issues = append(issues, issue)
+			issues = append(issues, orphaned(RefTypeWIFE, fam.XRef, fam.Wife, lines.next("WIFE", fam.Wife), "Wife"))
 		} else if ind := doc.GetIndividual(fam.Wife); !ind.IsSpouseIn(fam) {
 			issues = append(issues, unreciprocated(CodeUnreciprocatedWIFE, RefTypeWIFE,
 				fmt.Sprintf("WIFE %s in family %s has no FAMS to the family", fam.Wife, fam.XRef),
@@ -214,16 +169,7 @@ func (v *ReferenceValidator) checkFamilyReferences(doc *gedcom.Document, record 
 			continue
 		}
 		if doc.GetIndividual(childXRef) == nil {
-			issue := NewIssue(
-				SeverityError,
-				CodeOrphanedCHIL,
-				fmt.Sprintf("CHIL reference to non-existent individual %s", childXRef),
-				fam.XRef,
-			).WithRelatedXRef(childXRef).
-				WithLineNumber(lines.next("CHIL", childXRef)).
-				WithDetail("reference_type", string(RefTypeCHIL)).
-				WithDetail("field", fmt.Sprintf("Children[%d]", i))
-			issues = append(issues, issue)
+			issues = append(issues, orphaned(RefTypeCHIL, fam.XRef, childXRef, lines.next("CHIL", childXRef), fmt.Sprintf("Children[%d]", i)))
 		} else if ind := doc.GetIndividual(childXRef); !hasFAMC(ind, fam) {
 			issues = append(issues, unreciprocated(CodeUnreciprocatedCHIL, RefTypeCHIL,
 				fmt.Sprintf("CHIL %s in family %s has no FAMC to the family", childXRef, fam.XRef),
@@ -273,6 +219,34 @@ func hasFAMC(ind *gedcom.Individual, fam *gedcom.Family) bool {
 	return false
 }
 
+// orphanedCodes maps each typed reference type to the code its orphaned
+// pointer is reported under and the kind of record it must name, as a word
+// for the message and as the StreamingValidator tracks it.
+var orphanedCodes = map[ReferenceType]struct {
+	code, target string
+	want         recordKind
+}{
+	RefTypeFAMC: {CodeOrphanedFAMC, "family", kindFamily},
+	RefTypeFAMS: {CodeOrphanedFAMS, "family", kindFamily},
+	RefTypeHUSB: {CodeOrphanedHUSB, "individual", kindIndividual},
+	RefTypeWIFE: {CodeOrphanedWIFE, "individual", kindIndividual},
+	RefTypeCHIL: {CodeOrphanedCHIL, "individual", kindIndividual},
+	RefTypeSOUR: {CodeOrphanedSOUR, "source", kindSource},
+}
+
+// orphaned builds the error for a typed pointer of refType, at line in the
+// record recordXRef, that names no record of the kind it must: the issue
+// [Validator.ValidateAll] and [StreamingValidator.Finalize] both report.
+func orphaned(refType ReferenceType, recordXRef, xref string, line int, field string) Issue {
+	c := orphanedCodes[refType]
+	return NewIssue(SeverityError, c.code,
+		fmt.Sprintf("%s reference to non-existent %s %s", refType, c.target, xref), recordXRef).
+		WithRelatedXRef(xref).
+		WithLineNumber(line).
+		WithDetail("reference_type", string(refType)).
+		WithDetail("field", field)
+}
+
 // unreciprocated builds the warning for a family link only one side records.
 // Whichever side holds the pointer, the issue names the individual as its
 // record and the family as the related record, so one one-way link reads the
@@ -307,7 +281,7 @@ type pointerLines struct {
 // entity was decoded from, which must be non-nil. Do not look the record up by
 // XRef: with duplicate XRefs, doc.XRefMap holds only the first one.
 func newPointerLines(record *gedcom.Record) *pointerLines {
-	return &pointerLines{record: record, seen: map[string]int{}}
+	return &pointerLines{record: record}
 }
 
 // next returns the line number of the next unmatched level-1 tag named tag
@@ -315,6 +289,9 @@ func newPointerLines(record *gedcom.Record) *pointerLines {
 // same child) each get their own line. It returns 0 when the record has no
 // such raw tag, as for an entity built in code.
 func (p *pointerLines) next(tag, xref string) int {
+	if p.seen == nil {
+		p.seen = map[string]int{}
+	}
 	key := tag + "\x00" + xref
 	skip := p.seen[key]
 	p.seen[key]++

@@ -29,7 +29,7 @@ func (s *fileStructure) check(record *gedcom.Record) []Issue {
 	if s.sawTrlr && !s.afterReported {
 		issues = append(issues, s.afterTRLR(record.LineNumber, record.XRef))
 	}
-	if record.XRef != "" {
+	if !isFileStructure(record) {
 		return issues
 	}
 	switch record.Type {
@@ -75,4 +75,11 @@ func (s *fileStructure) finish() []Issue {
 			"no 0 HEAD record: the file has no header, so it declares no GEDCOM version", "")}
 	}
 	return nil
+}
+
+// isFileStructure reports whether record is the file's HEAD or TRLR, which a
+// decoded Document keeps outside Records: one with no XRef, as in the
+// decoder.
+func isFileStructure(record *gedcom.Record) bool {
+	return record.XRef == "" && (record.Type == "HEAD" || record.Type == "TRLR")
 }

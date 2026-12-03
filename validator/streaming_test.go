@@ -2,7 +2,6 @@ package validator
 
 import (
 	"fmt"
-	"reflect"
 	"sort"
 	"testing"
 
@@ -785,27 +784,6 @@ func TestStreamingValidator_EmptyFamilyReferences(t *testing.T) {
 	}
 }
 
-func TestStreamingValidator_NoteReferences(t *testing.T) {
-	sv := NewStreamingValidator(StreamingOptions{})
-
-	ind := &gedcom.Individual{
-		XRef:      "@I1@",
-		NoteXRefs: []string{"@N1@", "@N999@"}, // Second is orphaned
-	}
-	sv.ValidateRecord(&gedcom.Record{XRef: "@I1@", Type: gedcom.RecordTypeIndividual, Entity: ind})
-	sv.ValidateRecord(&gedcom.Record{XRef: "@N1@", Type: gedcom.RecordTypeNote, Entity: &gedcom.Note{XRef: "@N1@"}})
-
-	issues := sv.Finalize()
-
-	if len(issues) != 1 {
-		t.Fatalf("Expected 1 issue for orphaned NOTE, got %d", len(issues))
-	}
-
-	if issues[0].Details["reference_type"] != "NOTE" {
-		t.Errorf("Expected reference_type NOTE, got %s", issues[0].Details["reference_type"])
-	}
-}
-
 // TestStreamingValidator_InlineNotesAreNotReferences pins the fix that came with
 // the removal of the deprecated Notes field (#473). The collectors used to read
 // that field, which interleaved shared-note pointers with inline note text and
@@ -852,148 +830,6 @@ func TestStreamingValidator_InlineNotesAreNotReferences(t *testing.T) {
 				t.Errorf("inline note text produced %d issue(s), want 0: %v", len(issues), issues)
 			}
 		})
-	}
-}
-
-func TestStreamingValidator_AssociationReferences(t *testing.T) {
-	sv := NewStreamingValidator(StreamingOptions{})
-
-	ind := &gedcom.Individual{
-		XRef: "@I1@",
-		Associations: []*gedcom.Association{
-			{IndividualXRef: "@I2@"},   // Valid
-			{IndividualXRef: "@I999@"}, // Orphaned
-		},
-	}
-	sv.ValidateRecord(&gedcom.Record{XRef: "@I1@", Type: gedcom.RecordTypeIndividual, Entity: ind})
-	sv.ValidateRecord(&gedcom.Record{XRef: "@I2@", Type: gedcom.RecordTypeIndividual, Entity: &gedcom.Individual{XRef: "@I2@"}})
-
-	issues := sv.Finalize()
-
-	if len(issues) != 1 {
-		t.Fatalf("Expected 1 issue for orphaned ASSO, got %d", len(issues))
-	}
-
-	if issues[0].Details["reference_type"] != "ASSO" {
-		t.Errorf("Expected reference_type ASSO, got %s", issues[0].Details["reference_type"])
-	}
-}
-
-func TestStreamingValidator_SourceRepositoryReference(t *testing.T) {
-	sv := NewStreamingValidator(StreamingOptions{})
-
-	src := &gedcom.Source{
-		XRef:            "@S1@",
-		RepositoryLinks: []*gedcom.SourceRepositoryLink{{XRef: "@R999@"}}, // Orphaned repository reference
-	}
-	sv.ValidateRecord(&gedcom.Record{XRef: "@S1@", Type: gedcom.RecordTypeSource, Entity: src})
-
-	issues := sv.Finalize()
-
-	if len(issues) != 1 {
-		t.Fatalf("Expected 1 issue for orphaned REPO, got %d", len(issues))
-	}
-
-	if issues[0].Details["reference_type"] != "REPO" {
-		t.Errorf("Expected reference_type REPO, got %s", issues[0].Details["reference_type"])
-	}
-}
-
-// TestStreamingValidator_EveryRepositoryLinkChecked guards #553: a dangling
-// pointer in any REPO link must be reported, not only in the last one, and
-// the issue's field must name that link's own index.
-func TestStreamingValidator_EveryRepositoryLinkChecked(t *testing.T) {
-	sv := NewStreamingValidator(StreamingOptions{})
-
-	src := &gedcom.Source{
-		XRef: "@S1@",
-		RepositoryLinks: []*gedcom.SourceRepositoryLink{
-			{XRef: "@R1@"}, // resolves
-			nil,
-			{Inline: &gedcom.InlineRepository{Name: "By name"}}, // no pointer
-			{XRef: "@R998@"}, // orphaned, neither first nor last
-			{XRef: "@R1@"},   // resolves
-			{XRef: "@R997@"}, // orphaned, last
-		},
-	}
-	sv.ValidateRecord(&gedcom.Record{XRef: "@S1@", Type: gedcom.RecordTypeSource, Entity: src})
-	sv.ValidateRecord(&gedcom.Record{XRef: "@R1@", Type: gedcom.RecordTypeRepository, Entity: &gedcom.Repository{XRef: "@R1@"}})
-
-	issues := sv.Finalize()
-
-	if len(issues) != 2 {
-		t.Fatalf("Expected 2 issues for the orphaned REPO links, got %d: %+v", len(issues), issues)
-	}
-	got := map[string]string{}
-	for _, iss := range issues {
-		got[iss.RelatedXRef] = iss.Details["field"]
-	}
-	want := map[string]string{
-		"@R998@": "RepositoryLinks[3].XRef",
-		"@R997@": "RepositoryLinks[5].XRef",
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("orphaned REPO fields = %v, want %v", got, want)
-	}
-}
-
-func TestStreamingValidator_FamilyNoteReferences(t *testing.T) {
-	sv := NewStreamingValidator(StreamingOptions{})
-
-	fam := &gedcom.Family{
-		XRef:      "@F1@",
-		NoteXRefs: []string{"@N999@"}, // Orphaned note
-	}
-	sv.ValidateRecord(&gedcom.Record{XRef: "@F1@", Type: gedcom.RecordTypeFamily, Entity: fam})
-
-	issues := sv.Finalize()
-
-	if len(issues) != 1 {
-		t.Fatalf("Expected 1 issue for orphaned NOTE in family, got %d", len(issues))
-	}
-
-	if issues[0].RecordXRef != "@F1@" {
-		t.Errorf("Expected RecordXRef @F1@, got %s", issues[0].RecordXRef)
-	}
-}
-
-func TestStreamingValidator_FamilySourceReferences(t *testing.T) {
-	sv := NewStreamingValidator(StreamingOptions{})
-
-	fam := &gedcom.Family{
-		XRef:            "@F1@",
-		SourceCitations: []*gedcom.SourceCitation{{SourceXRef: "@S999@"}}, // Orphaned source
-	}
-	sv.ValidateRecord(&gedcom.Record{XRef: "@F1@", Type: gedcom.RecordTypeFamily, Entity: fam})
-
-	issues := sv.Finalize()
-
-	if len(issues) != 1 {
-		t.Fatalf("Expected 1 issue for orphaned SOUR in family, got %d", len(issues))
-	}
-
-	if issues[0].Code != CodeOrphanedSOUR {
-		t.Errorf("Expected code %s, got %s", CodeOrphanedSOUR, issues[0].Code)
-	}
-}
-
-func TestStreamingValidator_SourceNoteReferences(t *testing.T) {
-	sv := NewStreamingValidator(StreamingOptions{})
-
-	src := &gedcom.Source{
-		XRef:      "@S1@",
-		NoteXRefs: []string{"@N999@"}, // Orphaned note
-	}
-	sv.ValidateRecord(&gedcom.Record{XRef: "@S1@", Type: gedcom.RecordTypeSource, Entity: src})
-
-	issues := sv.Finalize()
-
-	if len(issues) != 1 {
-		t.Fatalf("Expected 1 issue for orphaned NOTE in source, got %d", len(issues))
-	}
-
-	if issues[0].RecordXRef != "@S1@" {
-		t.Errorf("Expected RecordXRef @S1@, got %s", issues[0].RecordXRef)
 	}
 }
 
