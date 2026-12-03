@@ -94,10 +94,10 @@ func TestDowngradeDropsVoidPointers(t *testing.T) {
 			want := []string{
 				"Header > SUBM=SUBM @VOID@",
 				"Individual @I1@ > FAMC=FAMC @VOID@",
+				"Individual @I1@ > BIRT > SOUR=SOUR @VOID@",
 				"Individual @I1@ > SNOTE=SNOTE @VOID@",
-				"Individual @I1@ > SOUR=SOUR @VOID@",
-				"Family @F1@ > CHIL=CHIL @VOID@",
 				"Family @F1@ > WIFE=WIFE @VOID@",
+				"Family @F1@ > CHIL=CHIL @VOID@",
 				"Source @S1@ > REPO=REPO @VOID@",
 			}
 			if strings.Join(dropped, "\n") != strings.Join(want, "\n") {

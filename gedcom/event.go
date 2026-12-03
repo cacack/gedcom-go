@@ -102,14 +102,20 @@ type PlaceDetail struct {
 
 	// Translations are the place name in other languages or scripts (TRAN,
 	// GEDCOM 7.0), in file order. Written only for 7.0 output.
+	// converter.Convert to 7.0 appends each Phonetic or Romanized variation
+	// whose Type names a language.
 	Translations []*PlaceTranslation `json:",omitempty"`
 
 	// Phonetic are phonetic variations of the place name (FONE, GEDCOM
-	// 5.5.1), in file order. Written only for 5.5.1 output.
+	// 5.5.1), in file order. Written only for 5.5.1 output;
+	// converter.Convert to 7.0 or 5.5 clears them (to 7.0, moving each whose
+	// Type names a language to Translations).
 	Phonetic []*PlaceVariation `json:",omitempty"`
 
 	// Romanized are romanized variations of the place name (ROMN, GEDCOM
-	// 5.5.1), in file order. Written only for 5.5.1 output.
+	// 5.5.1), in file order. Written only for 5.5.1 output;
+	// converter.Convert to 7.0 or 5.5 clears them (to 7.0, moving each whose
+	// Type names a language to Translations).
 	Romanized []*PlaceVariation `json:",omitempty"`
 
 	// Coordinates are optional geographic coordinates (MAP/LATI/LONG)

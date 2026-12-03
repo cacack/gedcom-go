@@ -1360,7 +1360,8 @@ updated by edits, and is never read by the encoder, so output is unchanged.
   written for 7.0 output only
 - Phonetic and romanized variations (GEDCOM 5.5.1 `FONE` and `ROMN` with
   their `TYPE`, `PlaceDetail.Phonetic` and `PlaceDetail.Romanized`), written
-  for 5.5.1 output only and removed by a conversion to 7.0 or 5.5
+  for 5.5.1 output only; a conversion to 7.0 maps each whose `TYPE` names a
+  language to a `TRAN` and removes the rest, a conversion to 5.5 removes them
 - Place notes
 
 ### Place Name Accessors
@@ -1571,8 +1572,10 @@ for _, v := range name.Romanized {
 `NameVariation` carries `Value`, `Type` and the six name pieces (`Given`,
 `Surname`, `Prefix`, `Suffix`, `Nickname`, `SurnamePrefix`). `NOTE` and `SOUR`
 beneath a variation are kept in `Record.Tags` only. The encoder writes the
-typed variations only for 5.5.1 output, and `converter.Convert` to 7.0 or 5.5
-removes them and reports the loss.
+typed variations only for 5.5.1 output. `converter.Convert` to 7.0 turns each
+whose `TYPE` names a language into a `TRAN` with that `LANG` (`romaji` becomes
+`ja-Latn`; see the [converter guide](docs/guides/converter.md#name-variations-fone-romn)),
+and removes the rest with a data-loss report; to 5.5 it removes them all.
 
 ## Pedigree (PEDI) Support
 
@@ -2491,7 +2494,7 @@ Bidirectional conversion between GEDCOM versions with transformation tracking.
 ### Features
 
 - **Transformation tracking**: Every change recorded in `ConversionReport`
-- **Data loss reporting**: Identifies features lost during downgrades
+- **Data loss reporting**: Every structure a conversion removes as data loss is a `Dropped` note at its full path, carrying the removed lines (`ConversionNote.Removed.Lines`); `DataLoss` summarizes them by feature and also names losses within a value, which remove no structure
 - **Post-conversion validation**: Optional validation of converted document
 - **Non-destructive**: Original document unchanged (deep copy)
 - **Strict mode**: Fail on any data loss with `StrictDataLoss` option
@@ -2515,7 +2518,8 @@ Bidirectional conversion between GEDCOM versions with transformation tracking.
 | 7.0-only tags removed | Downgrade from 7.0 | `EXID`, `TRAN`, `PHRASE` and `CREA` are removed from `Record.Tags` with their subordinates, and from the typed entity's record-level fields, and reported as data loss |
 | `RESN` values | Both | Restriction keywords at any level are upper-cased for 7.0 and lower-cased for 5.x (`RESTRICTION_VALUES_MAPPED`); a 7.0 list downgrades to its most protective keyword (privacy, confidential, locked), the rest reported as data loss |
 | `UID` ↔ `_UID` | Both | `_UID`, the extension every 5.5.x desktop producer writes for the identifier 7.0 standardised as `UID`, is renamed to `UID` on an upgrade wherever 7.0 defines `UID` (level 1 of a record, level 2 under an event or attribute) and `UID` to `_UID` at any level on a downgrade (`UID_FROM_VENDOR_TAG`, `UID_TO_VENDOR_TAG`); neither is data loss |
-| `FONE`/`ROMN` removed | To 7.0 or 5.5 | 5.5.1 phonetic and romanized variations are removed from `Record.Tags` with their subordinates (under `NAME` or `PLAC`), and from `PersonalName.Phonetic`/`Romanized` and `PlaceDetail.Phonetic`/`Romanized`, and reported as data loss; they are not mapped to 7.0 `TRAN` |
+| `FONE`/`ROMN` → `TRAN` | To 7.0 | A 5.5.1 phonetic or romanized variation under an individual's `NAME` or a `PLAC` whose `TYPE` names a language (`hangul`, `kana`, `pinyin`, `romaji`, `wadegiles`) becomes a `TRAN` with the matching `LANG`, keeping its name pieces, in `Record.Tags` and the typed `Transliterations`/`Translations` (`NAME_VARIATION_TO_TRAN`, a `Normalized` note each); a `NOTE` or `SOUR` beneath it is dropped and reported |
+| `FONE`/`ROMN` removed | To 7.0 or 5.5 | Every other variation (to 7.0: a user-defined or missing `TYPE`, or no `TRAN` at that place; to 5.5: all) is removed from `Record.Tags` with its subordinates, and from `PersonalName.Phonetic`/`Romanized` and `PlaceDetail.Phonetic`/`Romanized`, and reported as data loss, a `Dropped` note per occurrence |
 | `@` escaping | 5.5/5.5.1 ↔ 7.0 | Every raw text value (`Tags`, a record's level-0 value) is re-escaped from the source version's `@` rule to the target's, so it reads as the same text: 5.x `a@@b` becomes 7.0 `a@b` and back, and a leading `@@` stays doubled. Pointers and 5.x escape sequences (`@#DROMAN@`) are left as they are (`AT_SIGN_REESCAPED`) |
 | `@VOID@` pointers removed | Downgrade from 7.0 | 5.x has no null pointer, so each structure whose pointer is `@VOID@` (`FAMC`, `CHIL`, `SOUR` citation, `SNOTE`, ...) is removed with its subordinates from `Tags` and the typed entity; `HUSB`, `WIFE`, LDS `FAMC` and header `SUBM` fields are cleared. Reported as data loss |
 | `_FREL`/`_MREL` → `FAMC.PEDI` | Upgrade | A child's `FAMC` gains the `PEDI` (`adopted`, `foster`, `sealing`) that every relationship the family's parents have agrees on, when that is not birth; reported as `PEDIGREE_FROM_VENDOR_TAG` |
@@ -2529,7 +2533,7 @@ Bidirectional conversion between GEDCOM versions with transformation tracking.
 | Inline media links → `OBJE` records | Upgrade to 7.0 | A pointer-less `OBJE` link carrying its `FILE` becomes a new `OBJE` record and a pointer to it (`INLINE_OBJE_TO_RECORD`) |
 | Inline source citations → `SOUR` records | Upgrade to 7.0 | A `SOUR <description>` citation points to a new `SOUR` record whose `NOTE` is the description, its `TEXT` moved under `DATA` (`INLINE_SOUR_TO_RECORD`); an empty `SOUR` points to `@VOID@` (`EMPTY_SOUR_TO_VOID`) |
 | `OBJE` records → inline media links | Downgrade to 5.5 | 5.5's `OBJE` record has no `FILE`, so each pointer to a 7.0 record becomes one inline link per `FILE` with its `FORM`, `TITL` and the record's `NOTE`s, and the record is removed; what a link cannot hold is reported (`OBJE_RECORD_TO_INLINE`) |
-| `AFN`/`RFN`/`RIN` → `EXID` | Upgrade to 7.0 | Each becomes an `EXID` with its registered `TYPE` URI (`https://gedcom.io/terms/v7/AFN`, `RIN#<HEAD.SOUR>`, `RFN#<resource>`) (`IDENTIFIER_TO_EXID`) |
+| `AFN`/`RFN`/`RIN` ↔ `EXID` | Both | Each becomes an `EXID` with its registered `TYPE` URI (`https://gedcom.io/terms/v7/AFN`, `RIN#<HEAD.SOUR>`, `RFN#<resource>`) on an upgrade (`IDENTIFIER_TO_EXID`), and such an `EXID` becomes its tag again on a downgrade where the 5.x record defines it (`EXID_TO_IDENTIFIER`), so the identifiers round-trip; any other `EXID` is still dropped |
 | `LANG` names ↔ BCP 47 | Both | `HEAD.LANG` and `SUBM.LANG` map between 5.x language names and BCP 47 tags (`English` ↔ `en`); a lossy or unknown mapping is an `Approximated` note |
 | Required 5.x header | Downgrade from 7.0 | `HEAD.SOUR` (`gedcom-go`) and `HEAD.SUBM` added when missing, with a `SUBM` record (`NAME Unknown`) when the document has none |
 

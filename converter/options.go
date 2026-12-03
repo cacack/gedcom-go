@@ -22,8 +22,11 @@ import (
 // struct; that made "every option off" impossible to express, since the
 // literal for it was indistinguishable from "unset".
 //
-// Nothing here can cause data loss: the converter preserves every tag
-// regardless of these settings.
+// No setting here turns off data loss. Vendor and unknown tags are always
+// preserved, but the conversion removes what the target version cannot
+// represent whatever the settings, and reports each removal as a Dropped note
+// carrying the removed lines (gedcom.ConversionNote.Removed); StrictDataLoss
+// refuses the conversion instead.
 type ConvertOptions struct {
 	// Validate runs validation on the converted document.
 	// Zero value: false (no validation). DefaultOptions sets it true.

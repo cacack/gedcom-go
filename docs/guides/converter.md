@@ -64,8 +64,15 @@ A document already at the target version is handled as described under [Convert]
 | `ReportPreservedTags` | `true` | Itemise each preserved vendor/unknown tag in the report. Report-only — tags are preserved either way |
 | `MapEXIDToVendorTags` | `true` | On a 7.0 downgrade, map a FamilySearch ARK EXID to `_FSFTID` instead of recording it as data loss |
 
-Nothing the converter does drops a tag: preservation is unconditional, and
-`ReportPreservedTags` only controls whether the report lists what was kept.
+Vendor and unknown tags are always preserved; `ReportPreservedTags` only
+controls whether the report lists them. The converter does remove what the
+target version cannot represent: on a downgrade from 7.0, negative assertions,
+`@VOID@` pointers, 7.0-only tags and other structures the target does not
+define; on an upgrade, submission records and structures 7.0 does not define
+(see [Data Loss Reference](#data-loss-reference)). None of the options turns
+that off. Each removal is a `Dropped` note whose `Removed.Lines` holds the
+lines taken out, so a caller can show or keep them; `StrictDataLoss` refuses
+the conversion instead.
 
 `nil` and a wholly zero `&converter.ConvertOptions{}` both mean "use the
 defaults". A **partially** populated literal does not — each field you leave
@@ -101,6 +108,7 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 | Inline source citations | `INLINE_SOUR_TO_RECORD`, `EMPTY_SOUR_TO_VOID` | A citation whose payload is a source description rather than a pointer (5.5/5.5.1 `SOUR <description>`) becomes a pointer to a new `SOUR` record at the first free `@S<n>@`, placed just before the citing record, whose `NOTE` holds the description; the citation's `TEXT` lines move, in order, under its `DATA` (added if absent), and everything else stays on the citation, as the gedcom7code suite (`sour-1.ged`) gives. An empty `SOUR` citation cites no record and points to `@VOID@` instead. A `SOUR` in an extension record or beneath an extension tag (`_TAG`) is not a citation and is left as it is. Each is a `Normalized` note at the citation's path |
 | Inline media links | `INLINE_OBJE_TO_RECORD` | An `OBJE` link with no pointer, carrying its `FILE` in place (5.5.1 `FILE`/`FORM`/`TITL`, or 5.5 `FORM` beside `FILE`), becomes a new `OBJE` record at the first free `@O<n>@` and a pointer to it, as the 7.0 migration guide gives; a link-level `TITL` and `FORM` go under the first `FILE`, `NOTE` and extensions stay at record level. A link with no `FILE` is left as it is, less what 7.0 does not define under it (from 5.5, its `FORM`). An `OBJE` in an extension record or beneath an extension tag (`_TAG`) is left as it is too, since the specification does not define its substructures. Each is a `Normalized` note at the link's path |
 | `AFN`, `RFN`, `RIN` | `IDENTIFIER_TO_EXID` | A record's level-1 `AFN`, `RFN` or `RIN` becomes an `EXID` with the registered `TYPE`: `https://gedcom.io/terms/v7/AFN`; `.../RIN#<HEAD.SOUR>` (no fragment when the header names no source system); `.../RFN#<resource>` with the value after the resource's colon (`RFN Resource:5431` -> `EXID 5431`), or the bare `RFN` URI and the whole value when there is no colon. Each is a `Normalized` note |
+| `FONE`, `ROMN` | `NAME_VARIATION_TO_TRAN` | A phonetic or romanized variation whose `TYPE` names a language becomes a `TRAN` with that `LANG` (`ROMN` + `TYPE romaji` -> `TRAN` + `LANG ja-Latn`), a `Normalized` note each; the rest are dropped. See [Name variations](#name-variations-fone-romn) |
 | `LANG` | -- | `HEAD.LANG` and `SUBM.LANG` language names become BCP 47 tags (`English` -> `en`, case-insensitive), a `Normalized` note each. A value already tag-shaped is left alone; any other name is kept verbatim with an `Approximated` note |
 | 5.5 `OBJE` records | -- | From 5.5: a record written with a `FILE` beside its level-1 `FORM` and `TITL` (5.5 itself has no `FILE` in the record; producers such as Family Historian add one) gets the `FORM` and `TITL` moved under its first `FILE`, a `Normalized` note per record (for a record with no `Tags`, `MediaObject.Form` and `.Title` move to the first file, each where that file has none of its own). A record with no `FILE` is left to the next row, which drops its `BLOB`, `FORM` and `TITL` (for a record with no `Tags`, whatever `MediaObject.Form` and `.Title` could not move) |
 | Version-foreign structures | `FOREIGN_STRUCTURES_DROPPED` | See [Version-foreign structures](#version-foreign-structures) |
@@ -128,6 +136,7 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 | Date phrases | `DATE_PHRASE_CONVERTED` | `DATE <date>` + `PHRASE` becomes `INT <date> (<phrase>)`, an empty `DATE` + `PHRASE` becomes `(<phrase>)` |
 | `RESN` | `RESTRICTION_VALUES_MAPPED` | Restriction notice keywords at any level become lower case (`LOCKED` -> `locked`); a `Normalized` note each. 5.x takes one value, so a 7.0 list (`CONFIDENTIAL, LOCKED`) keeps its most protective keyword (privacy, then confidential, then locked) and the rest is reported as `DataLoss` (`RESN restriction lists`) |
 | Enumerations | `ENUMERATION_CONVERTED` | Enumerated payloads translated to the 5.x vocabulary (`PEDI BIRTH` → `PEDI birth`, `ASSO.ROLE` → `RELA`); see [Enumeration Mappings](#enumeration-mappings) |
+| `EXID` to `AFN`, `RFN`, `RIN` | `EXID_TO_IDENTIFIER` | The inverse of the upgrade's `IDENTIFIER_TO_EXID`, so the identifiers survive 5.x -> 7.0 -> 5.x: a record's level-1 `EXID` whose only subordinate is a `TYPE` of `https://gedcom.io/terms/v7/AFN`, `.../RFN` or `.../RFN#<resource>` (`EXID 5431` -> `RFN Resource:5431`), or `.../RIN` with no fragment or the header's `SOUR` as fragment, becomes that tag, where the target grammar defines it on the record (`AFN` on an `INDI`, `RFN` on an `INDI` or `SUBM`, `RIN` on every record). 5.x allows each tag once per record, so only the first such `EXID` per tag is mapped, and none when the record already has the tag. Each is a `Normalized` note, and not data loss. Any other `EXID` (another `TYPE`, a `RIN` from another system, extra subordinates, a second `EXID` for the same tag) is still dropped |
 | `UID` to vendor `_UID` | `UID_TO_VENDOR_TAG` | Every `UID` tag, at any level, becomes `_UID`, the extension 5.5.x producers use for the same identifier; each is a `Normalized` note, and `UID` is not data loss |
 | `LANG` | -- | `HEAD.LANG` and `SUBM.LANG` BCP 47 tags become 5.x language names by primary subtag: `de` -> `German` is `Normalized`, `en-US` -> `English` (region lost) is `Approximated`. A value already a 5.x name is left alone; a tag with no name is kept verbatim with an `Approximated` note |
 | `HEAD.SOUR` | `HEAD_SOUR_ADDED` | Added as `gedcom-go` when the header names no source system (required by 5.5 and 5.5.1) |
@@ -349,7 +358,7 @@ not translated either.
 | Dual-year dates | 7.0 has no dual-year syntax (`11 FEB 1731/32`); the date is left unchanged, so the output is not valid 7.0 for it. Each such date is also a `Preserved` note at its path, and `AffectedRecords` lists each record holding one. Dual years inside a date phrase (`(born 1799/00)`) are not flagged |
 | `SUBN records` | 7.0 has no submission record. Every `0 @S1@ SUBN` record and the `HEAD.SUBN` pointer are removed before any other step; `AffectedRecords` lists the removed records, and each record (`Submission @S1@`) and the pointer (`Header > SUBN`) is also a `Dropped` note. The submitter (`SUBM`) records stay |
 | `HEAD.FILE structures` (and any other 5.5.1 or 5.5 structure 7.0 does not define) | Removed with its subordinates; see [Version-foreign structures](#version-foreign-structures) |
-| `FONE tags`, `ROMN tags` | 5.5.1 phonetic and romanized variations (under `NAME` or `PLAC`); 7.0 replaced them with `TRAN`, which names a language rather than the `TYPE` scheme, so they are not mapped. See [Name variations](#name-variations-fone-romn) |
+| `FONE tags`, `ROMN tags` | 5.5.1 phonetic and romanized variations (under `NAME` or `PLAC`) whose `TYPE` names no language; 7.0 replaced them with `TRAN`, which names a language rather than the scheme. Those whose `TYPE` does are mapped to `TRAN`, and a `NOTE` or `SOUR` beneath one is a `FONE.NOTE structures` (etc.) item. See [Name variations](#name-variations-fone-romn) |
 | Enumerated values | Not data loss: every valid 5.x value has a 7.0 equivalent. A value 5.x does not define either (an unknown `SEX` or `FAMC.STAT` value, an `AGE` that does not parse) is kept unchanged, is not valid 7.0, and is a `Preserved` note only. See [Enumeration Mappings](#enumeration-mappings) |
 
 The `SNOTE` records this direction produces become `NOTE` records again when
@@ -360,11 +369,12 @@ converted back down to 5.x (see below).
 | Feature | Reason |
 |---------|--------|
 | NO tags | Negative assertions not supported; removed from the output (the `NO` line and its subordinates, and the negated event from `Individual.Events` / `Family.Events`) |
-| EXID tags | External identifiers not supported |
+| EXID tags | External identifiers not supported, unless mapped back to `AFN`, `RFN` or `RIN` (`EXID_TO_IDENTIFIER`) |
 | TRAN tags | Translation records not supported |
 | PHRASE tags | Phrase annotations not supported. A date `PHRASE` is folded into the value instead where 5.x has a form for it (see [Date epochs and phrases](#date-epochs-and-phrases)) |
 | CREA tags | Creation date not supported |
 | `@VOID@` null pointers | 5.x has no null pointer; a kept `@VOID@` would dangle |
+| SCHMA schema definitions | 5.x has no `SCHMA`; the header's `SCHMA` and its `TAG` lines are removed, a `Dropped` note at `Header > SCHMA` |
 | `<parent>.<tag> structures` (`MARR.SDATE`, `INDI.INIL`, `NOTE.LANG`, ...) | To 5.5.1 or 5.5: a structure the target does not define, removed with its subordinates; see [Version-foreign structures](#version-foreign-structures) |
 | Enumerated values | A valid 7.0 value with no 5.x equivalent (`SEX X`, `PEDI OTHER`) is kept unchanged and is not valid 5.x; each is a `Preserved` note. One 7.0 does not define either (an age that does not parse) is a `Preserved` note only, not data loss. See [Enumeration Mappings](#enumeration-mappings) |
 
@@ -376,7 +386,8 @@ entry. The typed entity's record-level fields for them (`CreationDate`,
 the encoder writes a record without `Tags` from its entity; a record built in
 code without `Tags` is reported from those fields. Nested entity fields are
 not cleared, so a record built in code can still write them. A FamilySearch
-ARK `EXID` mapped to `_FSFTID` (`MapEXIDToVendorTags`) is not data loss, and
+ARK `EXID` mapped to `_FSFTID` (`MapEXIDToVendorTags`) is not data loss, nor
+is an `EXID` mapped back to `AFN`, `RFN` or `RIN` (`EXID_TO_IDENTIFIER`), and
 neither is `UID`, which is renamed to the vendor tag `_UID`
 (`UID_TO_VENDOR_TAG`) and written as such by the encoder for a 5.x target.
 
@@ -421,17 +432,47 @@ recognized by strict 5.5 parsers.
 
 ### Name variations (FONE, ROMN)
 
-On a conversion to 7.0 or to 5.5, every `FONE` and `ROMN` is removed from
-`Record.Tags` with its subordinate lines, at any level (under `NAME` or
-`PLAC`), and each individual's typed `PersonalName.Phonetic` and `Romanized`
-are cleared, because the encoder writes a record without `Tags` from its
-entity. Each tag is a `FONE tags` / `ROMN tags` data loss entry listing the
-affected records, with a `Dropped` note per record; a record built in code
-without `Tags` is reported from those fields. This covers a nonconforming 5.5
-source on a conversion to 7.0, and a nonconforming 7.0 source on a conversion
-to 5.5, as well as 5.5.1. They are removed before the text and pointer steps,
-so no other report entry describes a line inside a removed block. A conversion
-to 5.5.1 keeps them.
+GEDCOM 7.0 replaced 5.5.1's `FONE` and `ROMN`, which name the scheme of a
+variation in `TYPE`, with `TRAN`, which names its language in `LANG`. On a
+conversion to 7.0, a `FONE` or `ROMN` under an individual's `NAME` or under a
+`PLAC` whose `TYPE` is one 5.5.1 defines becomes a `TRAN` in place, its `TYPE`
+line becoming the `LANG`:
+
+| `TYPE` (any case) | `LANG` |
+|-------------------|--------|
+| `hangul` | `ko-Hang` |
+| `kana` | `ja-Hrkt` |
+| `pinyin` | `zh-Latn-pinyin` |
+| `romaji` | `ja-Latn` |
+| `wadegiles` | `zh-Latn-wadegile` |
+
+```
+2 ROMN Wang /Xiaoming/          2 TRAN Wang /Xiaoming/
+3 TYPE pinyin           ->      3 LANG zh-Latn-pinyin
+3 GIVN Xiaoming                 3 GIVN Xiaoming
+```
+
+The name pieces (`GIVN`, `SURN`, ...) and extensions beneath it are kept; a
+`NOTE` or `SOUR`, which 7.0's `TRAN` does not define, is removed and reported
+as a `FONE.NOTE structures` (etc.) data loss entry with a `Dropped` note each.
+The typed fields follow: each mapped `PersonalName.Phonetic`/`Romanized` entry
+is appended to `Transliterations`, and each mapped `PlaceDetail` one to
+`Translations`. Each mapping is a `Normalized` note, counted by one
+`NAME_VARIATION_TO_TRAN` transformation.
+
+Every other variation is removed from `Record.Tags` with its subordinate lines,
+at any level, and from the typed `Phonetic` and `Romanized` fields, because
+the encoder writes a record without `Tags` from its entity: on a conversion to
+7.0, one whose `TYPE` is user-defined or missing, or that sits where 7.0 has
+no `TRAN` (a nonconforming `FONE` under a submitter's `NAME`); on a conversion
+to 5.5, all of them. Each tag is a `FONE tags` / `ROMN tags` data loss entry
+listing the affected records, with a `Dropped` note per occurrence; a record
+built in code without `Tags` is reported from those fields. This covers a
+nonconforming 5.5 source on a conversion to 7.0, and a nonconforming 7.0
+source on a conversion to 5.5, as well as 5.5.1. Both happen before the text
+and pointer steps, so no other report entry describes a line inside a removed
+block. A conversion to 5.5.1 keeps them; a 7.0 `TRAN` is not mapped back to
+`FONE` or `ROMN` on a downgrade, since its `LANG` names no scheme.
 
 ## ConversionReport Structure
 
@@ -450,6 +491,52 @@ type ConversionReport struct {
     Normalized   []ConversionNote // Representation changed, meaning kept
     Approximated []ConversionNote // Near, not exact, equivalents
     Preserved    []ConversionNote // Unknown tags carried through unchanged
+}
+```
+
+The report has two channels. The notes (`Dropped`, `Normalized`,
+`Approximated`, `Preserved`) are authoritative: one per occurrence, at its
+full path. `DataLoss` and `Transformations` summarize the same changes by
+feature, so a removal appears both as a `DataLoss` item and as a `Dropped`
+note. Count or recover removed structures from `Dropped`. `DataLoss` also
+names losses that remove no structure (a dual-year date, a `RESN` list cut to
+one value), which have no `Dropped` note.
+
+### ConversionNote
+
+```go
+type ConversionNote struct {
+    Path     string            // "Individual @I1@ > BIRT > AGE > PHRASE"
+    Original string            // Value before the change
+    Result   string            // Value after the change; empty when dropped
+    Reason   string            // Why it changed
+    Removed  *RemovedStructure // On a Dropped note: what was removed
+}
+
+type RemovedStructure struct {
+    Lines []*Tag // The structure's line, then its subordinate lines
+}
+```
+
+Each removed structure is its own `Dropped` note: two `PHRASE`s in one record
+are two notes, each at its own path. `Removed.Lines` holds the structure's
+line and its subordinate lines, in document order at their original levels.
+`Removed` is nil on the other notes, and for a typed field cleared from a
+record with no `Tags` (a document built in code), which has no lines to give.
+A pass reports its notes in document order. Since `Removed` is a pointer, `==`
+on two notes compares the pointers; compare `Removed.Lines` instead. A
+5.5.1 -> 5.5 conversion keeps the 5.5.1 tags in the table under
+[5.5.1 -> 5.5](#551---55) other than `FONE` and `ROMN`, yet reports each as a
+`Dropped` note per record, with no `Removed`.
+
+```go
+for _, n := range report.Dropped {
+    if n.Removed == nil {
+        continue
+    }
+    for _, line := range n.Removed.Lines {
+        fmt.Printf("%d %s %s\n", line.Level, line.Tag, line.Value)
+    }
 }
 ```
 

@@ -15,9 +15,10 @@ var v7OnlyTags = []string{"EXID", "TRAN", "PHRASE", "CREA"}
 
 // dropV7OnlyTags removes every v7OnlyTags tag, at any level and together with
 // its subordinate block, from each record's Tags on a 7.0 -> 5.5/5.5.1
-// downgrade, and reports each as data loss. Before issue #570 these were
-// reported as dropped but left in record.Tags, so the encoder wrote them into
-// a 5.x file that does not define them.
+// downgrade, and reports each as data loss: a DataLoss item per tag naming
+// the records, and a Dropped note per removed block. Before issue #570 these
+// were reported as dropped but left in record.Tags, so the encoder wrote them
+// into a 5.x file that does not define them.
 //
 // A matching tag nested inside a removed block goes with it and is covered by
 // the outer tag's entry. It runs after dropNegativeAssertions, so tags under a
@@ -31,7 +32,9 @@ var v7OnlyTags = []string{"EXID", "TRAN", "PHRASE", "CREA"}
 // no other tags, or into a record built in code. A record without Tags is
 // reported from its entity, since the entity is what the encoder writes.
 func dropV7OnlyTags(doc *gedcom.Document, report *gedcom.ConversionReport, targetVersion gedcom.Version) {
+	reason := "Tag not supported in GEDCOM " + targetVersion.String()
 	found := make(map[string][]string)
+	notes := make(map[string][]gedcom.ConversionNote)
 	for _, record := range doc.Records {
 		if record == nil {
 			continue
@@ -42,40 +45,34 @@ func dropV7OnlyTags(doc *gedcom.Document, report *gedcom.ConversionReport, targe
 		})
 		cleared := clearV7OnlyEntityFields(record)
 		if !hadTags {
-			removed = cleared
+			for _, tag := range v7OnlyTags {
+				if cleared[tag] {
+					removed = append(removed, removedBlock{path: []string{tag}})
+				}
+			}
 		}
-		for _, tag := range v7OnlyTags {
-			if removed[tag] {
+		var listed []string // the tags this record is already listed for
+		for _, b := range removed {
+			tag := b.tag()
+			if !slices.Contains(listed, tag) {
+				listed = append(listed, tag)
 				found[tag] = append(found[tag], record.XRef)
 			}
+			notes[tag] = append(notes[tag], b.droppedNote(string(record.Type), record.XRef, tag, reason))
 		}
 	}
 
-	reportDroppedTags(doc, report, v7OnlyTags, found, targetVersion)
-}
-
-// reportDroppedTags reports, for each of tags in order, the records found
-// lists for it as one DataLoss item and a Dropped note per record, both with
-// the reason that targetVersion does not support the tag.
-func reportDroppedTags(doc *gedcom.Document, report *gedcom.ConversionReport, tags []string, found map[string][]string, targetVersion gedcom.Version) {
-	reason := "Tag not supported in GEDCOM " + targetVersion.String()
-	for _, tag := range tags {
-		xrefs := found[tag]
-		if len(xrefs) == 0 {
+	for _, tag := range v7OnlyTags {
+		if len(notes[tag]) == 0 {
 			continue
 		}
 		report.AddDataLoss(gedcom.DataLossItem{
 			Feature:         tag + " tags",
 			Reason:          reason,
-			AffectedRecords: xrefs,
+			AffectedRecords: found[tag],
 		})
-		for _, xref := range xrefs {
-			report.AddDropped(gedcom.ConversionNote{
-				Path:     BuildNestedPath(getRecordTypeByXRef(doc, xref), xref, tag),
-				Original: tag,
-				Result:   "",
-				Reason:   reason,
-			})
+		for _, note := range notes[tag] {
+			report.AddDropped(note)
 		}
 	}
 }
@@ -210,47 +207,64 @@ func v7OnlyEntityFields(entity any) (crea **gedcom.ChangeDate, exids *[]*gedcom.
 }
 
 // dropTagBlocks removes each tag drop matches, with its subordinate block,
-// from record.Tags and returns the names it removed. It leaves record.Tags
-// untouched (and allocates nothing) when nothing matches. A nil tag has no
-// level to compare and is kept, as the caller's element; drop is never called
-// with nil.
-func dropTagBlocks(record *gedcom.Record, drop func(*gedcom.Tag) bool) map[string]bool {
-	var removed map[string]bool
+// from record.Tags and returns the blocks it removed, in document order. It
+// leaves record.Tags untouched (and allocates nothing) when nothing matches.
+// A nil tag has no level to compare and is kept, as the caller's element;
+// drop is never called with nil.
+func dropTagBlocks(record *gedcom.Record, drop func(*gedcom.Tag) bool) []removedBlock {
+	var removed []removedBlock
 	record.Tags, removed = dropTagBlocksIn(record.Tags, drop)
 	return removed
 }
 
 // dropTagBlocksIn is dropTagBlocks on a tag slice: it returns tags without
-// each block drop matches (tags itself when nothing matches) and the names it
-// removed.
-func dropTagBlocksIn(tags []*gedcom.Tag, drop func(*gedcom.Tag) bool) (kept []*gedcom.Tag, removed map[string]bool) {
+// each block drop matches (tags itself when nothing matches) and the blocks
+// it removed, each with its path from the slice's top-level structure.
+func dropTagBlocksIn(tags []*gedcom.Tag, drop func(*gedcom.Tag) bool) (kept []*gedcom.Tag, removed []removedBlock) {
 	var out []*gedcom.Tag
+	var ancestors []*gedcom.Tag
 	for i := 0; i < len(tags); i++ {
 		tag := tags[i]
-		if tag == nil || !drop(tag) {
+		if tag == nil {
 			if out != nil {
 				out = append(out, tag)
 			}
 			continue
 		}
+		ancestors = popAncestors(ancestors, tag.Level)
+		if !drop(tag) {
+			if out != nil {
+				out = append(out, tag)
+			}
+			ancestors = append(ancestors, tag)
+			continue
+		}
 		if out == nil {
 			out = append(make([]*gedcom.Tag, 0, len(tags)), tags[:i]...)
-			removed = make(map[string]bool)
 		}
-		removed[tag.Tag] = true
-		j := i + 1
-		for j < len(tags) && (tags[j] == nil || tags[j].Level > tag.Level) {
-			if tags[j] == nil {
-				out = append(out, nil)
-			}
-			j++
+		path := make([]string, 0, len(ancestors)+1)
+		for _, a := range ancestors {
+			path = append(path, a.Tag)
 		}
-		i = j - 1
+		var end int
+		var lines []*gedcom.Tag
+		end, out, lines = skipBlock(tags, i, out)
+		removed = append(removed, removedBlock{path: append(path, tag.Tag), lines: lines})
+		i = end - 1
 	}
 	if out == nil {
 		return tags, nil
 	}
 	return out, removed
+}
+
+// popAncestors returns ancestors without the tags at level or deeper, which
+// cannot hold a tag at level.
+func popAncestors(ancestors []*gedcom.Tag, level int) []*gedcom.Tag {
+	for len(ancestors) > 0 && ancestors[len(ancestors)-1].Level >= level {
+		ancestors = ancestors[:len(ancestors)-1]
+	}
+	return ancestors
 }
 
 // sharedNoteOnlyTags are the level-1 substructures of a 7.0 shared note record
@@ -280,17 +294,15 @@ func downgradeSharedNotes(doc *gedcom.Document, report *gedcom.ConversionReport,
 			continue
 		}
 		note, _ := record.Entity.(*gedcom.SharedNote)
-		removed := dropSharedNoteOnlyTags(record, note)
-		for _, tag := range sharedNoteOnlyTags {
-			if removed[tag] {
+		var listed []string // the tags this record is already listed for
+		for _, b := range dropSharedNoteOnlyTags(record, note) {
+			tag := b.tag()
+			if !slices.Contains(listed, tag) {
+				listed = append(listed, tag)
 				lost[tag] = append(lost[tag], record.XRef)
-				report.AddDropped(gedcom.ConversionNote{
-					Path:     BuildNestedPath(string(record.Type), record.XRef, tag),
-					Original: tag,
-					Result:   "",
-					Reason:   "GEDCOM " + targetVersion.String() + " NOTE records have no " + tag,
-				})
 			}
+			report.AddDropped(b.droppedNote(string(record.Type), record.XRef, tag,
+				"GEDCOM "+targetVersion.String()+" NOTE records have no "+tag))
 		}
 
 		report.AddNormalized(gedcom.ConversionNote{
@@ -350,15 +362,20 @@ func downgradeSharedNotes(doc *gedcom.Document, report *gedcom.ConversionReport,
 }
 
 // dropSharedNoteOnlyTags removes the level-1 sharedNoteOnlyTags blocks from a
-// shared note record's Tags and returns the names removed. A record without
-// Tags is written from its entity, so for one the names come from note's MIME
-// and Language instead, which the Note that replaces it does not carry.
-func dropSharedNoteOnlyTags(record *gedcom.Record, note *gedcom.SharedNote) map[string]bool {
+// shared note record's Tags and returns the blocks removed. A record without
+// Tags is written from its entity, so for one the blocks, with no lines, come
+// from note's MIME and Language instead, which the Note that replaces it does
+// not carry.
+func dropSharedNoteOnlyTags(record *gedcom.Record, note *gedcom.SharedNote) []removedBlock {
 	if len(record.Tags) == 0 {
-		if note == nil {
-			return nil
+		var removed []removedBlock
+		if note != nil && note.MIME != "" {
+			removed = append(removed, removedBlock{path: []string{"MIME"}})
 		}
-		return map[string]bool{"MIME": note.MIME != "", "LANG": note.Language != ""}
+		if note != nil && note.Language != "" {
+			removed = append(removed, removedBlock{path: []string{"LANG"}})
+		}
+		return removed
 	}
 	return dropTagBlocks(record, func(tag *gedcom.Tag) bool {
 		return tag.Level == 1 && slices.Contains(sharedNoteOnlyTags, tag.Tag)

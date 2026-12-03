@@ -26,11 +26,40 @@ type ConversionNote struct {
 
 	// Reason explains why the transformation occurred.
 	Reason string
+
+	// Removed is, on a Dropped note, the structure the conversion removed,
+	// so a caller can show or keep what was lost. It is nil on the other
+	// notes, and on a Dropped note for a typed field cleared from a record
+	// that had no raw Tags, since such a record has no lines to give. It is a
+	// pointer so that ConversionNote stays comparable, but == on two notes
+	// then compares the pointers, not the lines: compare Removed.Lines to
+	// compare what two Dropped notes removed.
+	Removed *RemovedStructure
+}
+
+// RemovedStructure is a structure a conversion removed from the document.
+type RemovedStructure struct {
+	// Lines are the structure's own line followed by its subordinate lines,
+	// in document order and at their original levels, as the conversion held
+	// them when it removed them: a step that ran earlier, such as merging
+	// CONC continuations, may already have rewritten a value. They are no
+	// longer in the converted document, and never the caller's input tags,
+	// since a conversion works on a copy.
+	Lines []*Tag
 }
 
 // ConversionReport contains the results of a GEDCOM version conversion.
 // It tracks all transformations applied, any data loss that occurred,
 // and validation issues found after conversion.
+//
+// It reports each change through two channels. The notes (Dropped,
+// Normalized, Approximated and Preserved) are authoritative: a note per
+// occurrence, with its path, and on a Dropped note the removed lines. The
+// summaries (DataLoss and Transformations) aggregate the same changes by
+// feature, so one removal appears in both a DataLoss item and a Dropped
+// note; count or recover removed structures from Dropped, not DataLoss.
+// DataLoss also names losses that remove no structure, such as a dual-year
+// date or a RESN list cut to one value; those have no Dropped note.
 type ConversionReport struct {
 	// SourceVersion is the original GEDCOM version before conversion
 	SourceVersion Version
@@ -41,7 +70,9 @@ type ConversionReport struct {
 	// Transformations lists all changes made during conversion
 	Transformations []Transformation
 
-	// DataLoss lists features that were lost during conversion (typically downgrades)
+	// DataLoss summarizes, by feature, what Dropped lists per occurrence:
+	// one item per feature lost during conversion (typically downgrades),
+	// naming the records affected.
 	DataLoss []DataLossItem
 
 	// ValidationIssues lists any problems found after conversion
@@ -50,8 +81,14 @@ type ConversionReport struct {
 	// Success indicates whether the conversion completed successfully
 	Success bool
 
-	// Dropped contains notes for data that couldn't be represented in the target version.
-	// These represent actual information loss during conversion.
+	// Dropped contains a note per structure the conversion removed because
+	// the target version cannot represent it: actual information loss. Each
+	// note carries the removed lines in Removed.Lines. A pass reports its
+	// notes in document order; the order across passes is not specified.
+	// The exception is a 5.5.1 -> 5.5 conversion, which keeps the 5.5.1 tags
+	// (EMAIL, FAX, WWW, FACT, MAP, LATI, LONG) that strict 5.5 readers may
+	// not recognize, and reports each as a Dropped note per record with no
+	// Removed.
 	Dropped []ConversionNote
 
 	// Normalized contains notes for formatting or structural changes.

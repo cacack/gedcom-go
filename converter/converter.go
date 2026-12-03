@@ -3,6 +3,7 @@ package converter
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
@@ -54,6 +55,8 @@ func Convert(doc *gedcom.Document, targetVersion gedcom.Version) (*gedcom.Docume
 // transformEXIDToVendorTags). Such an EXID therefore appears under the report's
 // Normalized notes instead of DataLoss. This mapping is skipped when
 // opts.MapEXIDToVendorTags is false, and has no inverse on the upgrade path.
+// An EXID the upgrade wrote for an AFN, RFN or RIN becomes that tag again
+// (see transformEXIDToIdentifiers), whatever the options.
 //
 //nolint:gocyclo // Routing to 6 conversion paths requires this branching structure
 func ConvertWithOptions(doc *gedcom.Document, targetVersion gedcom.Version, opts *ConvertOptions) (*gedcom.Document, *gedcom.ConversionReport, error) {
@@ -239,14 +242,15 @@ func convert55To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 
 // convert55To70 converts GEDCOM 5.5 to 7.0.
 func convert55To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts *ConvertOptions) error {
-	var variations droppedNameVariations
+	var variations nameVariations
 	return opts.runSteps(
 		// First, so no later transform reports a change inside a removed record.
 		func() { dropSubmissionRecords(doc, report) },
 		// 5.5 does not define FONE/ROMN either, but a nonconforming 5.5 file can
-		// carry them, and 7.0 output must not. Removed before the text and XRef
-		// transforms for the same reason; reported after XRef normalization.
-		func() { variations = removeNameVariations(doc) },
+		// carry them, and 7.0 output must not. Mapped to TRAN or removed before
+		// the text and XRef transforms for the same reason; reported after XRef
+		// normalization.
+		func() { variations = takeNameVariations(doc, true) },
 		func() { transformTextForVersion(doc, gedcom.Version70, report) },
 		func() { normalizeXRefsForV7(doc, report) },
 		// After XRef normalization, so the records it reports (dual-year and
@@ -276,7 +280,7 @@ func convert55To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		// that cut or splice values (RFN, RIN fragment, _MARNM), so they see
 		// 5.x form and their results are escaped once (issue #773).
 		func() { reescapeRawText(doc, gedcom.Version55, gedcom.Version70, report) },
-		func() { variations.report(doc, report, gedcom.Version70) },
+		func() { variations.report(report, gedcom.Version70) },
 		// Last, so only what no pass above mapped into a 7.0 form is dropped.
 		func() { dropForeignStructures(doc, foreign55To70, report, gedcom.Version70) },
 		func() { opts.reportPreservedTags(doc, report) },
@@ -309,13 +313,14 @@ func convert551To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 
 // convert551To70 converts GEDCOM 5.5.1 to 7.0.
 func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts *ConvertOptions) error {
-	var variations droppedNameVariations
+	var variations nameVariations
 	return opts.runSteps(
 		// First, so no later transform reports a change inside a removed record.
 		func() { dropSubmissionRecords(doc, report) },
-		// Removed before the text and XRef transforms for the same reason, and
-		// reported after XRef normalization, so records are named by new XRefs.
-		func() { variations = removeNameVariations(doc) },
+		// FONE/ROMN mapped to TRAN or removed before the text and XRef
+		// transforms for the same reason, and reported after XRef
+		// normalization, so records are named by new XRefs.
+		func() { variations = takeNameVariations(doc, true) },
 		func() { transformTextForVersion(doc, gedcom.Version70, report) },
 		func() { normalizeXRefsForV7(doc, report) },
 		// After XRef normalization, so the records it reports (dual-year and
@@ -344,7 +349,7 @@ func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		// that cut or splice values (RFN, RIN fragment, _MARNM), so they see
 		// 5.x form and their results are escaped once (issue #773).
 		func() { reescapeRawText(doc, gedcom.Version551, gedcom.Version70, report) },
-		func() { variations.report(doc, report, gedcom.Version70) },
+		func() { variations.report(report, gedcom.Version70) },
 		// Last, so only what no pass above mapped into a 7.0 form is dropped.
 		func() { dropForeignStructures(doc, foreign551To70, report, gedcom.Version70) },
 		func() { opts.reportPreservedTags(doc, report) },
@@ -377,6 +382,9 @@ func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		// completes; before the CONT/CONC expansion, which must not split an
 		// "@@", and the PHRASE fold, which takes the PHRASE's 5.x form (#773).
 		func() { reescapeRawText(doc, gedcom.Version70, gedcom.Version55, report) },
+		// After the re-escape, so an RFN's resource and identifier are joined
+		// in 5.x form; before dropV7OnlyTags, which drops any EXID left (#1041).
+		func() { transformEXIDToIdentifiers(doc, report, gedcom.Version55) },
 		func() { transformTextForVersion(doc, gedcom.Version55, report) },
 		// Before dropV7OnlyTags, which drops and reports each date PHRASE this
 		// does not fold into its DATE value.
@@ -429,6 +437,9 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		// completes; before the CONT/CONC expansion, which must not split an
 		// "@@", and the PHRASE fold, which takes the PHRASE's 5.x form (#773).
 		func() { reescapeRawText(doc, gedcom.Version70, gedcom.Version551, report) },
+		// After the re-escape, so an RFN's resource and identifier are joined
+		// in 5.x form; before dropV7OnlyTags, which drops any EXID left (#1041).
+		func() { transformEXIDToIdentifiers(doc, report, gedcom.Version551) },
 		func() { transformTextForVersion(doc, gedcom.Version551, report) },
 		// Before dropV7OnlyTags, which drops and reports each date PHRASE this
 		// does not fold into its DATE value.
@@ -461,50 +472,28 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 }
 
 // record551Tags notes 5.5.1-specific tags that may not be recognized in 5.5.
+// The tags are kept, not removed: each is a DataLoss item and a Dropped note
+// per record that has it, with no Removed lines, in tag then record order.
 func record551Tags(doc *gedcom.Document, report *gedcom.ConversionReport) {
-	tags551 := []string{"EMAIL", "FAX", "WWW", "FACT", "MAP", "LATI", "LONG"}
-	found := make(map[string]int)
-	// Track per-record occurrences for granular notes
-	perRecord := make(map[string]map[string]bool) // tag -> xref -> true
-
-	for _, record := range doc.Records {
-		if record == nil {
-			continue
-		}
-		for _, tag := range record.Tags {
-			if tag == nil {
+	reason := "Tag introduced in GEDCOM 5.5.1, may not be recognized by strict 5.5 parsers"
+	for _, tag := range []string{"EMAIL", "FAX", "WWW", "FACT", "MAP", "LATI", "LONG"} {
+		var notes []gedcom.ConversionNote
+		for _, record := range doc.Records {
+			if record == nil || !slices.ContainsFunc(record.Tags, func(t *gedcom.Tag) bool { return t != nil && t.Tag == tag }) {
 				continue
 			}
-			for _, target := range tags551 {
-				if tag.Tag == target {
-					found[target]++
-					if perRecord[target] == nil {
-						perRecord[target] = make(map[string]bool)
-					}
-					perRecord[target][record.XRef] = true
-				}
-			}
-		}
-	}
-
-	for tag, count := range found {
-		if count > 0 {
-			report.AddDataLoss(gedcom.DataLossItem{
-				Feature: tag + " tags",
-				Reason:  "Tag introduced in GEDCOM 5.5.1, may not be recognized by strict 5.5 parsers",
+			notes = append(notes, gedcom.ConversionNote{
+				Path:     BuildNestedPath(string(record.Type), record.XRef, tag),
+				Original: tag,
+				Reason:   reason,
 			})
-
-			// Add per-item dropped notes
-			for xref := range perRecord[tag] {
-				recordType := getRecordTypeByXRef(doc, xref)
-				path := BuildNestedPath(recordType, xref, tag)
-				report.AddDropped(gedcom.ConversionNote{
-					Path:     path,
-					Original: tag,
-					Result:   "",
-					Reason:   "Tag introduced in GEDCOM 5.5.1, may not be recognized by strict 5.5 parsers",
-				})
-			}
+		}
+		if len(notes) == 0 {
+			continue
+		}
+		report.AddDataLoss(gedcom.DataLossItem{Feature: tag + " tags", Reason: reason})
+		for _, note := range notes {
+			report.AddDropped(note)
 		}
 	}
 }
@@ -521,14 +510,6 @@ func countTagsInRecord(tags []*gedcom.Tag, targetTags []string, found map[string
 			}
 		}
 	}
-}
-
-// getRecordTypeByXRef returns the record type string for a given XRef.
-func getRecordTypeByXRef(doc *gedcom.Document, xref string) string {
-	if record, ok := doc.XRefMap[xref]; ok && record != nil {
-		return string(record.Type)
-	}
-	return "UNKNOWN"
 }
 
 // recordPreservedUnknownTags identifies and records unknown/vendor tags that are preserved through conversion.

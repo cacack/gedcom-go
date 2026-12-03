@@ -200,13 +200,15 @@ type PersonalName struct {
 	// Phonetic are phonetic variations of the name (GEDCOM 5.5.1 FONE tag),
 	// in file order. FONE is defined only in 5.5.1 (7.0 uses TRAN); the
 	// encoder writes these only for 5.5.1 output, and converter.Convert to
-	// 7.0 or 5.5 clears them.
+	// 7.0 or 5.5 clears them (to 7.0, moving each whose Type names a
+	// language to Transliterations).
 	Phonetic []*NameVariation `json:",omitempty"`
 
 	// Romanized are romanized variations of the name (GEDCOM 5.5.1 ROMN tag),
 	// in file order. ROMN is defined only in 5.5.1 (7.0 uses TRAN); the
 	// encoder writes these only for 5.5.1 output, and converter.Convert to
-	// 7.0 or 5.5 clears them.
+	// 7.0 or 5.5 clears them (to 7.0, moving each whose Type names a
+	// language to Transliterations).
 	Romanized []*NameVariation `json:",omitempty"`
 
 	// SourceCitations are source citations documenting this name (NAME.SOUR).

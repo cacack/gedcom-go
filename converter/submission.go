@@ -18,6 +18,7 @@ func dropSubmissionRecords(doc *gedcom.Document, report *gedcom.ConversionReport
 	reason := "Submission records (SUBN) are not part of GEDCOM 7.0"
 
 	var dropped []string
+	var notes []gedcom.ConversionNote
 	kept := doc.Records[:0:0]
 	for _, record := range doc.Records {
 		if record != nil && record.Type == gedcom.RecordTypeSubmission {
@@ -25,6 +26,12 @@ func dropSubmissionRecords(doc *gedcom.Document, report *gedcom.ConversionReport
 			if record.XRef != "" && doc.XRefMap != nil && doc.XRefMap[record.XRef] == record {
 				delete(doc.XRefMap, record.XRef)
 			}
+			notes = append(notes, gedcom.ConversionNote{
+				Path:     BuildRecordPath(string(gedcom.RecordTypeSubmission), record.XRef),
+				Original: string(gedcom.RecordTypeSubmission),
+				Reason:   reason,
+				Removed:  removedStructure(recordLines(record)),
+			})
 			continue
 		}
 		kept = append(kept, record)
@@ -36,35 +43,36 @@ func dropSubmissionRecords(doc *gedcom.Document, report *gedcom.ConversionReport
 			Reason:          reason,
 			AffectedRecords: dropped,
 		})
-		for _, xref := range dropped {
-			report.AddDropped(gedcom.ConversionNote{
-				Path:     BuildRecordPath(string(gedcom.RecordTypeSubmission), xref),
-				Original: string(gedcom.RecordTypeSubmission),
-				Reason:   reason,
-			})
+		for _, note := range notes {
+			report.AddDropped(note)
 		}
 	}
 
 	if doc.Header == nil {
 		return
 	}
-	var pointers []string
 	tags, removed := dropTagBlocksIn(doc.Header.Tags, func(tag *gedcom.Tag) bool {
-		if tag.Level == 1 && tag.Tag == "SUBN" {
-			pointers = append(pointers, tag.Value)
-			return true
-		}
-		return false
+		return tag.Level == 1 && tag.Tag == "SUBN"
 	})
-	if !removed["SUBN"] {
-		return
-	}
 	doc.Header.Tags = tags
-	for _, pointer := range pointers {
-		report.AddDropped(gedcom.ConversionNote{
-			Path:     BuildNestedPath("HEAD", "", "SUBN"),
-			Original: pointer,
-			Reason:   reason,
-		})
+	for _, b := range removed {
+		report.AddDropped(b.droppedNote("HEAD", "", b.lines[0].Value, reason))
 	}
+}
+
+// recordLines returns record's lines: its level-0 line followed by its Tags.
+// A record without Tags is written from its entity and has no lines to give,
+// so it returns nil.
+func recordLines(record *gedcom.Record) []*gedcom.Tag {
+	if len(record.Tags) == 0 {
+		return nil
+	}
+	lines := make([]*gedcom.Tag, 0, len(record.Tags)+1)
+	lines = append(lines, &gedcom.Tag{Level: 0, XRef: record.XRef, Tag: string(record.Type), Value: record.Value})
+	for _, tag := range record.Tags {
+		if tag != nil {
+			lines = append(lines, tag)
+		}
+	}
+	return lines
 }

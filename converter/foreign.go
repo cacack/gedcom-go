@@ -103,7 +103,7 @@ var foreign55To70 = &foreignStructures{
 type foreignDrop struct {
 	recordType string
 	xref       string
-	path       []string // tags from the record (or header) down to the dropped one
+	removedBlock
 }
 
 // dropForeignStructures removes, with its subordinate block, every structure
@@ -128,10 +128,10 @@ type foreignDrop struct {
 func dropForeignStructures(doc *gedcom.Document, dir *foreignStructures, report *gedcom.ConversionReport, targetVersion gedcom.Version) {
 	var drops []foreignDrop
 	if doc.Header != nil {
-		var dropped [][]string
+		var dropped []removedBlock
 		doc.Header.Tags, dropped = dir.walk(doc.Header.Tags, "HEAD")
-		for _, path := range dropped {
-			drops = append(drops, foreignDrop{recordType: "HEAD", path: path})
+		for _, b := range dropped {
+			drops = append(drops, foreignDrop{recordType: "HEAD", removedBlock: b})
 		}
 	}
 	for _, record := range doc.Records {
@@ -142,7 +142,7 @@ func dropForeignStructures(doc *gedcom.Document, dir *foreignStructures, report 
 		if alias, ok := dir.aliases[record.Type]; ok {
 			root = alias
 		}
-		var dropped [][]string
+		var dropped []removedBlock
 		if len(record.Tags) == 0 {
 			dropped = dir.clearForeignEntityFields(record, root)
 		} else {
@@ -155,17 +155,17 @@ func dropForeignStructures(doc *gedcom.Document, dir *foreignStructures, report 
 				dir.clearForeignEntityFields(record, root)
 			}
 		}
-		for _, path := range dropped {
-			drops = append(drops, foreignDrop{recordType: string(record.Type), xref: record.XRef, path: path})
+		for _, b := range dropped {
+			drops = append(drops, foreignDrop{recordType: string(record.Type), xref: record.XRef, removedBlock: b})
 		}
 	}
 	reportForeignDrops(report, drops, targetVersion)
 }
 
 // walk returns tags without the foreign blocks under the top-level structure
-// root, and the tag path of each block it removed. tags is returned itself
-// when nothing is removed.
-func (dir *foreignStructures) walk(tags []*gedcom.Tag, root string) (kept []*gedcom.Tag, dropped [][]string) {
+// root, and each block it removed. tags is returned itself when nothing is
+// removed.
+func (dir *foreignStructures) walk(tags []*gedcom.Tag, root string) (kept []*gedcom.Tag, dropped []removedBlock) {
 	type frame struct {
 		level      int
 		tag        string
@@ -203,12 +203,13 @@ func (dir *foreignStructures) walk(tags []*gedcom.Tag, root string) (kept []*ged
 		for _, f := range stack[1:] {
 			path = append(path, f.tag)
 		}
-		dropped = append(dropped, append(path, tag.Tag))
 		if out == nil {
 			out = append(make([]*gedcom.Tag, 0, len(tags)), tags[:i]...)
 		}
 		var end int
-		end, out = skipBlock(tags, i, out)
+		var lines []*gedcom.Tag
+		end, out, lines = skipBlock(tags, i, out)
+		dropped = append(dropped, removedBlock{path: append(path, tag.Tag), lines: lines})
 		i = end - 1
 	}
 	if out == nil {
@@ -228,8 +229,8 @@ func (dir *foreignStructures) recordCandidates(root string) []candidate {
 
 // clearForeignEntityFields clears, on the entity of a record with no Tags,
 // each typed field the encoder writes as a level-1 structure the target
-// lacks, and returns a path per value cleared, as walk does per block. Two
-// kinds of field need it. Submitter.RefNumbers: REFN is 7.0-only on SUBM but
+// lacks, and returns a block per value cleared, with no lines, as walk does
+// per block. Two kinds of field need it. Submitter.RefNumbers: REFN is 7.0-only on SUBM but
 // valid on the other records, so it is not in v7OnlyTags, whose fields
 // clearV7OnlyEntityFields clears earlier. And MediaObject.Form and .Title,
 // the 5.5 record layout (#879): whatever nestMediaRecordForms could not move
@@ -237,7 +238,7 @@ func (dir *foreignStructures) recordCandidates(root string) []candidate {
 // 7.0-only TIME beneath an event, attribute or LDS ordinance DATE, and LANG
 // and TRAN beneath its PLAC, are cleared too (clearForeignDateTimesAndPlaces),
 // since RequiresGEDCOM7 reads them (#1021).
-func (dir *foreignStructures) clearForeignEntityFields(record *gedcom.Record, root string) [][]string {
+func (dir *foreignStructures) clearForeignEntityFields(record *gedcom.Record, root string) []removedBlock {
 	isForeign := func(tag string) bool {
 		_, foreign := dir.classify(dir.recordCandidates(root), tag)
 		return foreign
@@ -249,7 +250,7 @@ func (dir *foreignStructures) clearForeignEntityFields(record *gedcom.Record, ro
 			return nil
 		}
 		for range entity.RefNumbers {
-			dropped = append(dropped, []string{"REFN"})
+			dropped = append(dropped, removedBlock{path: []string{"REFN"}})
 		}
 		entity.RefNumbers = nil
 	case *gedcom.MediaObject:
@@ -257,11 +258,11 @@ func (dir *foreignStructures) clearForeignEntityFields(record *gedcom.Record, ro
 			return nil
 		}
 		if entity.Form != "" && isForeign("FORM") {
-			dropped = append(dropped, []string{"FORM"})
+			dropped = append(dropped, removedBlock{path: []string{"FORM"}})
 			entity.Form = ""
 		}
 		if entity.Title != "" && isForeign("TITL") {
-			dropped = append(dropped, []string{"TITL"})
+			dropped = append(dropped, removedBlock{path: []string{"TITL"}})
 			entity.Title = ""
 		}
 	}
@@ -271,25 +272,26 @@ func (dir *foreignStructures) clearForeignEntityFields(record *gedcom.Record, ro
 // clearForeignDateTimesAndPlaces clears, on each event, attribute and LDS
 // ordinance of an individual or family entity, the DateTime and the place's
 // Language and Translations where the target lacks TIME beneath DATE or LANG
-// and TRAN beneath PLAC, and returns a path per value cleared.
-func (dir *foreignStructures) clearForeignDateTimesAndPlaces(root string, entity any) [][]string {
+// and TRAN beneath PLAC, and returns a block, with no lines, per value
+// cleared.
+func (dir *foreignStructures) clearForeignDateTimesAndPlaces(root string, entity any) []removedBlock {
 	events, attributes, ordinances := entityFacts(entity)
-	var dropped [][]string
+	var dropped []removedBlock
 	clearAt := func(tag string, dateTime *string, place *gedcom.PlaceDetail) {
 		if *dateTime != "" && dir.foreignAt(root, tag, "DATE", "TIME") {
-			dropped = append(dropped, []string{tag, "DATE", "TIME"})
+			dropped = append(dropped, removedBlock{path: []string{tag, "DATE", "TIME"}})
 			*dateTime = ""
 		}
 		if place == nil {
 			return
 		}
 		if place.Language != "" && dir.foreignAt(root, tag, "PLAC", "LANG") {
-			dropped = append(dropped, []string{tag, "PLAC", "LANG"})
+			dropped = append(dropped, removedBlock{path: []string{tag, "PLAC", "LANG"}})
 			place.Language = ""
 		}
 		if len(place.Translations) > 0 && dir.foreignAt(root, tag, "PLAC", "TRAN") {
 			for range place.Translations {
-				dropped = append(dropped, []string{tag, "PLAC", "TRAN"})
+				dropped = append(dropped, removedBlock{path: []string{tag, "PLAC", "TRAN"}})
 			}
 			place.Translations = nil
 		}
@@ -330,18 +332,22 @@ func (dir *foreignStructures) foreignAt(root string, path ...string) bool {
 	return false
 }
 
-// skipBlock returns the index just past the block tags[i] opens, and out
-// with the block's nil tags appended: they have no level to place them in the
-// block, so they are kept, as dropTagBlocksIn keeps them.
-func skipBlock(tags []*gedcom.Tag, i int, out []*gedcom.Tag) (end int, kept []*gedcom.Tag) {
+// skipBlock returns the index just past the block tags[i] opens, out with
+// the block's nil tags appended, and the block's lines: tags[i] and its
+// subordinate tags. A nil tag has no level to place it in the block, so it is
+// kept, as dropTagBlocksIn keeps it.
+func skipBlock(tags []*gedcom.Tag, i int, out []*gedcom.Tag) (end int, kept, lines []*gedcom.Tag) {
+	lines = []*gedcom.Tag{tags[i]}
 	end = i + 1
 	for end < len(tags) && (tags[end] == nil || tags[end].Level > tags[i].Level) {
 		if tags[end] == nil {
 			out = append(out, nil)
+		} else {
+			lines = append(lines, tags[end])
 		}
 		end++
 	}
-	return end, out
+	return end, out, lines
 }
 
 // candidate is one source structure a tag can be, with the structure its
@@ -406,11 +412,7 @@ func reportForeignDrops(report *gedcom.ConversionReport, drops []foreignDrop, ta
 		if d.xref != "" && !slices.Contains(affected[feature], d.xref) {
 			affected[feature] = append(affected[feature], d.xref)
 		}
-		report.AddDropped(gedcom.ConversionNote{
-			Path:     BuildNestedPath(d.recordType, d.xref, d.path...),
-			Original: d.path[len(d.path)-1],
-			Reason:   reason,
-		})
+		report.AddDropped(d.droppedNote(d.recordType, d.xref, d.tag(), reason))
 	}
 	for _, feature := range features {
 		report.AddDataLoss(gedcom.DataLossItem{
