@@ -54,6 +54,8 @@ func Convert(doc *gedcom.Document, targetVersion gedcom.Version) (*gedcom.Docume
 // transformEXIDToVendorTags). Such an EXID therefore appears under the report's
 // Normalized notes instead of DataLoss. This mapping is skipped when
 // opts.MapEXIDToVendorTags is false, and has no inverse on the upgrade path.
+// An EXID the upgrade wrote for an AFN, RFN or RIN becomes that tag again
+// (see transformEXIDToIdentifiers), whatever the options.
 //
 //nolint:gocyclo // Routing to 6 conversion paths requires this branching structure
 func ConvertWithOptions(doc *gedcom.Document, targetVersion gedcom.Version, opts *ConvertOptions) (*gedcom.Document, *gedcom.ConversionReport, error) {
@@ -377,6 +379,9 @@ func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		// completes; before the CONT/CONC expansion, which must not split an
 		// "@@", and the PHRASE fold, which takes the PHRASE's 5.x form (#773).
 		func() { reescapeRawText(doc, gedcom.Version70, gedcom.Version55, report) },
+		// After the re-escape, so an RFN's resource and identifier are joined
+		// in 5.x form; before dropV7OnlyTags, which drops any EXID left (#1041).
+		func() { transformEXIDToIdentifiers(doc, report, gedcom.Version55) },
 		func() { transformTextForVersion(doc, gedcom.Version55, report) },
 		// Before dropV7OnlyTags, which drops and reports each date PHRASE this
 		// does not fold into its DATE value.
@@ -429,6 +434,9 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		// completes; before the CONT/CONC expansion, which must not split an
 		// "@@", and the PHRASE fold, which takes the PHRASE's 5.x form (#773).
 		func() { reescapeRawText(doc, gedcom.Version70, gedcom.Version551, report) },
+		// After the re-escape, so an RFN's resource and identifier are joined
+		// in 5.x form; before dropV7OnlyTags, which drops any EXID left (#1041).
+		func() { transformEXIDToIdentifiers(doc, report, gedcom.Version551) },
 		func() { transformTextForVersion(doc, gedcom.Version551, report) },
 		// Before dropV7OnlyTags, which drops and reports each date PHRASE this
 		// does not fold into its DATE value.

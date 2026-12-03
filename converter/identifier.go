@@ -132,3 +132,151 @@ func headerSourceSystem(header *gedcom.Header) string {
 	}
 	return ""
 }
+
+// transformEXIDToIdentifiers is the inverse of transformIdentifiersToEXID on a
+// 7.0 -> 5.5/5.5.1 downgrade: a record's level-1 EXID whose TYPE is one the
+// upgrade writes becomes the AFN, RFN or RIN it came from, so the identifier
+// survives instead of being dropped by dropV7OnlyTags:
+//
+//	1 EXID 123456789                             ->  1 AFN 123456789
+//	  2 TYPE https://gedcom.io/terms/v7/AFN
+//	1 EXID 9876                                  ->  1 RIN 9876
+//	  2 TYPE https://gedcom.io/terms/v7/RIN#MySystem
+//	1 EXID 5431                                  ->  1 RFN Resource:5431
+//	  2 TYPE https://gedcom.io/terms/v7/RFN#Resource
+//
+// A RIN's fragment must be the header's SOUR, or absent, since 5.x RIN names
+// no system; one naming another system is left for the data-loss sweep, as is
+// an EXID with any other TYPE, an empty value, or any subordinate besides its
+// TYPE, and one on a record the target grammar gives no such tag (an AFN on
+// a FAM, say). It runs after reescapeRawText, so the RFN resource and
+// identifier are joined in 5.x form, and before dropV7OnlyTags. Each rewrite
+// is a Normalized note, with one aggregate transformation.
+func transformEXIDToIdentifiers(doc *gedcom.Document, report *gedcom.ConversionReport, targetVersion gedcom.Version) {
+	system := ""
+	if doc.Header != nil {
+		system = headerSourceSystem(doc.Header)
+	}
+	graph := specStructures551
+	if targetVersion == gedcom.Version55 {
+		graph = specStructures55
+	}
+	total := 0
+	for _, record := range doc.Records {
+		if record != nil && exidRecordTypes[record.Type] && hasLevel1Tag(record.Tags, "EXID") {
+			total += rewriteIdentifierEXIDs(record, graph, system, report, targetVersion)
+		}
+	}
+	if total > 0 {
+		report.AddTransformation(gedcom.Transformation{
+			Type:        "EXID_TO_IDENTIFIER",
+			Description: "Converted EXID back to AFN, RFN and RIN for GEDCOM " + targetVersion.String(),
+			Count:       total,
+		})
+	}
+}
+
+// rewriteIdentifierEXIDs rewrites each of record's level-1 EXIDs that
+// identifierFor maps to a tag graph defines on the record as that tag,
+// dropping its TYPE, and returns how many it rewrote.
+func rewriteIdentifierEXIDs(record *gedcom.Record, graph specGraph, system string, report *gedcom.ConversionReport, targetVersion gedcom.Version) int {
+	tags := record.Tags
+	out := make([]*gedcom.Tag, 0, len(tags))
+	count := 0
+	for i := 0; i < len(tags); i++ {
+		tag := tags[i]
+		if tag == nil || tag.Level != 1 || tag.Tag != "EXID" {
+			out = append(out, tag)
+			continue
+		}
+		j := i + 1
+		for j < len(tags) && (tags[j] == nil || tags[j].Level > tag.Level) {
+			j++
+		}
+		block := tags[i:j]
+		i = j - 1
+		name, value, ok := identifierFor(block, system)
+		if !ok || !recordDefines(graph, record.Type, name) {
+			out = append(out, block...)
+			continue
+		}
+		report.AddNormalized(gedcom.ConversionNote{
+			Path:     BuildNestedPath(string(record.Type), record.XRef, exidPathSegment(count)),
+			Original: "EXID " + tag.Value + " (TYPE " + soleType(block).Value + ")",
+			Result:   name + " " + value,
+			Reason:   "GEDCOM " + targetVersion.String() + " has " + name + " for this EXID TYPE",
+		})
+		tag.Tag, tag.Value = name, value
+		out = append(out, tag)
+		// The TYPE goes; a nil inside the block is the caller's to keep.
+		for _, sub := range block[1:] {
+			if sub == nil {
+				out = append(out, nil)
+			}
+		}
+		count++
+	}
+	if count > 0 {
+		record.Tags = out
+	}
+	return count
+}
+
+// identifierFor returns the 5.x tag and value for an EXID block (block[0] is
+// the EXID, block[1:] its subordinates) whose sole subordinate is a TYPE that
+// transformIdentifiersToEXID writes, and false for any other block.
+func identifierFor(block []*gedcom.Tag, system string) (tag, value string, ok bool) {
+	typ := soleType(block)
+	if typ == nil || block[0].Value == "" {
+		return "", "", false
+	}
+	id := block[0].Value
+	base, fragment, hasFragment := strings.Cut(typ.Value, "#")
+	switch {
+	case typ.Value == exidTypeAFN:
+		return "AFN", id, true
+	case base == exidTypeRIN && (!hasFragment || typ.Value == withFragment(exidTypeRIN, system)):
+		return "RIN", id, true
+	case base == exidTypeRFN && !hasFragment:
+		return "RFN", id, true
+	case base == exidTypeRFN:
+		resource, err := url.PathUnescape(fragment)
+		if err != nil || resource == "" || strings.Contains(resource, ":") ||
+			typ.Value != withFragment(exidTypeRFN, resource) {
+			return "", "", false
+		}
+		return "RFN", resource + ":" + id, true
+	}
+	return "", "", false
+}
+
+// recordDefines reports whether graph defines tag directly beneath a record
+// of type recordType, an SNOTE record read as the NOTE record it becomes.
+func recordDefines(graph specGraph, recordType gedcom.RecordType, tag string) bool {
+	root := string(recordType)
+	if recordType == gedcom.RecordTypeSharedNote {
+		root = string(gedcom.RecordTypeNote)
+	}
+	for _, structure := range graph[""][root] {
+		if _, ok := graph[structure][tag]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// soleType returns the TYPE of an EXID block when it is the block's only
+// non-nil subordinate, directly beneath the EXID, and nil otherwise.
+func soleType(block []*gedcom.Tag) *gedcom.Tag {
+	var typ *gedcom.Tag
+	for _, t := range block[1:] {
+		if t == nil {
+			continue
+		}
+		if typ != nil || t.Level != block[0].Level+1 || t.Tag != "TYPE" {
+			return nil
+		}
+		typ = t
+	}
+	return typ
+}

@@ -128,6 +128,7 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 | Date phrases | `DATE_PHRASE_CONVERTED` | `DATE <date>` + `PHRASE` becomes `INT <date> (<phrase>)`, an empty `DATE` + `PHRASE` becomes `(<phrase>)` |
 | `RESN` | `RESTRICTION_VALUES_MAPPED` | Restriction notice keywords at any level become lower case (`LOCKED` -> `locked`); a `Normalized` note each. 5.x takes one value, so a 7.0 list (`CONFIDENTIAL, LOCKED`) keeps its most protective keyword (privacy, then confidential, then locked) and the rest is reported as `DataLoss` (`RESN restriction lists`) |
 | Enumerations | `ENUMERATION_CONVERTED` | Enumerated payloads translated to the 5.x vocabulary (`PEDI BIRTH` → `PEDI birth`, `ASSO.ROLE` → `RELA`); see [Enumeration Mappings](#enumeration-mappings) |
+| `EXID` to `AFN`, `RFN`, `RIN` | `EXID_TO_IDENTIFIER` | The inverse of the upgrade's `IDENTIFIER_TO_EXID`, so the identifiers survive 5.x -> 7.0 -> 5.x: a record's level-1 `EXID` whose only subordinate is a `TYPE` of `https://gedcom.io/terms/v7/AFN`, `.../RFN` or `.../RFN#<resource>` (`EXID 5431` -> `RFN Resource:5431`), or `.../RIN` with no fragment or the header's `SOUR` as fragment, becomes that tag, where the target grammar defines it on the record (`AFN` on an `INDI`, `RFN` on an `INDI` or `SUBM`, `RIN` on every record). Each is a `Normalized` note, and not data loss. Any other `EXID` (another `TYPE`, a `RIN` from another system, extra subordinates) is still dropped |
 | `UID` to vendor `_UID` | `UID_TO_VENDOR_TAG` | Every `UID` tag, at any level, becomes `_UID`, the extension 5.5.x producers use for the same identifier; each is a `Normalized` note, and `UID` is not data loss |
 | `LANG` | -- | `HEAD.LANG` and `SUBM.LANG` BCP 47 tags become 5.x language names by primary subtag: `de` -> `German` is `Normalized`, `en-US` -> `English` (region lost) is `Approximated`. A value already a 5.x name is left alone; a tag with no name is kept verbatim with an `Approximated` note |
 | `HEAD.SOUR` | `HEAD_SOUR_ADDED` | Added as `gedcom-go` when the header names no source system (required by 5.5 and 5.5.1) |
@@ -360,7 +361,7 @@ converted back down to 5.x (see below).
 | Feature | Reason |
 |---------|--------|
 | NO tags | Negative assertions not supported; removed from the output (the `NO` line and its subordinates, and the negated event from `Individual.Events` / `Family.Events`) |
-| EXID tags | External identifiers not supported |
+| EXID tags | External identifiers not supported, unless mapped back to `AFN`, `RFN` or `RIN` (`EXID_TO_IDENTIFIER`) |
 | TRAN tags | Translation records not supported |
 | PHRASE tags | Phrase annotations not supported. A date `PHRASE` is folded into the value instead where 5.x has a form for it (see [Date epochs and phrases](#date-epochs-and-phrases)) |
 | CREA tags | Creation date not supported |
@@ -376,7 +377,8 @@ entry. The typed entity's record-level fields for them (`CreationDate`,
 the encoder writes a record without `Tags` from its entity; a record built in
 code without `Tags` is reported from those fields. Nested entity fields are
 not cleared, so a record built in code can still write them. A FamilySearch
-ARK `EXID` mapped to `_FSFTID` (`MapEXIDToVendorTags`) is not data loss, and
+ARK `EXID` mapped to `_FSFTID` (`MapEXIDToVendorTags`) is not data loss, nor
+is an `EXID` mapped back to `AFN`, `RFN` or `RIN` (`EXID_TO_IDENTIFIER`), and
 neither is `UID`, which is renamed to the vendor tag `_UID`
 (`UID_TO_VENDOR_TAG`) and written as such by the encoder for a 5.x target.
 
