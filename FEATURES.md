@@ -496,11 +496,12 @@ and [ADR 0012](docs/decisions/0012-gedzip-archive-model.md).
 
 - `ReadOptions` caps entry count (`MaxEntries`), the dataset's uncompressed
   size (`MaxDocumentBytes`), each media entry's (`MaxEntryBytes`), the declared
-  total (`MaxTotalBytes`) and the compression ratio of larger entries
-  (`MaxCompressionRatio`). Zero means the default (the `gedzip.Default*`
+  total (`MaxTotalBytes`), the compression ratio of larger entries
+  (`MaxCompressionRatio`) and the length of each entry's name
+  (`MaxNameBytes`). Zero means the default (the `gedzip.Default*`
   constants) and a negative value means unlimited
-- The limits are checked against the sizes the archive declares when it is
-  opened; an archive over any of them is refused whole with
+- The limits are checked against the names and sizes the archive declares when
+  it is opened; an archive over any of them is refused whole with
   `ErrLimitExceeded`. The size limits are held again while inflating
 - An entry that is encrypted, a symbolic link or other special file, compressed
   with anything but Store or Deflate, duplicated, or not named with a clean
@@ -1070,6 +1071,8 @@ for _, m := range d.Modified {
   `Tags` (built in code, or edited by clearing them) compares only its
   level-0 line and `SyncTags` skips it; encode and re-decode the document
   to compare what it would write
+- Time is linear in the lines of both documents; see
+  [Time per API](docs/guides/untrusted-input.md#time-per-api)
 
 ## Record Types
 

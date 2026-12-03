@@ -1,6 +1,7 @@
 package decoder
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -29,7 +30,11 @@ var ErrNotRecords = errors.New("not a records-only fragment")
 // as a whole file's CHAR declaration would apply it, with UTF-8 winning: the
 // fragment is read as UTF-8 when it is valid UTF-8 (the encoder writes UTF-8,
 // so text printed from doc always is), and in doc's single-byte encoding, such
-// as ANSEL, only when it is not. The fragment is read into memory first.
+// as ANSEL, only when it is not. To choose, a fragment for a doc in such an
+// encoding is read into memory first; the read stops at a line that could
+// not fit [parser.MaxLineBytes] in any encoding (twice the limit in bytes),
+// which is reported as [Decode] reports a line over the limit, and the
+// decoded lines are held to the limit as [Decode] holds them.
 //
 // Diagnostics are reported as [DecodeWithDiagnostics] reports them, with line
 // numbers counted from the fragment's first line, and opts means what it
@@ -90,23 +95,85 @@ func clearEntityLineNumbers(entity any) {
 // fragmentReader returns the reader DecodeRecords and DecodeHeader read a
 // fragment through, decoding it as UTF-8 when it is valid UTF-8 and in
 // target's detected single-byte encoding otherwise (see DecodeRecords).
+//
+// Only a target with a single-byte encoding needs the whole fragment before
+// choosing; any other is streamed, so the parser's line limit applies as in
+// [Decode]. A buffered fragment is read through readFragment, which stops at
+// a line that cannot fit that limit in any encoding.
 func fragmentReader(r io.Reader, target *gedcom.Document, opts charset.ReaderOptions) (io.Reader, error) {
-	data, err := io.ReadAll(r)
-	if err != nil {
-		return nil, fmt.Errorf("decode fragment: %w", err)
-	}
 	var detected gedcom.Encoding
 	if target.Header != nil {
 		detected = target.Header.DetectedEncoding
 	}
-	if enc := singleByteEncoding(detected); enc != charset.EncodingUnknown && !utf8.Valid(data) {
-		return charset.NewReaderWithEncoding(bytes.NewReader(data), enc), nil
+	enc := singleByteEncoding(detected)
+	if enc == charset.EncodingUnknown {
+		// A headerless input is read as a whole file without a CHAR line is:
+		// a byte order mark, UTF-16 recognized by its first line, or else
+		// UTF-8.
+		reader, _ := charset.NewDetectingReader(r, opts)
+		return reader, nil
 	}
-	// A headerless input is read as a whole file without a CHAR line is: a
-	// byte order mark, UTF-16 recognized by its first line, or else UTF-8.
-	reader, _ := charset.NewDetectingReader(bytes.NewReader(data), opts)
+	data, complete, err := readFragment(r)
+	if err != nil && !errors.Is(err, bufio.ErrTooLong) {
+		return nil, fmt.Errorf("decode fragment: %w", err)
+	}
+	var src io.Reader = bytes.NewReader(data)
+	if err != nil {
+		// Too long a line: the lines before it are decoded and the error is
+		// reported where the parser reaches it, as a *parser.ParseError
+		// with its line number, as Decode reports one, so a lenient decode
+		// keeps the records before it. The encoding is chosen from those
+		// lines, as the overlong one cannot be decoded in any.
+		data = data[:complete]
+		src = io.MultiReader(bytes.NewReader(data), errReader{err: err})
+	}
+	if !utf8.Valid(data) {
+		return charset.NewReaderWithEncoding(src, enc), nil
+	}
+	reader, _ := charset.NewDetectingReader(src, opts)
 	return reader, nil
 }
+
+// errReader is an io.Reader that always returns err.
+type errReader struct{ err error }
+
+func (r errReader) Read([]byte) (int, error) { return 0, r.err }
+
+// maxFragmentLineBytes is the most bytes readFragment reads of one line, its
+// terminator excluded: the most a line within parser.MaxLineBytes takes in
+// any encoding a fragment can be read in. UTF-16 takes two bytes for each
+// byte of ASCII, and may start with a two-byte byte order mark; every other
+// encoding takes no more bytes than UTF-8.
+const maxFragmentLineBytes = 2 * (parser.MaxLineBytes + 1)
+
+// readFragment reads r to its end, as io.ReadAll does, but stops with
+// bufio.ErrTooLong once a line runs past maxFragmentLineBytes, so an endless
+// line is not read in full; it then returns the bytes read and, as complete,
+// the length of the lines before the overlong one. The parser still applies
+// the exact limit to the decoded lines.
+func readFragment(r io.Reader) (data []byte, complete int, err error) {
+	buf := make([]byte, fragmentReadBytes)
+	for {
+		n, err := r.Read(buf)
+		if i := bytes.LastIndexAny(buf[:n], "\r\n"); i >= 0 {
+			complete = len(data) + i + 1
+		}
+		data = append(data, buf[:n]...)
+		if len(data)-complete > maxFragmentLineBytes {
+			return data, complete, bufio.ErrTooLong
+		}
+		if err == io.EOF {
+			return data, len(data), nil
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+	}
+}
+
+// fragmentReadBytes is the size of each read readFragment makes, and so the
+// most it reads past maxFragmentLineBytes.
+const fragmentReadBytes = 32 * 1024
 
 // singleByteEncoding returns the charset encoding of a single-byte
 // Header.DetectedEncoding, or EncodingUnknown for any other value. ASCII is

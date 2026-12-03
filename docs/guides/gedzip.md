@@ -276,6 +276,7 @@ defaults.
 | `MaxEntryBytes` | Uncompressed size of each other entry | `DefaultMaxEntryBytes` (1 GiB) |
 | `MaxTotalBytes` | Sum of the declared uncompressed sizes | `DefaultMaxTotalBytes` (4 GiB) |
 | `MaxCompressionRatio` | Uncompressed ÷ compressed size, for each entry declaring more than `CompressionRatioMinBytes` (1 MiB) | `DefaultMaxCompressionRatio` (200) |
+| `MaxNameBytes` | Length in bytes of each entry's name, directories included | `DefaultMaxNameBytes` (4096) |
 
 Nothing in the specification dictates these values. The defaults are sized to
 refuse a hostile archive before it is inflated; lower them to what your
@@ -296,8 +297,8 @@ if errors.Is(err, gedzip.ErrLimitExceeded) {
 How the limits behave:
 
 - **A breach refuses the whole archive.** The limits are checked against the
-  sizes the directory declares when the archive is opened, for every entry,
-  whether or not the dataset references it. `NewReader` fails with
+  names and sizes the directory declares when the archive is opened, for every
+  entry, whether or not the dataset references it. `NewReader` fails with
   `ErrLimitExceeded`, naming the entry and the option. This differs from the
   usability rules below, which only make one entry unreachable.
 - **Declared sizes cannot be understated.** `archive/zip` fails a read whose

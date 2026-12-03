@@ -200,7 +200,7 @@ func TestDecodeHeader_NilAndHeaderless(t *testing.T) {
 	if err != nil || h == nil || len(h.Tags) != 0 || h.DetectedEncoding != "" {
 		t.Errorf("headerless document: header %+v, error %v", h, err)
 	}
-	if _, _, err := DecodeHeader(failingReader{}, gedcom.NewDocument(gedcom.Version70), nil); err == nil || !strings.Contains(err.Error(), "read failed") {
+	if _, _, err := DecodeHeader(failingReader{}, gedcom.NewDocument(gedcom.Version70), nil); !errors.Is(err, errReadFailed) {
 		t.Errorf("read error: error = %v, want the read error", err)
 	}
 }

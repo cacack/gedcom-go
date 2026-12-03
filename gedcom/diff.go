@@ -191,14 +191,14 @@ func diffIndex(doc *Document, ignore map[string]bool) (list []keyedRecord, byKey
 	}
 	list = make([]keyedRecord, 0, len(doc.Records))
 	byKey = make(map[diffKey]*Record, len(doc.Records))
+	seen := make(map[diffKey]int) // occurrences so far of each type and XRef
 	for _, record := range doc.Records {
 		if record == nil || ignore[string(record.Type)] {
 			continue
 		}
-		key := diffKey{recordType: record.Type, xref: record.XRef}
-		for byKey[key] != nil {
-			key.occurrence++
-		}
+		pair := diffKey{recordType: record.Type, xref: record.XRef}
+		key := diffKey{recordType: record.Type, xref: record.XRef, occurrence: seen[pair]}
+		seen[pair]++
 		byKey[key] = record
 		list = append(list, keyedRecord{key: key, record: record})
 	}
@@ -211,7 +211,8 @@ type diffNode struct {
 	tag, xref, value string
 	lines            []*Tag // own line, then its CONT/CONC lines
 	children         []*diffNode
-	key              string // canonical form; see canonical
+	key              string           // canonical form; see canonical
+	joined           *strings.Builder // value with its CONT/CONC lines while building
 }
 
 func recordTree(record *Record, ignore map[string]bool) *diffNode {
@@ -235,6 +236,7 @@ func buildDiffTree(root *Tag, tags []*Tag, ignore map[string]bool) *diffNode {
 	rootNode := &diffNode{tag: root.Tag, xref: root.XRef, value: root.Value, lines: []*Tag{root}}
 	parents := tagParents(tags)
 	nodes := make([]*diffNode, len(tags)) // the node each line belongs to; nil when ignored
+	var continued []*diffNode             // nodes whose value a CONT/CONC line extends
 
 	for i, t := range tags {
 		if t == nil || ignore[t.Tag] {
@@ -246,14 +248,18 @@ func buildDiffTree(root *Tag, tags []*Tag, ignore map[string]bool) *diffNode {
 				continue // under an ignored tag
 			}
 		}
-		switch t.Tag {
-		case "CONT":
-			parent.value += "\n" + t.Value
-			parent.lines = append(parent.lines, t)
-			nodes[i] = parent
-			continue
-		case "CONC":
-			parent.value += t.Value
+		if t.Tag == "CONT" || t.Tag == "CONC" {
+			// Joined in a builder, not by concatenation, so that a long
+			// chain costs time linear in its length.
+			if parent.joined == nil {
+				parent.joined = &strings.Builder{}
+				parent.joined.WriteString(parent.value)
+				continued = append(continued, parent)
+			}
+			if t.Tag == "CONT" {
+				parent.joined.WriteByte('\n')
+			}
+			parent.joined.WriteString(t.Value)
 			parent.lines = append(parent.lines, t)
 			nodes[i] = parent
 			continue
@@ -261,6 +267,9 @@ func buildDiffTree(root *Tag, tags []*Tag, ignore map[string]bool) *diffNode {
 		node := &diffNode{tag: t.Tag, xref: t.XRef, value: t.Value, lines: []*Tag{t}}
 		parent.children = append(parent.children, node)
 		nodes[i] = node
+	}
+	for _, node := range continued {
+		node.value, node.joined = node.joined.String(), nil
 	}
 	return rootNode
 }
@@ -322,28 +331,21 @@ func diffTrees(oldRoot, newRoot *diffNode) []LineChange {
 // tag's first appearance (old first, then tags only the new node has).
 func diffChildren(oldNode, newNode *diffNode, path []string, changes *[]LineChange) {
 	var tags []string
-	seen := make(map[string]bool)
-	for _, children := range [][]*diffNode{oldNode.children, newNode.children} {
+	groups := make(map[string]*[2][]*diffNode) // per tag: old children, new children
+	for side, children := range [][]*diffNode{oldNode.children, newNode.children} {
 		for _, child := range children {
-			if !seen[child.tag] {
-				seen[child.tag] = true
+			g := groups[child.tag]
+			if g == nil {
+				g = &[2][]*diffNode{}
+				groups[child.tag] = g
 				tags = append(tags, child.tag)
 			}
+			g[side] = append(g[side], child)
 		}
 	}
 	for _, tag := range tags {
-		diffGroup(withTag(oldNode.children, tag), withTag(newNode.children, tag), path, changes)
+		diffGroup(groups[tag][0], groups[tag][1], path, changes)
 	}
-}
-
-func withTag(nodes []*diffNode, tag string) []*diffNode {
-	var out []*diffNode
-	for _, n := range nodes {
-		if n.tag == tag {
-			out = append(out, n)
-		}
-	}
-	return out
 }
 
 // maxLCSCells bounds the table diffGroup builds to align siblings sharing a

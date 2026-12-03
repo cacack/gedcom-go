@@ -650,6 +650,7 @@ func TestReadOptionsDefaults(t *testing.T) {
 		entry:    1 << 30,
 		total:    4 << 30,
 		ratio:    200,
+		name:     4096,
 	}
 	var nilOpts *ReadOptions
 	if got := nilOpts.resolve(); got != want {
@@ -658,8 +659,8 @@ func TestReadOptionsDefaults(t *testing.T) {
 	if got := (&ReadOptions{}).resolve(); got != want {
 		t.Errorf("zero options resolve to %+v, want %+v", got, want)
 	}
-	custom := &ReadOptions{MaxEntries: 1, MaxDocumentBytes: 2, MaxEntryBytes: -1, MaxTotalBytes: 4, MaxCompressionRatio: -5}
-	if got, want := custom.resolve(), (limits{entries: 1, document: 2, entry: -1, total: 4, ratio: -5}); got != want {
+	custom := &ReadOptions{MaxEntries: 1, MaxDocumentBytes: 2, MaxEntryBytes: -1, MaxTotalBytes: 4, MaxCompressionRatio: -5, MaxNameBytes: 6}
+	if got, want := custom.resolve(), (limits{entries: 1, document: 2, entry: -1, total: 4, ratio: -5, name: 6}); got != want {
 		t.Errorf("custom options resolve to %+v, want %+v", got, want)
 	}
 	if CompressionRatioMinBytes != 1<<20 {
@@ -704,6 +705,11 @@ func TestReaderLimits(t *testing.T) {
 	// A stored entry claiming as many compressed bytes as uncompressed ones
 	// looks like ratio 1, but the archive is far too short to hold them.
 	ratioLieArchive := buildZip(t, ged, lie("a.bin", 2*mib))
+	// atLimit is a file name of DefaultMaxNameBytes; its directory entry is
+	// one byte longer.
+	atLimit := strings.Repeat("n/", DefaultMaxNameBytes/2)[:DefaultMaxNameBytes-1] + "x"
+	longNameArchive := buildZip(t, ged, file(atLimit, "x"), file(atLimit+"/", ""))
+	nameArchive := buildZip(t, ged, file("media/a.jpg", "x"))
 
 	tests := []struct {
 		name    string
@@ -743,6 +749,13 @@ func TestReaderLimits(t *testing.T) {
 		{"ratio: applies to the dataset", bombDocArchive, nil, "MaxCompressionRatio"},
 		{"ratio: compressed size beyond the archive", ratioLieArchive, nil, "MaxCompressionRatio"},
 		{"ratio: compressed size beyond the archive, unlimited", ratioLieArchive, &ReadOptions{MaxCompressionRatio: -1}, ""},
+
+		{"name: default, over, a directory entry", longNameArchive, nil, "MaxNameBytes"},
+		{"name: unlimited", longNameArchive, &ReadOptions{MaxNameBytes: -1}, ""},
+		{"name: default, at the limit", buildZip(t, ged, file(atLimit, "x")), nil, ""},
+		{"name: custom, over", nameArchive, &ReadOptions{MaxNameBytes: 10}, "MaxNameBytes"},
+		{"name: custom, at the limit", nameArchive, &ReadOptions{MaxNameBytes: 11}, ""},
+		{"name: applies to the dataset", docArchive, &ReadOptions{MaxNameBytes: 9}, "MaxNameBytes"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -776,6 +789,13 @@ func TestReaderLimits(t *testing.T) {
 		}
 		if _, err := r.Decode(nil); err != nil {
 			t.Errorf("dataset of exactly MaxDocumentBytes: Decode() error = %v", err)
+		}
+	})
+
+	t.Run("an over-long name is clipped in the error", func(t *testing.T) {
+		_, err := newReader(longNameArchive, nil)
+		if err == nil || len(err.Error()) > 512 || !strings.Contains(err.Error(), "…") {
+			t.Errorf("NewReader() error = %.600q, want the name clipped", err)
 		}
 	})
 

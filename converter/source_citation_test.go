@@ -130,3 +130,42 @@ func TestUpgradeInlineSourceCitationSkipsDanglingXRef(t *testing.T) {
 		t.Errorf("promoted record took the dangling pointer's XRef:\n%s", out)
 	}
 }
+
+// TestUpgradeInlineSourceCitationInsideCitation: an inline citation in the
+// block of another is promoted too, after it, with its path through the
+// rewritten block; an extension block after them is left as it is (#1051).
+func TestUpgradeInlineSourceCitationInsideCitation(t *testing.T) {
+	const doc = `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+0 @I1@ INDI
+1 SOUR Outer register
+2 TEXT Entry
+2 NOTE See also
+3 SOUR Inner register
+1 _X
+2 SOUR Vendor register
+1 SOUR Last register
+0 TRLR
+`
+	_, report, out := convertText(t, doc, gedcom.Version70)
+	want := "0 @I1@ INDI\n1 SOUR @S1@\n2 DATA\n3 TEXT Entry\n2 NOTE See also\n3 SOUR @S2@\n" +
+		"1 _X\n2 SOUR Vendor register\n1 SOUR @S3@\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
+	}
+	var got []string
+	for _, n := range report.Normalized {
+		if strings.HasPrefix(n.Original, "SOUR") {
+			got = append(got, n.Path+" "+n.Result)
+		}
+	}
+	wantNotes := []string{
+		"Individual @I1@ > SOUR SOUR @S1@",
+		"Individual @I1@ > SOUR > NOTE > SOUR SOUR @S2@",
+		"Individual @I1@ > SOUR SOUR @S3@",
+	}
+	if strings.Join(got, "\n") != strings.Join(wantNotes, "\n") {
+		t.Errorf("Normalized = %q, want %q", got, wantNotes)
+	}
+}

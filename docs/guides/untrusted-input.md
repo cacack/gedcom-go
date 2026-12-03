@@ -22,7 +22,7 @@ yours to set.
 
 | Bound | Value | Configurable | When it is hit |
 |-------|-------|--------------|----------------|
-| Line length | `parser.MaxLineBytes` (1 MiB, excluding the terminator) | No | The whole read fails, in strict and lenient mode. The error wraps `bufio.ErrTooLong`, or `parser.ErrLineTooLong` from the offset-reporting iterators and `LazyParser.BuildIndex`. See [Line Length Limit](decoding.md#line-length-limit). |
+| Line length | `parser.MaxLineBytes` (1 MiB, excluding the terminator) | No | The whole read fails, in strict and lenient mode. The error wraps `bufio.ErrTooLong`, or `parser.ErrLineTooLong` from the offset-reporting iterators and `LazyParser.BuildIndex`. `decoder.DecodeRecords` and `DecodeHeader` hold a fragment for a document in a single-byte encoding in memory to choose its encoding, and stop reading it at a line past twice `MaxLineBytes`, the most a line within the limit takes in any encoding; the fragment's total size is not bounded. See [Line Length Limit](decoding.md#line-length-limit). |
 | Nesting depth | `parser.MaxNestingDepth` (100: levels 0–99) | No; fixed by the two-digit level field | The line is a parse error. Strict mode fails; lenient mode drops the line with an `INVALID_LEVEL` diagnostic. |
 | Charset header probe | 64 KiB | No | `CHAR` is looked for in the first 64 KiB only. A `CHAR` line past that is not seen, so the encoding falls back to detection from the bytes ([ADR 0004](../decisions/0004-encoding-detection-cascade.md)). The rest of the file is still read. |
 | ANSEL combining marks held | `charset.MaxPendingCombining` (16) | No | A longer run of marks is written out standalone in groups of 16, not rejected. |
@@ -41,6 +41,7 @@ yours to set.
 | GEDZIP media entry size | `ReadOptions.MaxEntryBytes`, default `gedzip.DefaultMaxEntryBytes` (1 GiB), on the uncompressed size each other entry declares | Yes; as above | As above: one oversized entry refuses the archive, whether or not the dataset references it. |
 | GEDZIP total size | `ReadOptions.MaxTotalBytes`, default `gedzip.DefaultMaxTotalBytes` (4 GiB), on the sum of declared uncompressed sizes | Yes; as above | As above. |
 | GEDZIP compression ratio | `ReadOptions.MaxCompressionRatio`, default `gedzip.DefaultMaxCompressionRatio` (200), for each entry declaring more than `gedzip.CompressionRatioMinBytes` (1 MiB) | Yes; as above | As above. |
+| GEDZIP entry name length | `ReadOptions.MaxNameBytes`, default `gedzip.DefaultMaxNameBytes` (4096 bytes), on every entry's name, directories included | Yes; as above | As above. |
 | Time | `Context` on `DecodeOptions`, `ValidateOptions`, `ConvertOptions`, `EncodeOptions`, `merge.CombineOptions`, `merge.RecordMergeOptions`; `LazyParser.BuildIndexContext` | Yes; none by default | The call stops shortly after the context is done and returns its error wrapped. |
 
 ## GEDZIP Archives
@@ -86,10 +87,34 @@ between the typical and worst cases;
 
 Validation, conversion, encoding and merging work on a decoded `Document`, so
 their memory follows the document's; give them a `Context` deadline.
-`merge.FoldRepeatedEvents` and `merge.RepeatedEvents` compare same-tag events
-pairwise, so their cost is quadratic in one record's same-tag events;
-`merge.FoldRepeatedNames` and `merge.RepeatedNames` likewise in one
-individual's names.
+
+## Time per API
+
+A `Context` deadline bounds a call only as tightly as the work between two of
+its checks, so what matters is the cost of that work, above all within one
+record, which can be the whole input. The linear rows are guarded by scale
+tests on a single record of 100,000 lines, and `Reader.FS` by one entry name
+30,000 segments deep.
+
+| API | Time | `Context` checked |
+|-----|------|-------------------|
+| `decoder.Decode`, `DecodeWithOptions`, `DecodeWithDiagnostics` | Linear in the input | On every read and before each record's entity is built |
+| `validator.Validator.ValidateAll` and its checks | Linear in the lines, one record's included; duplicate detection is bounded as above | Between checks, and within a check per record |
+| `converter.Convert`, `ConvertWithOptions` | Linear in the lines, one record's included | Before each conversion step, a pass over the whole document; per record while copying and validating |
+| `encoder.Encode`, `EncodeWithOptions`, `EncodeStreamingWithOptions` | Linear in the lines | Before each record |
+| `merge.Combine` (every `CollisionStrategy`, `ZipSharedXRefs` zipping a shared record included) | Linear in the lines | Before each record compared, remapped or copied |
+| `gedcom.Diff` | Linear in the lines of both documents, records sharing a type and XRef and long `CONC`/`CONT` chains included. Aligning a run of same-tag siblings builds a table of at most 2<sup>20</sup> cells per run; past that the run is compared by position | Takes no `Context` |
+| `gedzip.Reader.FS` | Linear in the total length of the media entry names, however deeply they nest | Takes no `Context` |
+| `merge.Individuals`, `Families`, `Sources`, `Repositories`, `Media` | Quadratic in the level-1 substructures of the two records merged, and in the lines under two substructures folded together | Before each record and each substructure of `drop`, and before returning |
+| `merge.FoldRepeatedEvents`, `RepeatedEvents` | Quadratic in one record's same-tag events: they are compared pairwise | Takes no `Context` |
+| `merge.FoldRepeatedNames`, `RepeatedNames` | Quadratic in one individual's names | Takes no `Context` |
+
+A call that takes a `Context` returns its error at its next check after the
+deadline has passed. The merges of two records also check once more before
+returning, so they never return a result after it. For those merges the
+deadline is what bounds two large records: they return within about one
+substructure's comparison of it. The calls that take no `Context` need a cap on the record's size, or on
+the input's.
 
 ## Sizing `io.LimitReader`
 
@@ -99,6 +124,7 @@ differs by API because what is held differs:
 | API | Holds | Worst case measured | Input limit for a memory budget *M* |
 |-----|-------|---------------------|-------------------------------------|
 | `decoder.Decode`, `DecodeWithOptions`, `DecodeWithDiagnostics` | The whole document | 35× | *M* / 40 |
+| `decoder.DecodeRecords`, `DecodeHeader` | The whole fragment's records or header, and, when the target document's encoding is single-byte (ANSEL, a code page), the fragment's bytes as read | As `Decode`, plus 1× for those bytes | *M* / 40 |
 | `parser.Parse`, `ParseWithOptions` | Every line | 19× | *M* / 25 |
 | `parser.Records`, `RecordIterator`, `RecordsWithOffset`, `LazyParser.FindRecord` | One record at a time | 20× | *M* / 25 |
 | The same, each record passed to `decoder.DecodeRecord` | One record and its typed form | 45× | *M* / 50 |
