@@ -83,7 +83,97 @@ func AncestryRegistry() *TagRegistry {
 		Description:    "Photo indicator for individual",
 	})
 
+	// Tags seen in the Ancestry and Family Tree Maker exports under testdata
+	// (#1033). A tag whose parents vary is not restricted.
+	_ = r.RegisterBatch(map[string]TagDefinition{
+		// Media object metadata written by Ancestry
+		"_OID":   {Description: "Ancestry object identifier (GUID)"},
+		"_CREA":  {AllowedParents: []string{"OBJE"}, Description: "Media object creation timestamp"},
+		"_USER":  {Description: "Encoded identifier of the user who added the media object"},
+		"_ENCR":  {AllowedParents: []string{"_USER"}, Description: "Flag that the _USER value is encrypted"},
+		"_CLON":  {AllowedParents: []string{"OBJE"}, Description: "Source of a media object cloned from another tree"},
+		"_TID":   {AllowedParents: []string{"_CLON"}, Description: "Ancestry tree ID of a cloned media object"},
+		"_PID":   {AllowedParents: []string{"_CLON"}, Description: "Ancestry person ID of a cloned media object"},
+		"_DATE":  {Description: "Timestamp, such as when a media object was cloned or attached"},
+		"_ORIG":  {Description: "Origin: of a media object (OBJE) or an individual (INDI fact)"},
+		"_URL":   {AllowedParents: []string{"_ORIG"}, Description: "URL of a media object's origin"},
+		"_MSER":  {AllowedParents: []string{"OBJE"}, Description: "Media service link"},
+		"_LKID":  {AllowedParents: []string{"_MSER"}, Description: "Media service link identifier"},
+		"_ATL":   {AllowedParents: []string{"OBJE"}, ValuePattern: YesNoPattern, Description: "Media object attached to the tree (Y/N)"},
+		"_MTYPE": {AllowedParents: []string{"FORM"}, Description: "Media category, such as portrait"},
+		"_STYPE": {AllowedParents: []string{"FORM"}, Description: "Stored file type"},
+		"_SIZE":  {AllowedParents: []string{"FORM"}, Description: "File size in bytes"},
+		"_WDTH":  {AllowedParents: []string{"FORM"}, Description: "Image width in pixels"},
+		"_HGHT":  {AllowedParents: []string{"FORM"}, Description: "Image height in pixels"},
+		"_TEXT":  {Description: "Text, such as attached to a media file"},
+		// Citation detail
+		"_HPID": {AllowedParents: []string{"SOUR"}, Description: "Ancestry record ID of the husband in a family citation"},
+		"_WPID": {AllowedParents: []string{"SOUR"}, Description: "Ancestry record ID of the wife in a family citation"},
+		"_LINK": {AllowedParents: []string{"SOUR"}, Description: "Web link for a source citation"},
+		"_JUST": {AllowedParents: []string{"SOUR"}, Description: "Justification for a source citation"},
+		"_ABBR": {AllowedParents: []string{"SOUR"}, Description: "Short form of a source's citation"},
+		"_FOOT": {AllowedParents: []string{"SOUR"}, Description: "Footnote form of a source's citation"},
+		// Family Tree Maker facts
+		"_CIRC":   {AllowedParents: []string{"INDI"}, Description: "Circumcision"},
+		"_DCAUSE": {AllowedParents: []string{"INDI"}, Description: "Cause of death"},
+		"_DEG":    {AllowedParents: []string{"INDI"}, Description: "Degree"},
+		"_DNA":    {AllowedParents: []string{"INDI"}, Description: "DNA marker"},
+		"_ELEC":   {AllowedParents: []string{"INDI"}, Description: "Elected office"},
+		"_EMPLOY": {AllowedParents: []string{"INDI"}, Description: "Employment"},
+		"_EXCM":   {AllowedParents: []string{"INDI"}, Description: "Excommunication"},
+		"_FUN":    {AllowedParents: []string{"INDI"}, Description: "Funeral"},
+		"_HEIG":   {AllowedParents: []string{"INDI"}, Description: "Height"},
+		"_INIT":   {AllowedParents: []string{"INDI"}, Description: "Initiatory (LDS)"},
+		"_MDCL":   {AllowedParents: []string{"INDI"}, Description: "Medical condition"},
+		"_MILTID": {AllowedParents: []string{"INDI"}, Description: "Military serial number"},
+		"_MISN":   {AllowedParents: []string{"INDI"}, Description: "Mission (LDS)"},
+		"_NAMS":   {AllowedParents: []string{"INDI"}, Description: "Namesake"},
+		"_ORDI":   {AllowedParents: []string{"INDI"}, Description: "Ordinance"},
+		"_WEIG":   {AllowedParents: []string{"INDI"}, Description: "Weight"},
+		"_SEPR":   {AllowedParents: []string{"FAM"}, Description: "Separation"},
+	})
+
+	registerDecoderTags(r)
 	return r
+}
+
+// MyHeritageRegistry returns a TagRegistry containing common MyHeritage
+// custom tags, as seen in the MyHeritage exports under testdata.
+func MyHeritageRegistry() *TagRegistry {
+	r := NewTagRegistry()
+
+	_ = r.RegisterBatch(map[string]TagDefinition{
+		"_MHID":      {Description: "MyHeritage identifier of a record or event"},
+		"_MHPID":     {AllowedParents: []string{"INDI"}, Description: "MyHeritage person identifier"},
+		"_MHSID":     {AllowedParents: []string{"SOUR"}, Description: "MyHeritage source identifier"},
+		"_MHTAG":     {AllowedParents: []string{"INDI"}, Description: "MyHeritage tag"},
+		"_PHOTO":     {AllowedParents: []string{"INDI"}, Description: "Pointer to the individual's photo"},
+		"_PHOTO_RIN": {AllowedParents: []string{"OBJE"}, Description: "Record number of a photo"},
+		"_UPD":       {Description: "Last-updated timestamp"},
+		"_USERNAME":  {AllowedParents: []string{"_PUBLISH"}, Description: "MyHeritage user name in the _PUBLISH record"},
+		"_DISABLED":  {AllowedParents: []string{"_PUBLISH"}, ValuePattern: YesNoPattern, Description: "Publishing disabled (Y/N)"},
+	})
+
+	registerDecoderTags(r)
+	return r
+}
+
+// registerDecoderTags adds the extension tags the decoder reads into typed
+// fields that many vendors write, so every vendor registry knows them (#1033).
+// The decoder's vendor-specific tags (_APID and _TREE from Ancestry, _FSFTID
+// from FamilySearch) stay in their own vendor's registry. A tag the vendor
+// registry already defines keeps its definition.
+func registerDecoderTags(r *TagRegistry) {
+	for tag, def := range map[string]TagDefinition{
+		"_UID":   {Description: "Unique identifier (read into the typed UID field)"},
+		"_MARNM": {AllowedParents: []string{"NAME"}, Description: "Married name"},
+		"_FREL":  {AllowedParents: []string{"CHIL"}, Description: "Child's relationship to the father"},
+		"_MREL":  {AllowedParents: []string{"CHIL"}, Description: "Child's relationship to the mother"},
+	} {
+		if !r.IsKnown(tag) {
+			_ = r.Register(tag, def)
+		}
+	}
 }
 
 // FamilySearchRegistry returns a TagRegistry containing common FamilySearch custom tags.
@@ -117,6 +207,7 @@ func FamilySearchRegistry() *TagRegistry {
 		Description:    "FamilySearch general-purpose tag",
 	})
 
+	registerDecoderTags(r)
 	return r
 }
 
@@ -153,6 +244,13 @@ func RootsMagicRegistry() *TagRegistry {
 		Description:    "Source template reference",
 	})
 
+	// Source citation forms, seen in the RootsMagic export under testdata
+	_ = r.RegisterBatch(map[string]TagDefinition{
+		"_SUBQ": {AllowedParents: []string{"SOUR"}, Description: "Subsequent (short) citation form of a source"},
+		"_BIBL": {AllowedParents: []string{"SOUR"}, Description: "Bibliography form of a source"},
+	})
+
+	registerDecoderTags(r)
 	return r
 }
 
@@ -187,7 +285,7 @@ func MergeRegistries(registries ...*TagRegistry) *TagRegistry {
 }
 
 // DefaultVendorRegistry returns a merged registry containing tags from all
-// known vendors (Ancestry, FamilySearch, RootsMagic).
+// known vendors (Ancestry, FamilySearch, RootsMagic, MyHeritage).
 //
 // This provides convenient out-of-the-box support for validating GEDCOM files
 // from any common source without needing to know the vendor in advance.
@@ -199,14 +297,16 @@ func DefaultVendorRegistry() *TagRegistry {
 		AncestryRegistry(),
 		FamilySearchRegistry(),
 		RootsMagicRegistry(),
+		MyHeritageRegistry(),
 	)
 }
 
 // RegistryForVendor returns the appropriate TagRegistry for a detected vendor.
 //
-// For known vendors (Ancestry, FamilySearch, RootsMagic), returns the
-// vendor-specific registry. For unknown vendors or VendorUnknown, returns
-// an empty registry.
+// For known vendors (Ancestry, FamilySearch, RootsMagic, MyHeritage),
+// returns the vendor-specific registry, which also knows the cross-vendor
+// tags the decoder reads into typed fields, such as _UID. For other vendors or
+// VendorUnknown, returns an empty registry.
 //
 // Use this when you want strict validation limited to tags from a specific
 // vendor. For more permissive validation, use DefaultVendorRegistry() instead.
@@ -218,7 +318,9 @@ func RegistryForVendor(vendor gedcom.Vendor) *TagRegistry {
 		return FamilySearchRegistry()
 	case gedcom.VendorRootsMagic:
 		return RootsMagicRegistry()
-	case gedcom.VendorLegacy, gedcom.VendorGramps, gedcom.VendorMyHeritage:
+	case gedcom.VendorMyHeritage:
+		return MyHeritageRegistry()
+	case gedcom.VendorLegacy, gedcom.VendorGramps:
 		// These vendors are detected but don't have registry definitions yet
 		// Return empty registry rather than nil for safe use
 		return NewTagRegistry()

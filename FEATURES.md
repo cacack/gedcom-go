@@ -2363,6 +2363,7 @@ Register and validate vendor-specific custom tags (underscore-prefixed):
 | `AncestryRegistry()` | Pre-built registry for Ancestry.com tags |
 | `FamilySearchRegistry()` | Pre-built registry for FamilySearch tags |
 | `RootsMagicRegistry()` | Pre-built registry for RootsMagic tags |
+| `MyHeritageRegistry()` | Pre-built registry for MyHeritage tags |
 | `MergeRegistries()` | Combine multiple registries |
 | `DefaultVendorRegistry()` | Merged registry with all vendor tags |
 | `RegistryForVendor()` | Get registry for detected vendor |
