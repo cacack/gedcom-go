@@ -76,7 +76,9 @@ func (d *Document) appendCitations(cites []CitationRef, owner, root string, tags
 			}
 			switch {
 			case child.Tag == "PAGE" && !hasPage:
-				c.Page, hasPage = fullValue(tags, child), true
+				// From child on, so the PAGE is found at once rather than
+				// by a scan from the record's start, per citation.
+				c.Page, hasPage = fullValue(tags[j:], child), true
 			case child.Tag == "OBJE" && d.IsRecordPointer(child.Value):
 				c.MediaXRefs = append(c.MediaXRefs, child.Value)
 			}

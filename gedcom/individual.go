@@ -795,7 +795,7 @@ func (i *Individual) FamiliesAsChild(doc *Document) []*Family {
 
 	var families []*Family
 	for _, link := range i.ChildInFamilies {
-		if fam := doc.GetFamily(link.FamilyXRef); i.IsChildIn(fam) {
+		if fam := doc.GetFamily(link.FamilyXRef); i.isChildVia(link.FamilyXRef, fam) {
 			families = append(families, fam)
 		}
 	}
@@ -820,7 +820,7 @@ func (i *Individual) FamiliesAsSpouse(doc *Document) []*Family {
 
 	var families []*Family
 	for _, link := range i.SpouseInFamilies {
-		if fam := doc.GetFamily(link.FamilyXRef); i.IsSpouseIn(fam) {
+		if fam := doc.GetFamily(link.FamilyXRef); i.isSpouseVia(link.FamilyXRef, fam) {
 			families = append(families, fam)
 		}
 	}
@@ -858,7 +858,7 @@ func (i *Individual) ParentLinks(doc *Document) []ParentLink {
 	var links []ParentLink
 	for _, link := range i.ChildInFamilies {
 		fam := doc.GetFamily(link.FamilyXRef)
-		if !i.IsChildIn(fam) {
+		if !i.isChildVia(link.FamilyXRef, fam) {
 			continue
 		}
 		for _, parent := range []*Individual{fam.HusbandIndividual(doc), fam.WifeIndividual(doc)} {
@@ -947,7 +947,7 @@ func (i *Individual) Siblings(doc *Document) []Sibling {
 	ownPedigrees := make(map[*Family]string)
 	for _, link := range i.ChildInFamilies {
 		fam := doc.GetFamily(link.FamilyXRef)
-		if !i.IsChildIn(fam) {
+		if !i.isChildVia(link.FamilyXRef, fam) {
 			continue
 		}
 		prev, ok := ownPedigrees[fam]

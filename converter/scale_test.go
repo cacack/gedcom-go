@@ -89,6 +89,22 @@ func TestConvertLinearInRecordSize(t *testing.T) {
 			records: "0 @O1@ OBJE\n1 FILE photo.jpg\n2 FORM image/jpeg\n",
 			to:      gedcom.Version55,
 		},
+		{
+			// The individual points to @O1@, which follows it and holds
+			// the k files, each becoming an inline link (#1055).
+			name: "media record files",
+			lines: func(k int) string {
+				var b strings.Builder
+				b.WriteString("1 OBJE @O1@\n0 @O1@ OBJE\n")
+				for i := range k {
+					fmt.Fprintf(&b, "1 FILE photo%d.jpg\n2 FORM image/jpeg\n3 MEDI PHOTO\n2 TITL Photo %d\n", i, i)
+				}
+				return b.String()
+			},
+			per:  4,
+			from: "7.0",
+			to:   gedcom.Version55,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			from, to := cmp.Or(tc.from, "5.5.1"), cmp.Or(tc.to, gedcom.Version70)

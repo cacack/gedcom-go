@@ -46,6 +46,42 @@ func TestReferenceValidator_LinearInFamilySize(t *testing.T) {
 	})
 }
 
+// manyFamilyLinksDoc builds a document whose individual @P@ is a reciprocated
+// spouse in n families and @C@ a reciprocated child in each of them.
+func manyFamilyLinksDoc(n int) *gedcom.Document {
+	doc := &gedcom.Document{XRefMap: map[string]*gedcom.Record{}}
+	add := func(xref string, typ gedcom.RecordType, entity interface{}) {
+		rec := &gedcom.Record{XRef: xref, Type: typ, Entity: entity}
+		doc.Records = append(doc.Records, rec)
+		doc.XRefMap[xref] = rec
+	}
+	p := &gedcom.Individual{XRef: "@P@"}
+	c := &gedcom.Individual{XRef: "@C@"}
+	for k := range n {
+		xref := fmt.Sprintf("@F%d@", k)
+		p.SpouseInFamilies = append(p.SpouseInFamilies, gedcom.FamilyLink{FamilyXRef: xref})
+		c.ChildInFamilies = append(c.ChildInFamilies, gedcom.FamilyLink{FamilyXRef: xref})
+		add(xref, gedcom.RecordTypeFamily, &gedcom.Family{XRef: xref, Husband: "@P@", Children: []string{"@C@"}})
+	}
+	add("@P@", gedcom.RecordTypeIndividual, p)
+	add("@C@", gedcom.RecordTypeIndividual, c)
+	return doc
+}
+
+// TestReferenceValidator_LinearInFamilyLinks guards that the reciprocity
+// checks stay linear in one individual's FAMS and FAMC links (#1055): each
+// FAMS, FAMC, HUSB and CHIL check once rescanned all of them.
+func TestReferenceValidator_LinearInFamilyLinks(t *testing.T) {
+	scalecheck.Linear(t, "Validate", 2000, 32000, func(n int) func() {
+		doc := manyFamilyLinksDoc(n)
+		return func() {
+			if issues := NewReferenceValidator().Validate(doc); len(issues) != 0 {
+				t.Fatalf("Validate reported %d issues on reciprocated links, want 0", len(issues))
+			}
+		}
+	})
+}
+
 func BenchmarkReferenceValidator_LargeFamily(b *testing.B) {
 	doc := largeFamilyDoc(40000)
 	v := NewReferenceValidator()
