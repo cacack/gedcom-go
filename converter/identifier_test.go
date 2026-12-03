@@ -14,18 +14,19 @@ import (
 // TestIdentifiersRoundTripThrough70 is the issue's first criterion: the three
 // identifiers survive 5.x -> 7.0 -> 5.x unchanged.
 func TestIdentifiersRoundTripThrough70(t *testing.T) {
-	const lines = "1 AFN 456\n1 RFN 123\n1 RIN 9\n1 RFN Resource:5431\n"
+	const lines = "1 AFN 456\n1 RFN 123\n1 RIN 9\n"
+	const subm = "1 NAME Sub\n1 RFN Resource:5431\n"
 	for _, v := range []string{"5.5", "5.5.1"} {
 		t.Run(v, func(t *testing.T) {
 			src := "0 HEAD\n1 SOUR My System\n1 SUBM @U1@\n1 GEDC\n2 VERS " + v +
-				"\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n0 @U1@ SUBM\n1 NAME Sub\n" +
+				"\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n0 @U1@ SUBM\n" + subm +
 				"0 @I1@ INDI\n1 NAME John /Doe/\n" + lines + "0 TRLR\n"
 			_, _, up := convertText(t, src, gedcom.Version70)
 			if strings.Contains(up, "AFN 456") || !strings.Contains(up, "1 EXID 456\n") {
 				t.Fatalf("upgrade did not write EXID:\n%s", up)
 			}
 			_, report, down := convertText(t, up, gedcom.Version(v))
-			if !strings.Contains(down, "1 NAME John /Doe/\n"+lines) {
+			if !strings.Contains(down, "1 NAME John /Doe/\n"+lines) || !strings.Contains(down, subm) {
 				t.Errorf("identifiers not restored:\n%s", down)
 			}
 			if strings.Contains(down, "EXID") {
@@ -162,5 +163,45 @@ func TestEXIDToIdentifiersReport(t *testing.T) {
 	}
 	if got := report.Normalized[0].Original; got != "EXID 456 (TYPE "+exidTypeAFN+")" {
 		t.Errorf("Original = %q", got)
+	}
+}
+
+// TestEXIDToIdentifiersOnce pins that 5.x's one AFN, RFN or RIN per record
+// holds: a second EXID for a tag, or one for a tag the record already has, is
+// left for the data-loss sweep instead of writing the tag twice.
+func TestEXIDToIdentifiersOnce(t *testing.T) {
+	record := &gedcom.Record{XRef: "@I1@", Type: gedcom.RecordTypeIndividual, Tags: []*gedcom.Tag{
+		{Level: 1, Tag: "RIN", Value: "7"},
+		{Level: 1, Tag: "EXID", Value: "456"},
+		{Level: 2, Tag: "TYPE", Value: exidTypeAFN},
+		{Level: 1, Tag: "EXID", Value: "789"},
+		{Level: 2, Tag: "TYPE", Value: exidTypeAFN},
+		{Level: 1, Tag: "EXID", Value: "9"},
+		{Level: 2, Tag: "TYPE", Value: exidTypeRIN},
+	}}
+	doc := &gedcom.Document{Records: []*gedcom.Record{record}}
+	report := &gedcom.ConversionReport{}
+	transformEXIDToIdentifiers(doc, report, gedcom.Version551)
+
+	var got []string
+	for _, tag := range record.Tags {
+		got = append(got, strings.TrimSpace(tag.Tag+" "+tag.Value))
+	}
+	want := []string{"RIN 7", "AFN 456", "EXID 789", "TYPE " + exidTypeAFN, "EXID 9", "TYPE " + exidTypeRIN}
+	if !slices.Equal(got, want) {
+		t.Errorf("Tags = %q, want %q", got, want)
+	}
+	if len(report.Normalized) != 1 {
+		t.Errorf("Normalized = %+v", report.Normalized)
+	}
+
+	src := "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 EXID 1\n2 TYPE " + exidTypeAFN +
+		"\n1 EXID 2\n2 TYPE " + exidTypeAFN + "\n0 TRLR\n"
+	_, report, out := convertText(t, src, gedcom.Version551)
+	if strings.Count(out, "1 AFN ") != 1 || !strings.Contains(out, "1 AFN 1\n") {
+		t.Errorf("want one AFN 1:\n%s", out)
+	}
+	if !hasDataLoss(report, "EXID tags", "@I1@") {
+		t.Errorf("second EXID not reported as data loss: %+v", report.DataLoss)
 	}
 }

@@ -149,7 +149,9 @@ func headerSourceSystem(header *gedcom.Header) string {
 // no system; one naming another system is left for the data-loss sweep, as is
 // an EXID with any other TYPE, an empty value, or any subordinate besides its
 // TYPE, and one on a record the target grammar gives no such tag (an AFN on
-// a FAM, say). It runs after reescapeRawText, so the RFN resource and
+// a FAM, say). 5.x allows each tag once per record, so only the first EXID
+// for a tag is mapped, and none when the record already has the tag; the rest
+// are left for the data-loss sweep. It runs after reescapeRawText, so the RFN resource and
 // identifier are joined in 5.x form, and before dropV7OnlyTags. Each rewrite
 // is a Normalized note, with one aggregate transformation.
 func transformEXIDToIdentifiers(doc *gedcom.Document, report *gedcom.ConversionReport, targetVersion gedcom.Version) {
@@ -178,11 +180,13 @@ func transformEXIDToIdentifiers(doc *gedcom.Document, report *gedcom.ConversionR
 
 // rewriteIdentifierEXIDs rewrites each of record's level-1 EXIDs that
 // identifierFor maps to a tag graph defines on the record as that tag,
-// dropping its TYPE, and returns how many it rewrote.
+// dropping its TYPE, and returns how many it rewrote. A tag the record already
+// has at level 1, or that an earlier EXID became, is not written again.
 func rewriteIdentifierEXIDs(record *gedcom.Record, graph specGraph, system string, report *gedcom.ConversionReport, targetVersion gedcom.Version) int {
 	tags := record.Tags
 	out := make([]*gedcom.Tag, 0, len(tags))
 	count := 0
+	taken := level1TagSet(tags)
 	for i := 0; i < len(tags); i++ {
 		tag := tags[i]
 		if tag == nil || tag.Level != 1 || tag.Tag != "EXID" {
@@ -196,7 +200,7 @@ func rewriteIdentifierEXIDs(record *gedcom.Record, graph specGraph, system strin
 		block := tags[i:j]
 		i = j - 1
 		name, value, ok := identifierFor(block, system)
-		if !ok || !recordDefines(graph, record.Type, name) {
+		if !ok || taken[name] || !recordDefines(graph, record.Type, name) {
 			out = append(out, block...)
 			continue
 		}
@@ -207,6 +211,7 @@ func rewriteIdentifierEXIDs(record *gedcom.Record, graph specGraph, system strin
 			Reason:   "GEDCOM " + targetVersion.String() + " has " + name + " for this EXID TYPE",
 		})
 		tag.Tag, tag.Value = name, value
+		taken[name] = true
 		out = append(out, tag)
 		// The TYPE goes; a nil inside the block is the caller's to keep.
 		for _, sub := range block[1:] {
@@ -279,4 +284,15 @@ func soleType(block []*gedcom.Tag) *gedcom.Tag {
 		typ = t
 	}
 	return typ
+}
+
+// level1TagSet returns the set of tag names at level 1 in tags.
+func level1TagSet(tags []*gedcom.Tag) map[string]bool {
+	set := map[string]bool{}
+	for _, t := range tags {
+		if t != nil && t.Level == 1 {
+			set[t.Tag] = true
+		}
+	}
+	return set
 }
