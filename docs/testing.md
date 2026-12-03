@@ -173,6 +173,14 @@ The test logs how many (path, payload) cases it ran per version and shape. Known
 
 The full sweep (about 28,000 cases) takes about 2.5 s, or 20 s with `-race`. Under `-short` it runs every payload case and one placement case in eight, and does not report stale entries.
 
+### API Parity and Version Round Trip
+
+Some bugs live between two APIs that answer the same question, each tested alone. `api_parity_test.go` (root package) compares such pairs: `Parser.Parse`, `parser.Records` and `LazyParser` over every fixture's bytes; `Date.ToTime` against `Date.Bounds`, and `Date.Compare` within one calendar against the same day in another, over generated dates; and the `GEDC` header `converter.Convert` writes against the one `EncodeOptions.TargetVersion` writes. Its header comment also names the two pairs tested in their own packages, beside helpers they share there: `Decode` against the streaming decode (`decoder.TestDecodeRecord_MatchesDecodeOnTestdata`) and `ValidateAll` against `StreamingValidator` (`validator.TestStreamingValidator_ParityWithValidateAll`).
+
+`version_roundtrip_test.go` converts every 5.5.1 fixture to 7.0 and back (and every 5.5 fixture to 7.0 and back to 5.5) and fails on a record whose typed model changed with no report note naming it, a header field changed with no report entry, or a structure the downgrade dropped that the source never carried: one the upgrade built from source content and the downgrade cannot read back.
+
+Each intended or known difference is an allowlist entry beside its test, giving the documented contract that makes it intended or the issue tracking it. As in the spec sweep, a difference no entry explains fails the test, and so does an entry that explains nothing.
+
 ### Error Message Tests (Required)
 
 Error messages must be tested to ensure they contain actionable information:
