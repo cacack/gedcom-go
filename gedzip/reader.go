@@ -16,6 +16,8 @@ import (
 
 	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
+	"github.com/cacack/gedcom-go/v3/internal/clip"
+	"github.com/cacack/gedcom-go/v3/parser"
 )
 
 // datasetName is the entry holding the GEDCOM data stream. The name is fixed
@@ -49,6 +51,11 @@ const (
 	// [ReadOptions.MaxCompressionRatio].
 	DefaultMaxCompressionRatio = 200
 
+	// DefaultMaxNameBytes is the default [ReadOptions.MaxNameBytes], the
+	// common PATH_MAX of 4096 bytes. The zip format itself stops a name at
+	// 65,535 bytes.
+	DefaultMaxNameBytes = 4096
+
 	// CompressionRatioMinBytes is the declared uncompressed size an entry has
 	// to exceed before [ReadOptions.MaxCompressionRatio] applies to it, 1 MiB.
 	// A small entry of repetitive text compresses very well and costs little.
@@ -60,9 +67,9 @@ const (
 // convention of decoder.DecodeOptions.MaxDiagnostics. A nil *ReadOptions means
 // all defaults.
 //
-// The limits are checked against the sizes the archive's central directory
-// declares when the archive is opened, and an archive over any of them is
-// refused whole with [ErrLimitExceeded]. The per-entry size limits are
+// The limits are checked against the names and sizes the archive's central
+// directory declares when the archive is opened, and an archive over any of
+// them is refused whole with [ErrLimitExceeded]. The per-entry size limits are
 // enforced again on the bytes actually inflated, so an entry that understates
 // its size is cut off with an error, never returned short.
 type ReadOptions struct {
@@ -86,6 +93,10 @@ type ReadOptions struct {
 	// for each entry declaring more than [CompressionRatioMinBytes]. Default
 	// [DefaultMaxCompressionRatio].
 	MaxCompressionRatio int
+
+	// MaxNameBytes caps the length in bytes of each entry's name,
+	// directories included. Default [DefaultMaxNameBytes].
+	MaxNameBytes int
 }
 
 // limits is a ReadOptions with its defaults applied: no field is zero, and a
@@ -96,6 +107,7 @@ type limits struct {
 	entry    int64
 	total    int64
 	ratio    int
+	name     int
 }
 
 // resolve applies the defaults. A nil receiver is all defaults.
@@ -109,6 +121,7 @@ func (o *ReadOptions) resolve() limits {
 		entry:    orDefault(o.MaxEntryBytes, DefaultMaxEntryBytes),
 		total:    orDefault(o.MaxTotalBytes, DefaultMaxTotalBytes),
 		ratio:    orDefault(o.MaxCompressionRatio, DefaultMaxCompressionRatio),
+		name:     orDefault(o.MaxNameBytes, DefaultMaxNameBytes),
 	}
 }
 
@@ -256,11 +269,16 @@ func (r *Reader) init(ra io.ReaderAt, size int64, opts *ReadOptions) error {
 	return nil
 }
 
-// check applies the size, total and ratio limits to the sizes the central
-// directory declares. archiveSize is the length of the whole archive.
+// check applies the name limit, and the size, total and ratio limits to the
+// sizes the central directory declares. archiveSize is the length of the
+// whole archive.
 func (l limits) check(files []*zip.File, archiveSize int64) error {
 	var total uint64
 	for _, f := range files {
+		if l.name >= 0 && len(f.Name) > l.name {
+			return fmt.Errorf("%w: entry %q is named in %d bytes, over MaxNameBytes (%d)",
+				ErrLimitExceeded, clip.String(f.Name, parser.MaxContextBytes), len(f.Name), l.name)
+		}
 		size := f.UncompressedSize64
 		limit, field := l.entry, "MaxEntryBytes"
 		if f.Name == datasetName {
