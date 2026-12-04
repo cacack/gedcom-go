@@ -413,7 +413,10 @@ func entityTags(entity interface{}) *[]*Tag {
 
 // compactEntity removes the list entries whose pointer pruneRecord replaced
 // with droppedMarker: a family's children, child links and child extensions,
-// an individual's family links, and associations.
+// an individual's family links, and associations. It also removes each
+// extension block holding one from the typed copies of record-level extension
+// lines (event and ADDR tags, a source's TEXT tags), as pruneTags removes it
+// from Record.Tags.
 func compactEntity(entity interface{}) {
 	isDropped := func(s string) bool { return s == droppedMarker }
 	assoDropped := func(a *Association) bool { return a != nil && isDropped(a.IndividualXRef) }
@@ -438,6 +441,18 @@ func compactEntity(entity interface{}) {
 			e.ChildExtensions[k].Tags = compactTags(e.ChildExtensions[k].Tags)
 		}
 		compactEvents(e.Events, e.Attributes, assoDropped)
+	case *Source:
+		if e != nil {
+			e.TextTags = compactTags(e.TextTags)
+		}
+	case *Repository:
+		if e != nil {
+			e.AddressTags = compactTags(e.AddressTags)
+		}
+	case *Submitter:
+		if e != nil {
+			e.AddressTags = compactTags(e.AddressTags)
+		}
 	}
 }
 

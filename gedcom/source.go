@@ -189,7 +189,9 @@ type SourceCitationData struct {
 	// Text holds the passages quoted from the source, one entry per DATA.TEXT
 	// line in document order. TEXT is repeatable ({0:M}) under a citation's
 	// DATA in every GEDCOM version, so a citation quoting two passages carries
-	// two entries. nil means the DATA block had no TEXT.
+	// two entries. nil means the DATA block had no TEXT. TextTags is indexed
+	// in step with it: inserting, removing or reordering a passage must do
+	// the same to TextTags, or its extension subtags move to another TEXT.
 	Text []*SourceText `json:",omitempty"`
 
 	// Tags are DATA's extension subtags (a leading underscore), each with its
