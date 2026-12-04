@@ -105,7 +105,9 @@ func plantField(ft reflect.Type, onPath map[reflect.Type]bool) []plantedValue {
 // TestRequiresGEDCOM7_MarkerInEveryOwner walks every record entity's typed
 // substructures by reflection and plants a 7.0-only marker at each position
 // where a citation, inline note, media link or place appears, so an owner
-// added later is covered without a new case (#1084).
+// of those four shapes added later is covered without a new case (#1084).
+// Other 7.0-only signals (EXID, CREA, REFN, TEXT MIME, ...) are not planted
+// here; their per-owner tests cover them.
 func TestRequiresGEDCOM7_MarkerInEveryOwner(t *testing.T) {
 	entities := map[RecordType]any{
 		RecordTypeIndividual: Individual{},

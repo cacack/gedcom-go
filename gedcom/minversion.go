@@ -34,9 +34,9 @@ import "slices"
 //   - CROP media crop regions
 //   - TRAN media-file translations
 //   - SNOTE references from media objects
-//   - on source citations (SourceCitation) held by individuals, families,
-//     names, associations, events, attributes, media objects, NOTE records
-//     and every other typed owner: MIME and
+//   - on source citations (SourceCitation) wherever a record holds them
+//     (individuals, families, names, associations, events, attributes, media
+//     objects, NOTE records and their nested owners): MIME and
 //     LANG beneath DATA.TEXT (SourceText.MIME, SourceText.Language), PHRASE
 //     beneath EVEN and its ROLE (SourceCitationEvent.Phrase, RolePhrase),
 //     TIME and PHRASE beneath DATA.DATE (SourceCitationData.Time,
