@@ -717,8 +717,9 @@ func buildHeader(doc *gedcom.Document, lines []*parser.Line, ver gedcom.Version,
 // subtree (VERS, NAME, CORP, DATA), HEAD.DEST, HEAD.COPR, HEAD.DATE.TIME and
 // HEAD.PLAC.FORM from h.Tags, whose levels start at 1. Free text is read with
 // its CONT/CONC lines folded in (#1080), which is why these are read here,
-// from the whole subtree, and not line by line as the header is collected. Each is read only at its own position, so a
-// VERS under GEDC or a DATE.TIME under SOUR.DATA is not mistaken for one.
+// from the whole subtree, and not line by line as the header is collected.
+// Each is read only at its own position, so a VERS under GEDC or a DATE.TIME
+// under SOUR.DATA is not mistaken for one.
 // Unknown subordinates are left to reportUnknownHeaderTags, so the CORP address
 // is parsed with a collector that discards diagnostics, to avoid reporting them
 // twice; collector supplies the version text values are unescaped for, and
@@ -735,8 +736,8 @@ func parseHeaderStructures(h *gedcom.Header, collector *diagnosticCollector) {
 			case "DEST":
 				h.Destination = quiet.textAt(h.Tags, i)
 			case "COPR":
-				// Level 1 only: HEAD.SOUR.DATA.COPR is the source data's
-				// copyright (Header.SourceData), not the file's. See #785.
+				// HEAD.COPR, the file's copyright. HEAD.SOUR.DATA.COPR is the
+				// source data's (Header.SourceData), read below. See #785.
 				h.Copyright = quiet.textAt(h.Tags, i)
 			}
 			continue

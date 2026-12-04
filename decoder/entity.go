@@ -159,6 +159,12 @@ func (c *diagnosticCollector) textAt(tags []*gedcom.Tag, idx int) string {
 	return c.text(foldedValue(tags, idx))
 }
 
+// tokenTextAt is textAt for a token-like free-text payload, such as a name
+// piece, with the surrounding whitespace trimmed (tagToken) after folding.
+func (c *diagnosticCollector) tokenTextAt(tags []*gedcom.Tag, idx int) string {
+	return c.text(tagToken(foldedValue(tags, idx)))
+}
+
 // subordinateText returns textAt of the first direct child of tags[parentIdx]
 // named name, or "" if there is none.
 func (c *diagnosticCollector) subordinateText(tags []*gedcom.Tag, parentIdx int, name string) string {
@@ -497,20 +503,20 @@ func parsePersonalName(tags []*gedcom.Tag, nameIdx int, collector *diagnosticCol
 		if tag.Level == 2 {
 			switch tag.Tag {
 			case "GIVN":
-				setNamePiece(&name.Given, &name.AdditionalGiven, &seen.given, collector.text(tagToken(foldedValue(tags, i))))
+				setNamePiece(&name.Given, &name.AdditionalGiven, &seen.given, collector.tokenTextAt(tags, i))
 			case "SURN":
-				setNamePiece(&name.Surname, &name.AdditionalSurnames, &seen.surname, collector.text(tagToken(foldedValue(tags, i))))
+				setNamePiece(&name.Surname, &name.AdditionalSurnames, &seen.surname, collector.tokenTextAt(tags, i))
 			case "NPFX":
-				setNamePiece(&name.Prefix, &name.AdditionalPrefixes, &seen.prefix, collector.text(tagToken(foldedValue(tags, i))))
+				setNamePiece(&name.Prefix, &name.AdditionalPrefixes, &seen.prefix, collector.tokenTextAt(tags, i))
 			case "NSFX":
-				setNamePiece(&name.Suffix, &name.AdditionalSuffixes, &seen.suffix, collector.text(tagToken(foldedValue(tags, i))))
+				setNamePiece(&name.Suffix, &name.AdditionalSuffixes, &seen.suffix, collector.tokenTextAt(tags, i))
 			case "NICK":
-				setNamePiece(&name.Nickname, &name.AdditionalNicknames, &seen.nickname, collector.text(tagToken(foldedValue(tags, i))))
+				setNamePiece(&name.Nickname, &name.AdditionalNicknames, &seen.nickname, collector.tokenTextAt(tags, i))
 			case "SPFX":
 				setNamePiece(&name.SurnamePrefix, &name.AdditionalSurnamePrefixes, &seen.surnamePrefix,
-					collector.text(tagToken(foldedValue(tags, i))))
+					collector.tokenTextAt(tags, i))
 			case "_MARNM":
-				name.MarriedName = collector.text(tagToken(foldedValue(tags, i)))
+				name.MarriedName = collector.tokenTextAt(tags, i)
 			case "TYPE":
 				name.Type = collector.text(tag.Value)
 				name.TypePhrase = collector.subordinateText(tags, i, "PHRASE")
@@ -617,17 +623,17 @@ func parseNameVariation(tags []*gedcom.Tag, varIdx int, collector *diagnosticCol
 			case "TYPE":
 				variation.Type = collector.textAt(tags, i)
 			case "GIVN":
-				variation.Given = collector.text(tagToken(foldedValue(tags, i)))
+				variation.Given = collector.tokenTextAt(tags, i)
 			case "SURN":
-				variation.Surname = collector.text(tagToken(foldedValue(tags, i)))
+				variation.Surname = collector.tokenTextAt(tags, i)
 			case "NPFX":
-				variation.Prefix = collector.text(tagToken(foldedValue(tags, i)))
+				variation.Prefix = collector.tokenTextAt(tags, i)
 			case "NSFX":
-				variation.Suffix = collector.text(tagToken(foldedValue(tags, i)))
+				variation.Suffix = collector.tokenTextAt(tags, i)
 			case "NICK":
-				variation.Nickname = collector.text(tagToken(foldedValue(tags, i)))
+				variation.Nickname = collector.tokenTextAt(tags, i)
 			case "SPFX":
-				variation.SurnamePrefix = collector.text(tagToken(foldedValue(tags, i)))
+				variation.SurnamePrefix = collector.tokenTextAt(tags, i)
 			case "NOTE", "SOUR":
 				// Name-piece notes and citations, kept only in the raw tags
 			case "CONT", "CONC":
