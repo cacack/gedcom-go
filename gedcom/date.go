@@ -1064,7 +1064,8 @@ func indexFoldASCII(s, substr string) int {
 // III, VII and XI, the historical sextile years, is accepted.
 // Gregorian dates are checked on the proleptic Gregorian calendar using astronomical
 // years (1 BCE = year 0, a leap year), matching the calendar conversions; error
-// messages report the era year as written.
+// messages report the era year as written. A dual Gregorian date is checked in
+// its New Style year too, so 29 FEB 1723/24 is valid and 29 FEB 1722/23 is not.
 // Uses stdlib time.Date() to detect invalid dates via normalization.
 func (d *Date) Validate() error {
 	if err := d.validateEndpoint(); err != nil {
@@ -1186,6 +1187,8 @@ func (d *Date) validateDualYear() error {
 // non-Gregorian days that the calendar arithmetic would roll over (30 FEB
 // 1700 Julian becoming 12 MAR 1700), so loosening this check loosens both.
 // ToTime deliberately does not check the dual year: a time.Time has no use for it.
+// A dual date's day is checked in its New Style year when known, the year
+// Bounds and ToTime place it in, so 29 FEB 1731/32 is 29 February 1732.
 func (d *Date) validateDay() error {
 	// Skip validation for partial dates
 	if d.Day == 0 || d.Month == 0 || d.Year == 0 {
@@ -1195,6 +1198,7 @@ func (d *Date) validateDay() error {
 	if d.Calendar != CalendarGregorian {
 		return d.validateCalendarDay()
 	}
+	d = d.inNewStyle()
 
 	// Use time.Date to check if the date normalizes (indicating overflow)
 	year := AstronomicalYear(d.Year, d.IsBC)
@@ -1569,6 +1573,11 @@ func (d *Date) boundsInYear(year int) (earliest, latest int, ok bool) {
 // A date with an extension calendar, month or epoch (see HasExtension) is an
 // error. Modifier is ignored, and a range or period converts its first date:
 // EndDate is not read. Bounds covers the whole date.
+//
+// A dual date is read in New Style, as Bounds reads it: "15 FEB 1731/32" is
+// 15 February 1732. One whose DualYear is not the year following Year
+// ("15 FEB 1750/53") converts in Year, its earliest reading, as Compare
+// reads it.
 func (d *Date) ToTime() (time.Time, error) {
 	if d.HasExtension() {
 		return time.Time{}, d.errExtension("convert date to time")
@@ -1590,6 +1599,7 @@ func (d *Date) ToTime() (time.Time, error) {
 		return time.Time{}, err
 	}
 
+	d = d.inNewStyle()
 	return time.Date(AstronomicalYear(d.Year, d.IsBC), time.Month(d.Month), d.Day, 0, 0, 0, 0, time.UTC), nil
 }
 

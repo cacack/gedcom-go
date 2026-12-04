@@ -398,10 +398,11 @@ func asciiLetters(s string) string {
 }
 
 // dateError is gedcom.Date.Validate, except that a dual-dated endpoint such
-// as 29 FEB 1723/24 is checked only against the longest its month can be. A
+// as 29 FEB 1699/00 is checked only against the longest its month can be. A
 // dual year is Old Style: its January to March fall in the second year, on the
-// Julian calendar, so Validate's Gregorian check against the first year would
-// reject real leap days. A day no year allows, such as 30 FEB 1723/24, is
+// Julian calendar, so Validate's Gregorian check in that year would reject
+// real Julian leap days (1700 is a Julian leap year, not a Gregorian one). A
+// day no year allows, such as 30 FEB 1723/24, is
 // still reported, as is a dual year that is not the following year. A range
 // or period that ends before it starts is reported as Validate reports it.
 func dateError(date *gedcom.Date) error {

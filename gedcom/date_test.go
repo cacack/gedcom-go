@@ -405,6 +405,16 @@ func TestDate_ToTime(t *testing.T) {
 		{"29 FEB 1900", time.Time{}, true},  // Century not divisible by 400
 		{"29 FEB 4 BCE", time.Time{}, true}, // Astronomical year -3 is not a leap year
 		{"31 APR 2020", time.Time{}, true},
+		// A dual date is read in New Style, as Bounds reads it (#1085)
+		{"15 FEB 1731/32", time.Date(1732, 2, 15, 0, 0, 0, 0, time.UTC), false},
+		{"24 MAR 1731/32", time.Date(1732, 3, 24, 0, 0, 0, 0, time.UTC), false},
+		{"25 MAR 1731/32", time.Date(1731, 3, 25, 0, 0, 0, 0, time.UTC), false},
+		{"15 DEC 1731/32", time.Date(1731, 12, 15, 0, 0, 0, 0, time.UTC), false},
+		{"29 FEB 1731/32", time.Date(1732, 2, 29, 0, 0, 0, 0, time.UTC), false}, // 1732 is a leap year
+		{"29 FEB 1699/00", time.Time{}, true},                                   // Gregorian 1700 is not
+		{"15 FEB 45/44 BC", time.Date(-43, 2, 15, 0, 0, 0, 0, time.UTC), false},
+		// A dual year that does not follow Year leaves no New Style year: Year
+		{"15 FEB 1750/53", time.Date(1750, 2, 15, 0, 0, 0, 0, time.UTC), false},
 	}
 
 	for _, tt := range tests {
@@ -948,6 +958,10 @@ func TestDate_Validate(t *testing.T) {
 		{"dual year BC suffix with no earlier year", "100/00 BC", true, "dual year 100 does not follow 100"},
 		{"dual year checked on non-Gregorian partial", "@#DJULIAN@ MAR 1750/53", true, "dual year 1753 does not follow 1750"},
 		{"dual year checked before day", "31 FEB 1750/53", true, "dual year 1753 does not follow 1750"},
+		// A dual date's day is checked in its New Style year (#1085)
+		{"dual date leap day in New Style year", "29 FEB 1723/24", false, ""},
+		{"dual date leap day not in New Style year", "29 FEB 1722/23", true, "February has 28 days in 1723"},
+		{"dual date leap day in Gregorian 1700", "29 FEB 1699/00", true, "February has 28 days in 1700"},
 	}
 
 	for _, tt := range tests {
@@ -1280,9 +1294,9 @@ func TestParseDate_DualYearWithBC_Suffix(t *testing.T) {
 // TestDate_Validate_PartialSkipsDay pins the contract validator.endpointError
 // relies on: clearing Day leaves only the dual-year check.
 func TestDate_Validate_PartialSkipsDay(t *testing.T) {
-	full := &Date{Calendar: CalendarGregorian, Year: 1723, DualYear: 1724, Month: 2, Day: 29}
+	full := &Date{Calendar: CalendarGregorian, Year: 1723, DualYear: 1724, Month: 2, Day: 30}
 	if err := full.Validate(); err == nil {
-		t.Fatal("29 FEB 1723 should fail the Gregorian day check")
+		t.Fatal("30 FEB 1723/24 should fail the Gregorian day check")
 	}
 	partial := *full
 	partial.Day = 0

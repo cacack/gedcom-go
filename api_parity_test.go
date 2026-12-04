@@ -215,7 +215,8 @@ func TestParity_LineReaders(t *testing.T) {
 
 // generatedDates returns date values across the forms Bounds distinguishes:
 // partial and complete dates, invalid days, dual years, B.C., modifiers,
-// ranges and periods, in the Gregorian and Julian calendars.
+// ranges and periods, in the Gregorian and Julian calendars, plus a few in
+// the Hebrew and French Republican calendars.
 func generatedDates() []string {
 	var singles []string
 	for _, year := range []string{"1", "4 B.C.", "44 B.C.", "1582", "1700", "1731/32", "1899/00", "1900", "2000"} {
@@ -234,14 +235,13 @@ func generatedDates() []string {
 			out = append(out, s, "ABT "+s, "BEF "+s, "AFT "+s, "BET "+s+" AND 2001", "FROM 1 JAN 1 TO "+s)
 		}
 	}
-	return out
+	return append(out,
+		"@#DHEBREW@ 5660", "@#DHEBREW@ TSH 5660", "@#DHEBREW@ 1 TSH 5660", "@#DHEBREW@ 1 TSH 5660/61",
+		"@#DFRENCH R@ 8", "@#DFRENCH R@ VEND 8", "@#DFRENCH R@ 1 VEND 8",
+	)
 }
 
 var toTimeBoundsKnownDifferences = newAllowlist(
-	knownDifference[*gedcom.Date]{
-		reason:  "#1085: Date.ToTime ignores a dual year, which Bounds reads in New Style",
-		applies: func(d *gedcom.Date) bool { return d.DualYear != 0 },
-	},
 	knownDifference[*gedcom.Date]{
 		reason: "ToTime converts a range's or period's first date and does not read EndDate (its documented " +
 			"contract); Bounds places no day for one whose EndDate names a day that does not exist",
