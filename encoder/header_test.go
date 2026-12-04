@@ -884,7 +884,7 @@ func TestHeaderSourceDataRoundTrip(t *testing.T) {
 // TestHeaderRetargetAddsGEDCForm pins #674: a header whose GEDC lacks FORM --
 // a 7.0 source retargeted without the converter -- gets the FORM 5.5 and 5.5.1
 // require, after VERS as their grammar orders it. A FORM already there is kept,
-// and 7.0 output gains none.
+// and 7.0 output gains none and drops any the source had.
 func TestHeaderRetargetAddsGEDCForm(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -930,6 +930,31 @@ func TestHeaderRetargetAddsGEDCForm(t *testing.T) {
 			target: gedcom.Version70,
 			want:   "0 HEAD\n1 GEDC\n2 VERS 7.0\n",
 		},
+		// 7.0 has no GEDC.FORM, so a 5.x header retargeted to 7.0 drops it
+		// and its subtree, as the converter does; PLAC.FORM stays.
+		{
+			name: "5.5.5 source to 7.0 drops FORM and its VERS",
+			tags: []*gedcom.Tag{
+				{Level: 1, Tag: "GEDC"},
+				{Level: 2, Tag: "VERS", Value: "5.5.5"},
+				{Level: 2, Tag: "FORM", Value: "LINEAGE-LINKED"},
+				{Level: 3, Tag: "VERS", Value: "5.5.5"},
+				{Level: 1, Tag: "PLAC"},
+				{Level: 2, Tag: "FORM", Value: "City, County"},
+			},
+			target: gedcom.Version70,
+			want:   "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 PLAC\n2 FORM City, County\n",
+		},
+		{
+			name: "5.5.1 source to a 7 patch version drops FORM",
+			tags: []*gedcom.Tag{
+				{Level: 1, Tag: "GEDC"},
+				{Level: 2, Tag: "FORM", Value: "LINEAGE-LINKED"},
+				{Level: 2, Tag: "VERS", Value: "5.5.1"},
+			},
+			target: "7.0.14",
+			want:   "0 HEAD\n1 GEDC\n2 VERS 7.0.14\n",
+		},
 	}
 
 	for _, tt := range tests {
@@ -946,6 +971,23 @@ func TestHeaderRetargetAddsGEDCForm(t *testing.T) {
 				t.Errorf("header =\n%s\nwant\n%s", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestHeaderReencodeKeepsGEDCForm pins that only a retarget drops GEDC.FORM:
+// a plain re-encode of a 7.0 header that carries one writes it as given.
+func TestHeaderReencodeKeepsGEDCForm(t *testing.T) {
+	const input = "0 HEAD\n1 GEDC\n2 VERS 7.0\n2 FORM LINEAGE-LINKED\n0 TRLR\n"
+	doc, err := decoder.Decode(strings.NewReader(input))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	var buf bytes.Buffer
+	if err := Encode(&buf, doc); err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	if !strings.Contains(buf.String(), "1 GEDC\n2 VERS 7.0\n2 FORM LINEAGE-LINKED\n") {
+		t.Errorf("re-encode dropped GEDC.FORM:\n%s", buf.String())
 	}
 }
 

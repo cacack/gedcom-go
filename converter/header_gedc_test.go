@@ -236,3 +236,33 @@ func headerString(t *testing.T, doc *gedcom.Document) string {
 	}
 	return buf.String()
 }
+
+// TestConvertTo70DropsGEDCFormSubtree pins that the upgrade removes GEDC.FORM
+// with its subtree: a 5.5.5 header's "3 VERS 5.5.5" left behind would read as
+// a VERS under GEDC.VERS. PLAC.FORM is a different structure and stays.
+func TestConvertTo70DropsGEDCFormSubtree(t *testing.T) {
+	const input = "0 HEAD\n1 GEDC\n2 VERS 5.5.5\n2 FORM LINEAGE-LINKED\n3 VERS 5.5.5\n1 CHAR UTF-8\n" +
+		"1 PLAC\n2 FORM City, County\n0 TRLR\n"
+	doc, err := decoder.Decode(strings.NewReader(input))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	converted, report, err := converter.Convert(doc, gedcom.Version70)
+	if err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	var buf bytes.Buffer
+	if err := encoder.Encode(&buf, converted); err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "1 GEDC\n2 VERS 7.0\n1 ") {
+		t.Errorf("GEDC holds more than VERS 7.0:\n%s", out)
+	}
+	if !strings.Contains(out, "1 PLAC\n2 FORM City, County\n") {
+		t.Errorf("PLAC.FORM was not kept:\n%s", out)
+	}
+	if !slices.ContainsFunc(report.Transformations, func(tr gedcom.Transformation) bool { return tr.Type == "GEDC_FORM_REMOVED" }) {
+		t.Errorf("report has no GEDC_FORM_REMOVED: %+v", report.Transformations)
+	}
+}

@@ -1567,7 +1567,8 @@ func (d *Date) boundsInYear(year int) (earliest, latest int, ok bool) {
 // B.C. dates use astronomical year numbering via AstronomicalYear, so the
 // result's Year() is 0 for 1 BCE and -43 for 44 BCE (proleptic Gregorian).
 // A date with an extension calendar, month or epoch (see HasExtension) is an
-// error.
+// error. Modifier is ignored, and a range or period converts its first date:
+// EndDate is not read. Bounds covers the whole date.
 func (d *Date) ToTime() (time.Time, error) {
 	if d.HasExtension() {
 		return time.Time{}, d.errExtension("convert date to time")

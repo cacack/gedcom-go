@@ -329,13 +329,16 @@ func rewriteIdentifierEXIDs(record *gedcom.Record, graph specGraph, system strin
 			Result:   name + " " + value,
 			Reason:   "GEDCOM " + targetVersion.String() + " has " + name + " for this EXID TYPE",
 		})
+		typ := soleType(block)
 		tag.Tag, tag.Value = name, value
 		taken[name] = true
 		out = append(out, tag)
-		// The TYPE goes; a nil inside the block is the caller's to keep.
+		// The TYPE goes; the extension structures beside it, which the
+		// upgrade carried over from the 5.x tag, and any nil inside the
+		// block stay.
 		for _, sub := range block[1:] {
-			if sub == nil {
-				out = append(out, nil)
+			if sub != typ {
+				out = append(out, sub)
 			}
 		}
 		count++
@@ -347,8 +350,9 @@ func rewriteIdentifierEXIDs(record *gedcom.Record, graph specGraph, system strin
 }
 
 // identifierFor returns the 5.x tag and value for an EXID block (block[0] is
-// the EXID, block[1:] its subordinates) whose sole subordinate is a TYPE that
-// transformIdentifiersToEXID writes, and false for any other block.
+// the EXID, block[1:] its subordinates) whose sole standard subordinate is a
+// TYPE that transformIdentifiersToEXID writes (see soleType), and false for
+// any other block.
 func identifierFor(block []*gedcom.Tag, system string) (tag, value string, ok bool) {
 	typ := soleType(block)
 	if typ == nil || block[0].Value == "" {
@@ -390,17 +394,31 @@ func recordDefines(graph specGraph, recordType gedcom.RecordType, tag string) bo
 }
 
 // soleType returns the TYPE of an EXID block when it is the block's only
-// non-nil subordinate, directly beneath the EXID, and nil otherwise.
+// standard subordinate, directly beneath the EXID with none of its own, and
+// nil otherwise. Extension structures beside it are allowed: the upgrade
+// carries a 5.x RIN's own extensions ("2 _CTAG") onto its EXID, and they go
+// back under the restored tag.
 func soleType(block []*gedcom.Tag) *gedcom.Tag {
 	var typ *gedcom.Tag
+	inExtension := false
 	for _, t := range block[1:] {
 		if t == nil {
 			continue
 		}
-		if typ != nil || t.Level != block[0].Level+1 || t.Tag != "TYPE" {
-			return nil
+		if t.Level == block[0].Level+1 {
+			inExtension = strings.HasPrefix(t.Tag, "_")
+			if inExtension {
+				continue
+			}
+			if typ != nil || t.Tag != "TYPE" {
+				return nil
+			}
+			typ = t
+			continue
 		}
-		typ = t
+		if !inExtension {
+			return nil // beneath the TYPE, or a deeper line with no parent
+		}
 	}
 	return typ
 }
