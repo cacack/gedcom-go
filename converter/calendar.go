@@ -50,10 +50,13 @@ var calendarKeywordToEscape = map[string]string{
 //     decoded document carries, with the PHRASE beneath it;
 //   - the header's typed Date (HEAD.DATE);
 //   - the entity: Date and SortDate on the events, attributes and LDS
-//     ordinances of individuals and families, the DATA.DATE of every source
-//     citation on individual, family, media and shared note records, their
-//     events, attributes and associations, and the DATA.EVEN.DATE of every
-//     source record. An event, attribute or ordinance ParsedDate is kept in
+//     ordinances of individuals and families, an ordinance's StatusDate, the
+//     CHAN and CREA dates of every record, the DATA.EVEN.DATE of every source
+//     record, and the DATA.DATE of every typed source citation, whichever
+//     structure owns it (a record, name, SEX, fact, ordinance, association,
+//     or an inline note under any of them, a media link, family link, place,
+//     repository link or change date; issue #1086). An event, attribute or
+//     ordinance ParsedDate is kept in
 //     step: its Original follows a calendar or epoch rewrite, and a moved
 //     phrase re-parses it as decoding the output would, with Phrase holding
 //     the 7.0 PHRASE. An SDATE phrase moves between SortDate and
@@ -289,27 +292,56 @@ func hasChildren(tags []*gedcom.Tag, i int) bool {
 }
 
 // translateEntity rewrites the typed dates of a record: the event, attribute,
-// ordinance, association and citation dates of an individual, family, media,
-// note, shared note or source record, and the CHAN and CREA dates of every
-// record type that has them.
+// ordinance (DATE and STAT.DATE), association and citation dates of an
+// individual, family, media, note, shared note or source record, the DATA
+// event dates of a source record, the CHAN and CREA dates of every record
+// type that has them, and the citation dates beneath every inline note,
+// media link, family link, place and repository link (issue #1086). The walk
+// mirrors the owners voidPruner visits.
 func (t *dateTranslator) translateEntity(record *gedcom.Record, report bool) {
 	base := datePath{recordType: string(record.Type), xref: record.XRef}
-	if ind, ok := record.GetIndividual(); ok && ind != nil {
+	if ind, ok := record.GetIndividual(); ok {
 		t.translateIndividual(ind, report, base)
-	} else if fam, ok := record.GetFamily(); ok && fam != nil {
+	} else if fam, ok := record.GetFamily(); ok {
 		t.translateCitations(fam.SourceCitations, report, base)
 		t.translateFacts(fam.Events, fam.Attributes, fam.LDSOrdinances, report, base)
-	} else if media, ok := record.GetMediaObject(); ok && media != nil {
+		t.translateAssociations(fam.Associations, report, base)
+		t.translateNotes(fam.InlineNoteDetails, report, base)
+		t.translateMediaLinks(fam.Media, report, base)
+	} else if media, ok := record.GetMediaObject(); ok {
 		t.translateCitations(media.SourceCitations, report, base)
-	} else if snote, ok := record.GetSharedNote(); ok && snote != nil {
+		t.translateNotes(media.InlineNoteDetails, report, base)
+	} else if snote, ok := record.GetSharedNote(); ok {
 		t.translateCitations(snote.SourceCitations, report, base)
-	} else if note, ok := record.GetNote(); ok && note != nil {
+	} else if note, ok := record.GetNote(); ok {
 		t.translateCitations(note.SourceCitations, report, base)
-	} else if src, ok := record.GetSource(); ok && src != nil {
-		t.translateSourceData(src.Data, report, base)
+	} else if src, ok := record.GetSource(); ok {
+		t.translateSource(src, report, base)
+	} else if repo, ok := record.GetRepository(); ok {
+		t.translateNotes(repo.InlineNoteDetails, report, base)
+	} else if subm, ok := record.GetSubmitter(); ok {
+		t.translateNotes(subm.InlineNoteDetails, report, base)
+		t.translateMediaLinks(subm.Media, report, base)
 	}
 	change, creation := changeDates(record)
 	t.translateChangeDates(change, creation, report, base)
+}
+
+// translateSource rewrites the typed dates of a source record: its DATA event
+// dates and the citation dates beneath its notes, media links, repository
+// links and DATA notes.
+func (t *dateTranslator) translateSource(src *gedcom.Source, report bool, base datePath) {
+	t.translateSourceData(src.Data, report, base)
+	t.translateNotes(src.InlineNoteDetails, report, base)
+	t.translateMediaLinks(src.Media, report, base)
+	for _, l := range src.RepositoryLinks {
+		if l != nil {
+			t.translateNotes(l.InlineNoteDetails, report, base.at("REPO"))
+		}
+	}
+	if src.Data != nil {
+		t.translateNotes(src.Data.InlineNoteDetails, report, base.at("DATA"))
+	}
 }
 
 // changeDates returns a record's typed CHAN and CREA structures; either may
@@ -346,13 +378,16 @@ func changeDates(record *gedcom.Record) (change, creation *gedcom.ChangeDate) {
 }
 
 // translateChangeDates rewrites a record's CHAN and CREA dates, exact dates
-// that take no PHRASE; either may be nil.
+// that take no PHRASE, and the citation dates beneath their notes; either may
+// be nil.
 func (t *dateTranslator) translateChangeDates(change, creation *gedcom.ChangeDate, report bool, base datePath) {
 	if change != nil {
 		t.translate(&change.Date, dateSlot{}, report, base.at("CHAN", "DATE"))
+		t.translateNotes(change.InlineNoteDetails, report, base.at("CHAN"))
 	}
 	if creation != nil {
 		t.translate(&creation.Date, dateSlot{}, report, base.at("CREA", "DATE"))
+		t.translateNotes(creation.InlineNoteDetails, report, base.at("CREA"))
 	}
 }
 
@@ -368,6 +403,7 @@ func (t *dateTranslator) translateSourceData(data *gedcom.SourceData, report boo
 		if e == nil {
 			continue
 		}
+		t.translatePlace(e.PlaceDetail, report, at.at("DATA", "EVEN"))
 		var slot dateSlot
 		if t.target == gedcom.Version70 {
 			slot.movable = e.DatePhrase == "" && convertDate(e.Date, dateSlot{movable: true}, t.target).value != ""
@@ -386,7 +422,8 @@ func (t *dateTranslator) translateSourceData(data *gedcom.SourceData, report boo
 }
 
 // translateFacts rewrites the dates on events, attributes and LDS ordinances,
-// and on the citations and associations beneath them.
+// and on the citations, associations, notes, media links and places beneath
+// them. An ordinance's STAT.DATE is an exact date, rewritten as CHAN.DATE is.
 func (t *dateTranslator) translateFacts(events []*gedcom.Event, attributes []*gedcom.Attribute, ordinances []*gedcom.LDSOrdinance, report bool, base datePath) {
 	for _, e := range events {
 		if e == nil {
@@ -397,6 +434,9 @@ func (t *dateTranslator) translateFacts(events []*gedcom.Event, attributes []*ge
 		t.translateSortDate(&e.SortDate, &e.SortDatePhrase, report, at)
 		t.translateCitations(e.SourceCitations, report, at)
 		t.translateAssociations(e.Associations, report, at)
+		t.translateNotes(e.InlineNoteDetails, report, at)
+		t.translateMediaLinks(e.Media, report, at)
+		t.translatePlace(e.PlaceDetail, report, at)
 	}
 	for _, a := range attributes {
 		if a == nil {
@@ -407,11 +447,20 @@ func (t *dateTranslator) translateFacts(events []*gedcom.Event, attributes []*ge
 		t.translateSortDate(&a.SortDate, &a.SortDatePhrase, report, at)
 		t.translateCitations(a.SourceCitations, report, at)
 		t.translateAssociations(a.Associations, report, at)
+		t.translateNotes(a.InlineNoteDetails, report, at)
+		t.translateMediaLinks(a.Media, report, at)
+		t.translatePlace(a.PlaceDetail, report, at)
 	}
 	for _, o := range ordinances {
-		if o != nil {
-			t.translateDated(&o.Date, &o.ParsedDate, report, base.at(string(o.Type)))
+		if o == nil {
+			continue
 		}
+		at := base.at(string(o.Type))
+		t.translateDated(&o.Date, &o.ParsedDate, report, at)
+		t.translate(&o.StatusDate, dateSlot{}, report, at.at("STAT", "DATE"))
+		t.translateCitations(o.SourceCitations, report, at)
+		t.translateNotes(o.InlineNoteDetails, report, at)
+		t.translatePlace(o.PlaceDetail, report, at)
 	}
 }
 
@@ -471,22 +520,66 @@ func parsedAfterMove(r dateResult) *gedcom.Date {
 	return parsed
 }
 
-// translateCitations rewrites each citation's DATA.DATE.
+// translateCitations rewrites each citation's DATA.DATE and the citation
+// dates beneath its notes and media links.
 func (t *dateTranslator) translateCitations(citations []*gedcom.SourceCitation, report bool, at datePath) {
 	for _, c := range citations {
-		if c != nil && c.Data != nil {
-			t.translate(&c.Data.Date, dateSlot{}, report, at.at("SOUR", "DATA", "DATE"))
+		if c == nil {
+			continue
 		}
+		cat := at.at("SOUR")
+		if c.Data != nil {
+			t.translate(&c.Data.Date, dateSlot{}, report, cat.at("DATA", "DATE"))
+		}
+		t.translateNotes(c.InlineNoteDetails, report, cat)
+		t.translateMediaLinks(c.Media, report, cat)
+	}
+}
+
+// translateNotes rewrites the citation dates beneath each inline note.
+func (t *dateTranslator) translateNotes(details []*gedcom.InlineNoteDetail, report bool, at datePath) {
+	for _, d := range details {
+		if d != nil {
+			t.translateCitations(d.SourceCitations, report, at.at("NOTE"))
+		}
+	}
+}
+
+// translateMediaLinks rewrites the citation dates beneath each media link's
+// notes.
+func (t *dateTranslator) translateMediaLinks(links []*gedcom.MediaLink, report bool, at datePath) {
+	for _, l := range links {
+		if l != nil {
+			t.translateNotes(l.InlineNoteDetails, report, at.at("OBJE"))
+		}
+	}
+}
+
+// translatePlace rewrites the citation dates beneath a place's notes; pd may
+// be nil.
+func (t *dateTranslator) translatePlace(pd *gedcom.PlaceDetail, report bool, at datePath) {
+	if pd != nil {
+		t.translateNotes(pd.InlineNoteDetails, report, at.at("PLAC"))
+	}
+}
+
+// translateFamilyLinks rewrites the citation dates beneath each FAMC or FAMS
+// (tag) link's notes.
+func (t *dateTranslator) translateFamilyLinks(links []gedcom.FamilyLink, tag string, report bool, at datePath) {
+	for k := range links {
+		t.translateNotes(links[k].InlineNoteDetails, report, at.at(tag))
 	}
 }
 
 // translateIndividual rewrites the typed dates of an individual: those of its
 // citations (on the record, its names and its SEX), associations, events,
-// attributes and ordinances.
+// attributes and ordinances, and the citation dates beneath its notes, media
+// links and family links.
 func (t *dateTranslator) translateIndividual(ind *gedcom.Individual, report bool, base datePath) {
 	for _, n := range ind.Names {
 		if n != nil {
 			t.translateCitations(n.SourceCitations, report, base.at("NAME"))
+			t.translateNotes(n.InlineNoteDetails, report, base.at("NAME"))
 		}
 	}
 	if ind.SexDetail != nil {
@@ -495,13 +588,19 @@ func (t *dateTranslator) translateIndividual(ind *gedcom.Individual, report bool
 	t.translateCitations(ind.SourceCitations, report, base)
 	t.translateAssociations(ind.Associations, report, base)
 	t.translateFacts(ind.Events, ind.Attributes, ind.LDSOrdinances, report, base)
+	t.translateNotes(ind.InlineNoteDetails, report, base)
+	t.translateMediaLinks(ind.Media, report, base)
+	t.translateFamilyLinks(ind.ChildInFamilies, "FAMC", report, base)
+	t.translateFamilyLinks(ind.SpouseInFamilies, "FAMS", report, base)
 }
 
-// translateAssociations rewrites the citation dates beneath each association.
+// translateAssociations rewrites the citation dates beneath each association
+// and its notes.
 func (t *dateTranslator) translateAssociations(associations []*gedcom.Association, report bool, at datePath) {
 	for _, a := range associations {
 		if a != nil {
 			t.translateCitations(a.SourceCitations, report, at.at("ASSO"))
+			t.translateNotes(a.InlineNoteDetails, report, at.at("ASSO"))
 		}
 	}
 }
