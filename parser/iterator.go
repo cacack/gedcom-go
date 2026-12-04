@@ -13,6 +13,11 @@ import (
 // [Records] surface the same condition via [bufio.ErrTooLong].
 var ErrLineTooLong = errors.New("gedcom-go/parser: line exceeds MaxLineBytes")
 
+// ErrNoReader is reported by a [RecordIterator], [RecordIteratorWithOffset]
+// or [LazyParser] not created by its constructor, such as its zero value (or,
+// for LazyParser, given a nil reader): it has nothing to read.
+var ErrNoReader = errors.New("gedcom-go/parser: no reader: create the iterator or parser with its constructor")
+
 // MaxLineBytes is the maximum length of a single GEDCOM line, excluding its
 // CR, LF or CRLF terminator, accepted by every line-reading path: [Parser.Parse], [Parser.ParseWithOptions] (and so the
 // decoder), the streaming iterators, and [LazyParser] index building and
@@ -55,6 +60,8 @@ type RawRecord struct {
 
 // RecordIterator provides streaming access to GEDCOM records.
 // It groups lines into records (level-0 boundaries) without loading the entire file into memory.
+// Create one with [NewRecordIterator]; on a zero value Next returns false and
+// Err reports [ErrNoReader].
 type RecordIterator struct {
 	scanner    *lineScanner
 	parser     *Parser
@@ -104,6 +111,10 @@ func newRecordIteratorAt(r io.Reader, base int64) *RecordIterator {
 // Returns true if a record is available, false when iteration is complete or on error.
 func (it *RecordIterator) Next() bool {
 	if it.err != nil {
+		return false
+	}
+	if it.scanner == nil {
+		it.err = ErrNoReader
 		return false
 	}
 
@@ -384,6 +395,10 @@ func readGEDCOMLine(r *bufio.Reader) ([]byte, error) {
 // Next advances the iterator to the next record.
 func (it *RecordIteratorWithOffset) Next() bool {
 	if it.err != nil {
+		return false
+	}
+	if it.reader == nil {
+		it.err = ErrNoReader
 		return false
 	}
 
