@@ -33,6 +33,10 @@ import (
 
 // zeroValuePackages are the library packages whose exported struct types the
 // sweep covers. The root package only aliases their types.
+// TestZeroValue_PackageListComplete keeps it in step with the top-level
+// directories. Generic structs, type aliases and non-struct named types are
+// outside the sweep: a zero value of them needs a type argument or has no
+// struct fields to leave unset.
 var zeroValuePackages = []string{
 	"charset", "converter", "decoder", "encoder", "gedcom", "gedzip",
 	"merge", "parser", "validator", "version",
@@ -237,6 +241,25 @@ func exportedStructTypes(t *testing.T, pkgs []string) []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// A new top-level library package must join the sweep; a removed one must leave
+// it. Nested packages (examples, internal, gedcom/testing) are not library API.
+func TestZeroValue_PackageListComplete(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("*", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dirs []string
+	for _, file := range files {
+		if dir := filepath.Dir(file); !strings.HasSuffix(file, "_test.go") && !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	slices.Sort(dirs)
+	if !slices.Equal(dirs, zeroValuePackages) {
+		t.Errorf("zeroValuePackages = %v, but the top-level packages are %v", zeroValuePackages, dirs)
+	}
 }
 
 // A new exported struct type must join the sweep; a removed one must leave it.
