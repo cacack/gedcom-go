@@ -92,6 +92,7 @@ func (r *TagRegistry) Register(tag string, def TagDefinition) error {
 	}
 	// Ensure the Tag field matches the key
 	def.Tag = tag
+	r.init()
 	r.tags[tag] = def
 	return nil
 }
@@ -108,11 +109,19 @@ func (r *TagRegistry) RegisterBatch(defs map[string]TagDefinition) error {
 	}
 
 	// Second pass: add all definitions
+	r.init()
 	for tag, def := range defs {
 		def.Tag = tag
 		r.tags[tag] = def
 	}
 	return nil
+}
+
+// init makes a zero TagRegistry, which has no map yet, ready to register into.
+func (r *TagRegistry) init() {
+	if r.tags == nil {
+		r.tags = make(map[string]TagDefinition)
+	}
 }
 
 // Get retrieves a tag definition by name.

@@ -366,8 +366,8 @@ func (p DuplicatePair) ToIssue() Issue {
 		getDisplayName(p.Individual2),
 		p.Confidence*100)
 
-	issue := NewIssue(SeverityInfo, CodePotentialDuplicate, message, p.Individual1.XRef).
-		WithRelatedXRef(p.Individual2.XRef).
+	issue := NewIssue(SeverityInfo, CodePotentialDuplicate, message, individualXRef(p.Individual1)).
+		WithRelatedXRef(individualXRef(p.Individual2)).
 		WithDetail("confidence", fmt.Sprintf("%.2f", p.Confidence))
 
 	// Add match reasons as details
@@ -376,6 +376,15 @@ func (p DuplicatePair) ToIssue() Issue {
 	}
 
 	return issue
+}
+
+// individualXRef returns ind's XRef, or "" for a nil ind, as in a zero
+// DuplicatePair.
+func individualXRef(ind *gedcom.Individual) string {
+	if ind == nil {
+		return ""
+	}
+	return ind.XRef
 }
 
 // primaryName returns the first usable name on ind, or nil when it has none.
