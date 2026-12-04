@@ -95,12 +95,6 @@ type lineReadCase struct {
 
 var lineReadKnownDifferences = newAllowlist(
 	knownDifference[lineReadCase]{
-		reason: "#1083: Parser.Parse fails on a UTF-8 BOM that Records and LazyParser skip",
-		applies: func(c lineReadCase) bool {
-			return c.odd == "Parse" && bytes.HasPrefix(c.data, []byte(utf8BOM))
-		},
-	},
-	knownDifference[lineReadCase]{
 		reason: "LazyParser reads UTF-8 files only and fails on any other line (NewLazyParser's contract); " +
 			"Parse and Records read bytes, normally charset.NewReader's UTF-8 output",
 		applies: func(c lineReadCase) bool {

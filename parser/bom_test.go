@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -62,6 +63,62 @@ func TestIterators_SkipLeadingUTF8BOM(t *testing.T) {
 	t.Run("LazyParser.Records", func(t *testing.T) {
 		check(t, collectSeq(t, newLP().Records()))
 	})
+}
+
+// Parse and ParseWithOptions skip a leading UTF-8 BOM too, so every reader
+// of the same BOM-prefixed input returns the lines Parse gives without the
+// BOM (issue #1083).
+func TestParseAPIs_SkipLeadingUTF8BOM_SameLines(t *testing.T) {
+	body, _ := buildOffsetFixture(offsetTerm("CRLF"))
+	input := bom + body
+
+	want, err := NewParser().Parse(strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("Parse(no BOM) error = %v", err)
+	}
+	flatten := func(recs []*RawRecord) []*Line {
+		var lines []*Line
+		for _, rec := range recs {
+			lines = append(lines, rec.Lines...)
+		}
+		return lines
+	}
+
+	parse := func() []*Line {
+		got, err := NewParser().Parse(strings.NewReader(input))
+		if err != nil {
+			t.Fatalf("Parse() error = %v", err)
+		}
+		return got
+	}
+	parseWithOptions := func(lenient bool) func() []*Line {
+		return func() []*Line {
+			got, parseErrs, err := NewParser().ParseWithOptions(strings.NewReader(input), &ParseOptions{Lenient: lenient})
+			if err != nil || len(parseErrs) != 0 {
+				t.Fatalf("ParseWithOptions(lenient=%v) = %v, %v", lenient, parseErrs, err)
+			}
+			return got
+		}
+	}
+
+	for _, tc := range []struct {
+		name  string
+		lines func() []*Line
+	}{
+		{"Parse", parse},
+		{"ParseWithOptions/strict", parseWithOptions(false)},
+		{"ParseWithOptions/lenient", parseWithOptions(true)},
+		{"Records", func() []*Line { return flatten(collectSeq(t, Records(strings.NewReader(input)))) }},
+		{"LazyParser.AllRecords", func() []*Line {
+			return flatten(collectSeq(t, NewLazyParser(newStringReadSeeker(input)).AllRecords()))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.lines(); !reflect.DeepEqual(got, want) {
+				t.Errorf("lines differ from Parse without the BOM:\n got %+v\nwant %+v", got, want)
+			}
+		})
+	}
 }
 
 // BuildIndex succeeds on a BOM-prefixed file and FindRecord reads every

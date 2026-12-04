@@ -434,6 +434,7 @@ func (p *Parser) recoverXRefLine(level int, xref, rest, tag string) *Line {
 
 // Parse reads a GEDCOM file from a reader and returns all parsed lines.
 // Supports all line ending styles: LF (Unix), CRLF (Windows), CR (old Macintosh).
+// A UTF-8 BOM at the start of r is skipped, as the record iterators do.
 //
 // If r fails with an error exposing ErrorLine() int, that line is reported as
 // ParseError.Line in preference to the parser's own counter.
@@ -443,7 +444,8 @@ func (p *Parser) recoverXRefLine(level int, xref, rest, tag string) *Line {
 func (p *Parser) Parse(r io.Reader) ([]*Line, error) {
 	p.Reset()
 
-	scanner := newLineScanner(r)
+	br, _ := skipUTF8BOM(r)
+	scanner := newLineScanner(br)
 	var lines []*Line
 
 	for scanner.Scan() {
@@ -468,7 +470,8 @@ func (p *Parser) Parse(r io.Reader) ([]*Line, error) {
 }
 
 // ParseWithOptions reads a GEDCOM file with configurable error handling.
-// In lenient mode, it collects parse errors and continues parsing.
+// In lenient mode, it collects parse errors and continues parsing. A UTF-8
+// BOM at the start of r is skipped, as [Parser.Parse] does.
 // Returns:
 //   - lines: parsed lines, including any line recovered from a reported error
 //     (see [Parser.ParseLine]); may be partial in lenient mode
@@ -497,7 +500,8 @@ func (p *Parser) ParseWithOptions(r io.Reader, opts *ParseOptions) (
 		opts.MaxErrors = 0
 	}
 
-	scanner := newLineScanner(r)
+	br, _ := skipUTF8BOM(r)
+	scanner := newLineScanner(br)
 
 	for scanner.Scan() {
 		if scanner.Truncated() {
