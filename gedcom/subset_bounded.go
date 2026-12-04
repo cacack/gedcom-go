@@ -63,8 +63,9 @@ const droppedMarker = "\x00dropped"
 // subordinate lines (a CHIL's _FREL, an ASSO's RELA); in the typed Entity the
 // matching entry (Family.Children, ChildLinks and ChildExtensions,
 // Individual.ChildInFamilies and SpouseInFamilies, an Association) is removed,
-// an extension block holding it in Event.Tags, Attribute.Tags or a
-// ChildExtension's Tags is removed with its subordinate lines, and a single
+// an extension block holding it in Event.Tags, Attribute.Tags, their
+// AddressTags or a ChildExtension's Tags is removed with its subordinate
+// lines, and a single
 // pointer field (Family.Husband, Event.FamilyXRef) is cleared. Each removed
 // raw line is reported as a DroppedPointer, in record and line order; a record
 // that has no raw Tags reports each pointer removed from its Entity instead.
@@ -447,12 +448,14 @@ func compactEvents(events []*Event, attrs []*Attribute, dropped func(*Associatio
 	for _, ev := range events {
 		if ev != nil {
 			ev.Associations = deleteFunc(ev.Associations, dropped)
+			ev.AddressTags = compactTags(ev.AddressTags)
 			ev.Tags = compactTags(ev.Tags)
 		}
 	}
 	for _, at := range attrs {
 		if at != nil {
 			at.Associations = deleteFunc(at.Associations, dropped)
+			at.AddressTags = compactTags(at.AddressTags)
 			at.Tags = compactTags(at.Tags)
 		}
 	}

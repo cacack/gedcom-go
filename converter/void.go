@@ -106,6 +106,7 @@ func pruneVoidEntity(entity any) bool {
 			p.inlineNoteDetails(e.InlineNoteDetails)
 			p.changeDate(e.ChangeDate)
 			p.changeDate(e.CreationDate)
+			e.AddressTags = p.tags(e.AddressTags)
 			e.Tags = p.tags(e.Tags)
 		}
 	case *gedcom.Note:
@@ -123,6 +124,7 @@ func pruneVoidEntity(entity any) bool {
 			e.Media = p.mediaLinks(e.Media)
 			p.changeDate(e.ChangeDate)
 			p.changeDate(e.CreationDate)
+			e.AddressTags = p.tags(e.AddressTags)
 			e.Tags = p.tags(e.Tags)
 		}
 	case *gedcom.Submission:
@@ -260,6 +262,7 @@ func (p *voidPruner) source(s *gedcom.Source) {
 	}
 	p.changeDate(s.ChangeDate)
 	p.changeDate(s.CreationDate)
+	s.TextTags = p.tags(s.TextTags)
 	s.Tags = p.tags(s.Tags)
 }
 
@@ -328,10 +331,17 @@ func (p *voidPruner) citations(cites []*gedcom.SourceCitation) []*gedcom.SourceC
 		return c.SourceXRef
 	})
 	for _, c := range cites {
-		if c != nil {
-			c.NoteXRefs = p.strings(c.NoteXRefs)
-			p.inlineNoteDetails(c.InlineNoteDetails)
-			c.Media = p.mediaLinks(c.Media)
+		if c == nil {
+			continue
+		}
+		c.NoteXRefs = p.strings(c.NoteXRefs)
+		p.inlineNoteDetails(c.InlineNoteDetails)
+		c.Media = p.mediaLinks(c.Media)
+		c.EventTags = p.tags(c.EventTags)
+		if c.Data != nil {
+			for k := range c.Data.TextTags {
+				c.Data.TextTags[k] = p.tags(c.Data.TextTags[k])
+			}
 		}
 	}
 	return cites
@@ -365,6 +375,7 @@ func (p *voidPruner) events(events []*gedcom.Event) {
 		e.Media = p.mediaLinks(e.Media)
 		e.Associations = p.associations(e.Associations)
 		p.clear(&e.FamilyXRef)
+		e.AddressTags = p.tags(e.AddressTags)
 		e.Tags = p.tags(e.Tags)
 	}
 }
@@ -380,6 +391,7 @@ func (p *voidPruner) attributes(attrs []*gedcom.Attribute) {
 		a.SourceCitations = p.citations(a.SourceCitations)
 		a.Media = p.mediaLinks(a.Media)
 		a.Associations = p.associations(a.Associations)
+		a.AddressTags = p.tags(a.AddressTags)
 		a.Tags = p.tags(a.Tags)
 	}
 }

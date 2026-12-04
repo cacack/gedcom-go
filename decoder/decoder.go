@@ -815,7 +815,8 @@ func parseHeaderCorporation(tags []*gedcom.Tag, corpIdx int, quiet *diagnosticCo
 		}
 		switch tag.Tag {
 		case "ADDR":
-			corp.Address = parseEventAddress(tags, i, tag.Level, quiet)
+			// A read view of Header.Tags, which keep ADDR's extension subtags.
+			corp.Address, _ = parseEventAddress(tags, i, tag.Level, quiet)
 		case "PHON":
 			corp.Phone = append(corp.Phone, quiet.textAt(tags, i))
 		case "EMAIL":

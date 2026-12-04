@@ -107,6 +107,23 @@ for _, ext := range fam.ChildExtensions {
 }
 ```
 
+Extension subtags under a citation's `EVEN`, a `TEXT` and an `ADDR` are kept
+at levels relative to that line, on the structure that owns it, so that
+`SourceCitationEvent`, `SourceText` and `Address` stay comparable with `==`:
+
+| Under | Field |
+|-------|-------|
+| citation `EVEN` | `SourceCitation.EventTags` |
+| citation `DATA.TEXT` | `SourceCitationData.TextTags[i]`, for `Text[i]` |
+| source record `TEXT` | `Source.TextTags` |
+| `ADDR` | `AddressTags` on the `Event`, `Attribute`, `Repository` or `Submitter` |
+
+The encoder writes each after the typed lines of its parent. Other typed
+substructures (a name, a family link, `CHAN`, `REFN` and more) do not hold
+theirs yet: those survive in `Record.Tags`, but not when a record is written
+from its entity. `TestSpecPaths` lists them under
+[#1081](https://github.com/cacack/gedcom-go/issues/1081).
+
 ## Vendor detection
 
 The originating software is detected from the header's `HEAD.SOUR` subtree and

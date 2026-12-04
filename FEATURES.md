@@ -215,8 +215,12 @@ one under a citation's `DATA` (such as Ancestry's `_WWW`) in
 `SourceCitationData.Tags`, at levels relative to `DATA`. An event's and an
 attribute's are in `Event.Tags` and `Attribute.Tags`, at levels relative to
 the event or attribute line, and a family `CHIL`'s other than `_FREL` and
-`_MREL` in `Family.ChildExtensions`, at levels relative to `CHIL`. The encoder
-writes them all back when a record is written from its entity.
+`_MREL` in `Family.ChildExtensions`, at levels relative to `CHIL`. Those under
+a citation's `EVEN`, a `TEXT` or an `ADDR` are in `SourceCitation.EventTags`,
+`SourceCitationData.TextTags` (one entry per `TEXT`), `Source.TextTags` and
+the owner's `AddressTags` (event, attribute, repository, submitter), at levels
+relative to that line. The encoder writes them all back when a record is
+written from its entity.
 
 ### Ancestry.com Extensions
 

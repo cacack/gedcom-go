@@ -16,8 +16,9 @@ import (
 )
 
 // entityDiffs appends to diffs the path of every exported field where a and b
-// differ, skipping Tags and LineNumber fields: those hold raw lines and line
-// numbers that change on a re-decode, and the comparison is of the typed view.
+// differ, skipping LineNumber and the fields holding raw lines (Tags, and
+// EventTags, TextTags and AddressTags): their line numbers change on a
+// re-decode, and the comparison is of the typed view.
 func entityDiffs(a, b reflect.Value, path string, diffs *[]string) {
 	if !a.IsValid() || !b.IsValid() { // a nil Entity: a record type with none
 		if a.IsValid() != b.IsValid() {
@@ -37,7 +38,7 @@ func entityDiffs(a, b reflect.Value, path string, diffs *[]string) {
 	if a.Kind() == reflect.Struct {
 		for i := 0; i < a.NumField(); i++ {
 			f := a.Type().Field(i)
-			if f.IsExported() && f.Name != "Tags" && f.Name != "LineNumber" {
+			if f.IsExported() && !strings.HasSuffix(f.Name, "Tags") && f.Name != "LineNumber" {
 				entityDiffs(a.Field(i), b.Field(i), path+"."+f.Name, diffs)
 			}
 		}

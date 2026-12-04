@@ -1205,7 +1205,7 @@ func TestAddressToTags(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tags := addressToTags(tt.addr, tt.level, nil)
+			tags := addressToTags(tt.addr, nil, tt.level, nil)
 			tagMap := tagNamesToMap(tags)
 
 			for _, expected := range tt.contains {
@@ -1263,7 +1263,7 @@ func TestAddressToTagsPayloadAndLines(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := formatTags(addressToTags(tt.addr, 1, nil))
+			got := formatTags(addressToTags(tt.addr, nil, 1, nil))
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("addressToTags() = %#v, want %#v", got, tt.want)
 			}

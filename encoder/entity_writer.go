@@ -473,6 +473,7 @@ func sourceToTags(src *gedcom.Source, opts *EncodeOptions) []*gedcom.Tag {
 	if src.Text != "" {
 		tags = append(tags, textToTags(src.Text, 1, "TEXT", opts)...)
 		tags = appendTextQualifiers(tags, src.TextMIME, src.TextLanguage, 2, opts)
+		tags = append(tags, relativeExtensionTags(src.TextTags, nil, 1)...)
 	}
 
 	// Repository links (level 1) - REPO, one per link
@@ -629,7 +630,7 @@ func submitterToTags(subm *gedcom.Submitter, opts *EncodeOptions) []*gedcom.Tag 
 
 	// Address (level 1) - ADDR
 	if subm.Address != nil {
-		tags = append(tags, addressToTags(subm.Address, 1, opts)...)
+		tags = append(tags, addressToTags(subm.Address, subm.AddressTags, 1, opts)...)
 	}
 
 	// Contact details (level 1) - PHON, EMAIL, FAX, WWW, in ADDRESS_STRUCTURE
@@ -710,7 +711,7 @@ func repositoryToTags(repo *gedcom.Repository, opts *EncodeOptions) []*gedcom.Ta
 
 	// Address (level 1) - ADDR
 	if repo.Address != nil {
-		tags = append(tags, addressToTags(repo.Address, 1, opts)...)
+		tags = append(tags, addressToTags(repo.Address, repo.AddressTags, 1, opts)...)
 	}
 
 	// Contact details (level 1) - PHON, EMAIL, FAX, WWW, in ADDRESS_STRUCTURE
@@ -1036,6 +1037,7 @@ type eventDetail struct {
 	agency               string
 	religiousAffiliation string
 	address              *gedcom.Address
+	addressTags          []*gedcom.Tag
 	phone                []string
 	email                []string
 	fax                  []string
@@ -1089,7 +1091,7 @@ func eventDetailToTags(d *eventDetail, level int, opts *EncodeOptions) []*gedcom
 
 	// Address
 	if d.address != nil {
-		tags = append(tags, addressToTags(d.address, level, opts)...)
+		tags = append(tags, addressToTags(d.address, d.addressTags, level, opts)...)
 	}
 
 	// Contact info
@@ -1166,6 +1168,7 @@ func eventToTags(event *gedcom.Event, level int, opts *EncodeOptions) []*gedcom.
 		agency:               event.Agency,
 		religiousAffiliation: event.ReligiousAffiliation,
 		address:              event.Address,
+		addressTags:          event.AddressTags,
 		phone:                event.Phone,
 		email:                event.Email,
 		fax:                  event.Fax,
@@ -1279,6 +1282,7 @@ func attributeToTags(attr *gedcom.Attribute, level int, opts *EncodeOptions) []*
 		agency:               attr.Agency,
 		religiousAffiliation: attr.ReligiousAffiliation,
 		address:              attr.Address,
+		addressTags:          attr.AddressTags,
 		phone:                attr.Phone,
 		email:                attr.Email,
 		fax:                  attr.Fax,
@@ -1338,6 +1342,7 @@ func sourceCitationToTags(cite *gedcom.SourceCitation, level int, opts *EncodeOp
 			tags = append(tags, &gedcom.Tag{Level: level + 2, Tag: "ROLE", Value: opts.text(event.Role)})
 			tags = appendPhrase(tags, event.RolePhrase, level+3, opts)
 		}
+		tags = append(tags, relativeExtensionTags(cite.EventTags, nil, level+1)...)
 	}
 
 	// Media links - OBJE
@@ -1389,12 +1394,16 @@ func sourceCitationDataToTags(data *gedcom.SourceCitationData, level int, opts *
 	// Text: every entry, in order. Each Value goes through textToTags so a
 	// multi-line passage splits into TEXT + CONT/CONC rather than writing an
 	// embedded newline onto the TEXT line (which would forge GEDCOM lines).
-	for _, text := range data.Text {
+	// TextTags[i], TEXT's extension subtags (#1081), follow its qualifiers.
+	for i, text := range data.Text {
 		if text == nil {
 			continue
 		}
 		tags = append(tags, textToTags(text.Value, level+1, "TEXT", opts)...)
 		tags = appendTextQualifiers(tags, text.MIME, text.Language, level+2, opts)
+		if i < len(data.TextTags) {
+			tags = append(tags, relativeExtensionTags(data.TextTags[i], nil, level+1)...)
+		}
 	}
 
 	// Extension subtags (#974), relative to DATA, re-levelled under it.
@@ -1430,7 +1439,9 @@ func contactTags(phone, email, fax, website []string, level int, opts *EncodeOpt
 // Line1-Line3 or the other lines is written as CONT, as for every other text
 // line: CONT may continue any payload (7.0 §CONT; the validator accepts it
 // under any structure in every version), and the decoder folds it back (#1080).
-func addressToTags(addr *gedcom.Address, level int, opts *EncodeOptions) []*gedcom.Tag {
+// extensions, the owner's AddressTags, are written last, re-levelled under
+// ADDR (#1081).
+func addressToTags(addr *gedcom.Address, extensions []*gedcom.Tag, level int, opts *EncodeOptions) []*gedcom.Tag {
 	if addr == nil {
 		return nil
 	}
@@ -1458,7 +1469,7 @@ func addressToTags(addr *gedcom.Address, level int, opts *EncodeOptions) []*gedc
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "CTRY", Value: opts.text(addr.Country)})
 	}
 
-	return tags
+	return append(tags, relativeExtensionTags(extensions, nil, level)...)
 }
 
 // placeToTags converts a place structure to GEDCOM tags at the specified level.

@@ -245,6 +245,16 @@ type Event struct {
 	// Address is the event address structure (ADDR subordinate)
 	Address *Address `json:",omitempty"`
 
+	// AddressTags are ADDR's extension subtags (a leading underscore), each
+	// with its subordinate lines. Levels are relative to ADDR: its ADDR line is
+	// level 0, so a direct subtag is level 1. They live here, not on Address,
+	// because Address is guaranteed comparable with ==. The decoder fills it
+	// with copies of the raw lines, values as written, and the encoder writes
+	// it under ADDR after the address lines, only while Address is
+	// non-nil and only when the record is written from its entity. Only
+	// level-1 extension tags and their subordinates are written from it.
+	AddressTags []*Tag `json:",omitempty"`
+
 	// Phone numbers associated with the event (PHON subordinate, can repeat)
 	Phone []string `json:",omitempty"`
 

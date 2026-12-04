@@ -834,7 +834,7 @@ func parseSourceCitation(tags []*gedcom.Tag, sourIdx, baseLevel int, collector *
 				cite.NoteXRefs, cite.InlineNotes, cite.InlineNoteDetails = appendNote(
 					tags, i, cite.NoteXRefs, cite.InlineNotes, cite.InlineNoteDetails, collector)
 			case "EVEN":
-				cite.Event = parseSourceCitationEvent(tags, i, collector)
+				cite.Event, cite.EventTags = parseSourceCitationEvent(tags, i, collector)
 			case "OBJE":
 				cite.Media = append(cite.Media, parseMediaLink(tags, i, tag.Level, collector))
 			case "TEXT":
@@ -874,10 +874,13 @@ func parseQuality(tag *gedcom.Tag, collector *diagnosticCollector) *int {
 
 // parseSourceCitationEvent extracts the EVEN substructure of a source citation
 // starting at evenIdx: the event type cited from, its GEDCOM 7.0 PHRASE, and
-// the ROLE (with its PHRASE) the subject played in it.
-func parseSourceCitationEvent(tags []*gedcom.Tag, evenIdx int, collector *diagnosticCollector) *gedcom.SourceCitationEvent {
+// the ROLE (with its PHRASE) the subject played in it. EVEN's extension
+// subtags are returned apart, at levels relative to EVEN, for
+// SourceCitation.EventTags: SourceCitationEvent stays comparable (#1081).
+func parseSourceCitationEvent(tags []*gedcom.Tag, evenIdx int, collector *diagnosticCollector) (*gedcom.SourceCitationEvent, []*gedcom.Tag) {
 	baseLevel := tags[evenIdx].Level
 	event := &gedcom.SourceCitationEvent{Type: collector.text(tags[evenIdx].Value)}
+	var extensions []*gedcom.Tag
 
 	for i := evenIdx + 1; i < len(tags); i++ {
 		tag := tags[i]
@@ -894,13 +897,16 @@ func parseSourceCitationEvent(tags []*gedcom.Tag, evenIdx int, collector *diagno
 			event.Role = collector.text(tag.Value)
 			event.RolePhrase = collector.subordinateText(tags, i, "PHRASE")
 		default:
-			if !strings.HasPrefix(tag.Tag, "_") {
+			if strings.HasPrefix(tag.Tag, "_") {
+				// Kept with its subordinates relative to EVEN (#1081).
+				extensions = appendRelativeBlock(extensions, tags, i, baseLevel)
+			} else {
 				collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 			}
 		}
 	}
 
-	return event
+	return event, extensions
 }
 
 // parseSourceCitationData extracts source citation data from tags starting at dataIdx.
@@ -922,7 +928,15 @@ func parseSourceCitationData(tags []*gedcom.Tag, dataIdx, baseLevel int, collect
 			case "TEXT":
 				// TEXT is {0:M}: append, never overwrite, so every passage
 				// survives in document order (issue #497).
-				data.Text = append(data.Text, parseSourceText(tags, i, collector))
+				text, extensions := parseSourceText(tags, i, collector)
+				data.Text = append(data.Text, text)
+				if extensions != nil {
+					// TextTags[k] belongs to Text[k] (#1081).
+					for len(data.TextTags) < len(data.Text)-1 {
+						data.TextTags = append(data.TextTags, nil)
+					}
+					data.TextTags = append(data.TextTags, extensions)
+				}
 			default:
 				if strings.HasPrefix(tag.Tag, "_") {
 					// An extension such as Ancestry's _WWW, kept with its
@@ -940,14 +954,17 @@ func parseSourceCitationData(tags []*gedcom.Tag, dataIdx, baseLevel int, collect
 
 // parseSourceText extracts one DATA.TEXT substructure of a source citation
 // starting at textIdx. CONT/CONC continuation lines fold into Value (issue
-// #442), and the GEDCOM 7.0 MIME and LANG qualifiers are typed.
-func parseSourceText(tags []*gedcom.Tag, textIdx int, collector *diagnosticCollector) *gedcom.SourceText {
+// #442), and the GEDCOM 7.0 MIME and LANG qualifiers are typed. TEXT's
+// extension subtags are returned apart, at levels relative to TEXT, for
+// SourceCitationData.TextTags: SourceText stays comparable (#1081).
+func parseSourceText(tags []*gedcom.Tag, textIdx int, collector *diagnosticCollector) (*gedcom.SourceText, []*gedcom.Tag) {
 	// foldedValue reuses tag.Value when there is no continuation, which saves
 	// a copy and an allocation per citation (measured by
 	// BenchmarkDecodeCitationHeavy).
 	text := &gedcom.SourceText{Value: collector.text(foldedValue(tags, textIdx))}
-	text.MIME, text.Language = parseTextQualifiers(tags, textIdx, collector)
-	return text
+	var extensions []*gedcom.Tag
+	text.MIME, text.Language, extensions = parseTextQualifiers(tags, textIdx, collector)
+	return text, extensions
 }
 
 // eventDetail is a writable view over the GEDCOM EVENT_DETAIL substructures
@@ -975,6 +992,7 @@ type eventDetail struct {
 	agency            *string
 	religion          *string
 	address           **gedcom.Address
+	addressTags       *[]*gedcom.Tag
 	phone             *[]string
 	email             *[]string
 	fax               *[]string
@@ -1024,6 +1042,7 @@ func eventDetailOf(e *gedcom.Event, owner detailOwner) eventDetail {
 		agency:            &e.Agency,
 		religion:          &e.ReligiousAffiliation,
 		address:           &e.Address,
+		addressTags:       &e.AddressTags,
 		phone:             &e.Phone,
 		email:             &e.Email,
 		fax:               &e.Fax,
@@ -1061,6 +1080,7 @@ func eventDetailOfAttribute(a *gedcom.Attribute, owner detailOwner) eventDetail 
 		agency:            &a.Agency,
 		religion:          &a.ReligiousAffiliation,
 		address:           &a.Address,
+		addressTags:       &a.AddressTags,
 		phone:             &a.Phone,
 		email:             &a.Email,
 		fax:               &a.Fax,
@@ -1112,7 +1132,7 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 	case "RELI":
 		*detail.religion = collector.textAt(tags, i)
 	case "ADDR":
-		*detail.address = parseEventAddress(tags, i, tag.Level, collector)
+		*detail.address, *detail.addressTags = parseEventAddress(tags, i, tag.Level, collector)
 	case "PHON":
 		*detail.phone = append(*detail.phone, collector.textAt(tags, i))
 	case "EMAIL":
@@ -1292,14 +1312,17 @@ func parseEventFamilyLink(event *gedcom.Event, tags []*gedcom.Tag, famcIdx int, 
 
 // parseEventAddress extracts an address structure from tags starting at addrIdx.
 // The ADDR payload and its CONT/CONC lines fill Full; ADR1-ADR3 fill Line1-Line3
-// alone, so neither overwrites the other.
-func parseEventAddress(tags []*gedcom.Tag, addrIdx, baseLevel int, collector *diagnosticCollector) *gedcom.Address {
+// alone, so neither overwrites the other. ADDR's extension subtags, with their
+// subordinates, are returned apart at levels relative to ADDR, for the owner's
+// AddressTags: Address stays comparable (#1081).
+func parseEventAddress(tags []*gedcom.Tag, addrIdx, baseLevel int, collector *diagnosticCollector) (*gedcom.Address, []*gedcom.Tag) {
 	// A payload already folded into one value (Tags rewritten by the
 	// converter, #772) drops its leading empty lines, as the CONT case below
 	// does for the same lines unfolded. A value read from a line has none.
 	addr := &gedcom.Address{
 		Full: strings.TrimLeft(collector.text(tags[addrIdx].Value), "\n"),
 	}
+	var extensions []*gedcom.Tag
 
 	// Look for subordinate tags at baseLevel+1
 	for i := addrIdx + 1; i < len(tags); i++ {
@@ -1335,14 +1358,16 @@ func parseEventAddress(tags []*gedcom.Tag, addrIdx, baseLevel int, collector *di
 			case "CONC":
 				addr.Full += collector.text(tag.Value)
 			default:
-				if !strings.HasPrefix(tag.Tag, "_") {
+				if strings.HasPrefix(tag.Tag, "_") {
+					extensions = appendRelativeBlock(extensions, tags, i, baseLevel)
+				} else {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 				}
 			}
 		}
 	}
 
-	return addr
+	return addr, extensions
 }
 
 // parsePlaceDetail extracts a place structure with optional coordinates from tags starting at placIdx.
@@ -1693,7 +1718,7 @@ func parseSource(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 			src.Abbreviation = collector.textAt(record.Tags, i)
 		case "TEXT":
 			src.Text = collector.text(foldedValue(record.Tags, i))
-			src.TextMIME, src.TextLanguage = parseTextQualifiers(record.Tags, i, collector)
+			src.TextMIME, src.TextLanguage, src.TextTags = parseTextQualifiers(record.Tags, i, collector)
 		case "DATA":
 			src.Data = parseSourceData(record.Tags, i, collector)
 		case "REPO":
@@ -1727,8 +1752,10 @@ func parseSource(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 }
 
 // parseTextQualifiers reads the GEDCOM 7.0 MIME and LANG qualifiers of the
-// TEXT tag at textIdx, diagnosing any other non-continuation subordinate.
-func parseTextQualifiers(tags []*gedcom.Tag, textIdx int, collector *diagnosticCollector) (mime, lang string) {
+// TEXT tag at textIdx, and its extension subtags with their subordinates at
+// levels relative to TEXT (#1081), diagnosing any other non-continuation
+// subordinate.
+func parseTextQualifiers(tags []*gedcom.Tag, textIdx int, collector *diagnosticCollector) (mime, lang string, extensions []*gedcom.Tag) {
 	baseLevel := tags[textIdx].Level
 	for i := textIdx + 1; i < len(tags); i++ {
 		tag := tags[i]
@@ -1746,12 +1773,14 @@ func parseTextQualifiers(tags []*gedcom.Tag, textIdx int, collector *diagnosticC
 		case "LANG":
 			lang = collector.text(tag.Value)
 		default:
-			if !strings.HasPrefix(tag.Tag, "_") {
+			if strings.HasPrefix(tag.Tag, "_") {
+				extensions = appendRelativeBlock(extensions, tags, i, baseLevel)
+			} else {
 				collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 			}
 		}
 	}
-	return mime, lang
+	return mime, lang, extensions
 }
 
 // parseSourceData extracts the DATA substructure of a source record starting
@@ -1971,7 +2000,7 @@ func parseSubmitter(record *gedcom.Record, collector *diagnosticCollector) *gedc
 			subm.Name = collector.textAt(record.Tags, i)
 
 		case "ADDR":
-			subm.Address = parseEventAddress(record.Tags, i, tag.Level, collector)
+			subm.Address, subm.AddressTags = parseEventAddress(record.Tags, i, tag.Level, collector)
 
 		case "PHON":
 			subm.Phone = append(subm.Phone, collector.textAt(record.Tags, i))
@@ -2096,7 +2125,7 @@ func parseRepository(record *gedcom.Record, collector *diagnosticCollector) *ged
 			repo.Name = collector.textAt(record.Tags, i)
 
 		case "ADDR":
-			repo.Address = parseEventAddress(record.Tags, i, tag.Level, collector)
+			repo.Address, repo.AddressTags = parseEventAddress(record.Tags, i, tag.Level, collector)
 
 		case "PHON":
 			repo.Phone = append(repo.Phone, collector.textAt(record.Tags, i))
