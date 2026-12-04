@@ -303,6 +303,19 @@ continuation nor a block terminator: a nil between two `CONC` tags must not end
 the block, or the merged value would differ from the one the same document
 without the nil produces.
 
+### Zero Values
+
+A caller can declare `var x T` instead of calling T's constructor, so the
+never-panic rule covers zero values too. A zero value that can do its job
+behaves as its constructor's result (a zero `StreamingValidator` or
+`TagRegistry`); one that lacks what it needs to work -- a `StreamEncoder` with
+no writer, a `RecordIterator` or `LazyParser` with no reader -- returns an
+error naming the missing piece (`encoder.ErrNoWriter`, `parser.ErrNoReader`).
+`TestZeroValue_MethodsDoNotPanic` (`zero_value_test.go`) calls every exported
+method on the zero value of every exported struct type in the library
+packages, and `TestZeroValue_TypeListComplete` fails until a new type joins it
+(#1047, #1082).
+
 ## References
 
 - `parser/errors.go` - ParseError implementation, readErrorLine
