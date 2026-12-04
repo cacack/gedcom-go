@@ -1347,7 +1347,10 @@ func (d *Date) Compare(other *Date) int {
 		// through to the same-calendar logic
 	}
 
-	// Same calendar (or cross-calendar conversion failed) - use original logic
+	// Same calendar (or cross-calendar conversion failed) - use original logic.
+	// dayKey must order dates as these fields do within one calendar, or the
+	// order over mixed calendars is not transitive; TestDate_Compare_TotalOrder
+	// guards that.
 
 	// Handle BC vs AD comparison
 	if d.IsBC != other.IsBC {
@@ -1447,6 +1450,7 @@ func monthSpan(cal Calendar, year, month, lastMonth int) (start, next int, err e
 	if err != nil {
 		return 0, 0, err
 	}
+	// next is the first day of a later month: if start converts, so does it
 	next, _ = calendarToJDN(cal, nextYear, nextMonth, 1)
 	return start, next, nil
 }

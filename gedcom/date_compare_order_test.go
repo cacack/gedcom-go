@@ -119,6 +119,23 @@ func TestDate_Compare_TotalOrder(t *testing.T) {
 		}
 	}
 
+	// Dates Bounds places keep the order of their first day, so the order is
+	// not trivially consistent (a Compare that always returned 0 would pass
+	// the rest).
+	for i, a := range dates {
+		for j, b := range dates {
+			first1, _, ok1 := a.Bounds()
+			first2, _, ok2 := b.Bounds()
+			if !ok1 || !ok2 {
+				continue
+			}
+			if want := compareInts(first1, first2); order[i][j] != want {
+				t.Fatalf("Compare(%s, %s) = %d, want %d by day",
+					describeDate(a), describeDate(b), order[i][j], want)
+			}
+		}
+	}
+
 	for i := range n {
 		for j := range n {
 			ij := order[i][j]
