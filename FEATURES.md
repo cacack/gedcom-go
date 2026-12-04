@@ -215,8 +215,12 @@ one under a citation's `DATA` (such as Ancestry's `_WWW`) in
 `SourceCitationData.Tags`, at levels relative to `DATA`. An event's and an
 attribute's are in `Event.Tags` and `Attribute.Tags`, at levels relative to
 the event or attribute line, and a family `CHIL`'s other than `_FREL` and
-`_MREL` in `Family.ChildExtensions`, at levels relative to `CHIL`. The encoder
-writes them all back when a record is written from its entity.
+`_MREL` in `Family.ChildExtensions`, at levels relative to `CHIL`. Those under
+a citation's `EVEN`, a `TEXT` or an `ADDR` are in `SourceCitation.EventTags`,
+`SourceCitationData.TextTags` (one entry per `TEXT`), `Source.TextTags` and
+the owner's `AddressTags` (event, attribute, repository, submitter), at levels
+relative to that line. The encoder writes them all back when a record is
+written from its entity.
 
 ### Ancestry.com Extensions
 
@@ -1218,6 +1222,19 @@ for _, m := range d.Modified {
   writes the output version's layout, and for 7.0, which has no inline link,
   an `OBJE` record the link points to
 
+### Multi-line Text
+
+Every typed field whose payload is free text holds it with its `CONT` lines
+joined by `\n` and, in 5.5/5.5.1, its `CONC` lines concatenated: notes,
+source and citation text, event and attribute values, `CAUS`, `AGNC`, `RELI`,
+event `TYPE`, every `PHRASE`, `TITL`, `ABBR`, `CALN`, `REFN` and its `TYPE`,
+`UID`, `EXID`, the contact tags, the address lines, place names and `FORM`,
+name pieces and variations, `TEMP`, the `SUBM`/`REPO` `NAME`, the `SUBN`
+fields, and the header's `SOUR`, `VERS`, `NAME`, `CORP`, `DATA`, `DEST`,
+`COPR` and `PLAC.FORM`. The encoder writes a line break in any of them as
+`CONT`. Payloads that are not free text (dates, ages, times, enumerations,
+languages, media types, pointers) are read from their own line.
+
 ## Events
 
 ### Individual Events
@@ -1510,8 +1527,10 @@ the entity writer writes each tag from its own field. An exporter that writes
 both (RootsMagic, GEDitCOM) round-trips both. GEDCOM 7.0 deprecates ADR1-ADR3,
 so `Full` is the address text to read. `Address.Text()` returns `Full` when set,
 otherwise the non-empty `Line1`-`Line3` joined by newlines, for callers that want
-the address text whichever form the exporter wrote. The grammar gives ADR1-ADR3
-no CONT, so a line break in a hand-built `Line1`-`Line3` is written as a space.
+the address text whichever form the exporter wrote. ADR1-ADR3 and the other
+lines fold their `CONT`/`CONC` lines like any free-text field (see
+[Multi-line text](#multi-line-text)), so a line break in `Line1`-`Line3` is
+written as `CONT`.
 
 The contact tags PHON, EMAIL, FAX and WWW are siblings of ADDR in the
 grammar, not part of it, and each is `{0:3}`. They are typed on the owning
@@ -2938,7 +2957,7 @@ Additional LazyParser methods:
 | `XRefs()` | `[]string` | List of all indexed cross-references |
 | `IterateFrom(offset)` | `*RecordIterator` | Resume iteration from byte offset |
 
-`LazyParser` reads raw bytes, so it skips a UTF-8 BOM at the start of the file itself; offsets stay absolute, so a BOM-prefixed file's HEAD record starts at byte 3. `Records`, `RecordIterator` and `RecordsWithOffset` skip one at the start of their reader the same way. Other encodings (ANSEL, UTF-16) need the decoder or `charset.NewReader`, which `LazyParser` cannot use because it needs to seek.
+`LazyParser` reads raw bytes, so it skips a UTF-8 BOM at the start of the file itself; offsets stay absolute, so a BOM-prefixed file's HEAD record starts at byte 3. `Records`, `RecordIterator`, `RecordsWithOffset`, `Parser.Parse` and `Parser.ParseWithOptions` skip one at the start of their reader the same way. Other encodings (ANSEL, UTF-16) need the decoder or `charset.NewReader`, which `LazyParser` cannot use because it needs to seek.
 
 **Use Cases**:
 - Quick validation of file structure without full parse

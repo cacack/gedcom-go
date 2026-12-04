@@ -54,7 +54,10 @@ func fullyPopulatedRecords() []*Record {
 			Media: []*MediaLink{{MediaXRef: "@CITE_OBJE@", NoteXRefs: []string{"@CITE_OBJE_NX@"},
 				InlineNoteDetails: noteSourAt("@CITE_OBJE_NOTE_SOUR@", nesting)}},
 			Tags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@CITE_TAG_X@", Value: "@CITE_TAG@"}},
-			Data: &SourceCitationData{Tags: []*Tag{{Level: 1, Tag: "_LINK", Value: "@CITE_DATA_TAG@"}}},
+			Data: &SourceCitationData{Tags: []*Tag{{Level: 1, Tag: "_LINK", Value: "@CITE_DATA_TAG@"}},
+				TextTags: [][]*Tag{nil, {{Level: 1, Tag: "_LINK", XRef: "@CITE_TEXT_TAG_X@", Value: "@CITE_TEXT_TAG@"}}}},
+			Event:     &SourceCitationEvent{Type: "BIRT"},
+			EventTags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@CITE_EVEN_TAG_X@", Value: "@CITE_EVEN_TAG@"}},
 		}
 	}
 	// noteSour is the details of one inline note citing x.
@@ -95,6 +98,7 @@ func fullyPopulatedRecords() []*Record {
 			NoteXRefs:         []string{"@" + prefix + "_ATTR_NX@"},
 			InlineNoteDetails: noteSour("@" + prefix + "_ATTR_NOTE_SOUR@"),
 			Tags:              []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_ATTR_TAG_X@", Value: "@" + prefix + "_ATTR_TAG@"}},
+			AddressTags:       []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_ATTR_ADDR_TAG_X@", Value: "@" + prefix + "_ATTR_ADDR_TAG@"}},
 		}
 	}
 	event := func(prefix string) *Event {
@@ -108,6 +112,7 @@ func fullyPopulatedRecords() []*Record {
 			InlineNoteDetails: noteSour("@" + prefix + "_EV_NOTE_SOUR@"),
 			FamilyXRef:        "@" + prefix + "_EV_FAMC@",
 			Tags:              []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_EV_TAG_X@", Value: "@" + prefix + "_EV_TAG@"}},
+			AddressTags:       []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_EV_ADDR_TAG_X@", Value: "@" + prefix + "_EV_ADDR_TAG@"}},
 		}
 	}
 	chg := func(prefix string) *ChangeDate {
@@ -209,6 +214,7 @@ func fullyPopulatedRecords() []*Record {
 		},
 		ChangeDate:   chg("S"),
 		CreationDate: chg("SCREA"),
+		TextTags:     []*Tag{{Level: 1, Tag: "_LINK", XRef: "@S_TEXT_TAG_X@", Value: "@S_TEXT_TAG@"}},
 		Tags:         rawTags("S"),
 	}
 
@@ -224,10 +230,12 @@ func fullyPopulatedRecords() []*Record {
 	}
 
 	repo := &Repository{XRef: "@R1@", NoteXRefs: []string{"@R_NX@"}, InlineNoteDetails: noteSour("@R_NOTE_SOUR@"),
-		ChangeDate: chg("R"), CreationDate: chg("RCREA"), Tags: rawTags("R")}
+		ChangeDate: chg("R"), CreationDate: chg("RCREA"), Tags: rawTags("R"),
+		AddressTags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@R_ADDR_TAG_X@", Value: "@R_ADDR_TAG@"}}}
 	subm := &Submitter{XRef: "@U1@", NoteXRefs: []string{"@U_NX@"}, InlineNoteDetails: noteSour("@U_NOTE_SOUR@"),
 		Media:      []*MediaLink{medialink("@U_OBJE@", "@U_OBJE_NX@")},
-		ChangeDate: chg("U"), CreationDate: chg("UCREA"), Tags: rawTags("U")}
+		ChangeDate: chg("U"), CreationDate: chg("UCREA"), Tags: rawTags("U"),
+		AddressTags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@U_ADDR_TAG_X@", Value: "@U_ADDR_TAG@"}}}
 	note := &Note{
 		XRef:            "@T1@",
 		SourceCitations: []*SourceCitation{cite("@T_SOUR@")},

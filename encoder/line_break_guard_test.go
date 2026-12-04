@@ -138,9 +138,9 @@ func TestEncodeHeaderFieldsLineBreak(t *testing.T) {
 }
 
 // TestEncodeHeaderFoldedValueRoundTrip pins what the package doc promises for
-// a header value folded where the grammar allows no CONT: the re-decoded typed
-// field keeps only the first line, and the CONT survives in Header.Tags, so
-// no record is forged and nothing is lost.
+// a line break in a header text value: it is written as CONT, so no record is
+// forged, and the re-decoded typed field folds it back (#1080), with the CONT
+// in Header.Tags.
 func TestEncodeHeaderFoldedValueRoundTrip(t *testing.T) {
 	var buf bytes.Buffer
 	doc := &gedcom.Document{Header: &gedcom.Header{Version: gedcom.Version551, SourceSystem: "App\n" + forgedRecord}}
@@ -151,8 +151,8 @@ func TestEncodeHeaderFoldedValueRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Decode() error = %v", err)
 	}
-	if got.Header.SourceSystem != "App" {
-		t.Errorf("SourceSystem = %q, want %q", got.Header.SourceSystem, "App")
+	if want := "App\n" + forgedRecord; got.Header.SourceSystem != want {
+		t.Errorf("SourceSystem = %q, want %q", got.Header.SourceSystem, want)
 	}
 	if len(got.Families()) != 0 {
 		t.Errorf("decoded %d families, want 0 (forged record)", len(got.Families()))

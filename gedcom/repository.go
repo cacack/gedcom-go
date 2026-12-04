@@ -13,6 +13,16 @@ type Repository struct {
 	// Address is the physical address (ADDR).
 	Address *Address `json:",omitempty"`
 
+	// AddressTags are ADDR's extension subtags (a leading underscore), each
+	// with its subordinate lines. Levels are relative to ADDR: its ADDR line is
+	// level 0, so a direct subtag is level 1. They live here, not on Address,
+	// because Address is guaranteed comparable with ==. The decoder fills it
+	// with copies of the raw lines, values as written, and the encoder writes
+	// it under ADDR after the address lines, only while Address is
+	// non-nil and only when the record is written from its entity. Only
+	// level-1 extension tags and their subordinates are written from it.
+	AddressTags []*Tag `json:",omitempty"`
+
 	// Phone holds the repository's phone numbers (PHON, {0:3}), in document
 	// order. PHON is a sibling of ADDR in ADDRESS_STRUCTURE, not part of it.
 	Phone []string `json:",omitempty"`
@@ -169,9 +179,10 @@ type Address struct {
 
 	// Line1 is the ADR1 value only. It is empty when the address has no ADR1,
 	// even when the ADDR payload is set; the payload lives in Full. Like
-	// Line2 and Line3 it is a single line: the grammar gives ADR1-ADR3 no
-	// CONT, so the encoder writes a line break in one as a space. To read the
-	// address text whichever of Full or Line1-Line3 holds it, call Text.
+	// Line2 and Line3, and every other free-text field, it holds its CONT
+	// lines joined by "\n" (and 5.x CONC lines concatenated), and the encoder
+	// writes a line break in it as CONT. To read the address text whichever
+	// of Full or Line1-Line3 holds it, call Text.
 	Line1 string `json:",omitempty"`
 
 	// Line2 is the ADR2 value (optional)

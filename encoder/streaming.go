@@ -75,6 +75,9 @@ func (s encodeState) String() string {
 //	    }
 //	    return enc.WriteTrailer()
 //	}
+//
+// Create one with [NewStreamEncoder] or [NewStreamEncoderWithOptions]; every
+// write, Flush and Close on a zero value returns [ErrNoWriter].
 type StreamEncoder struct {
 	writer  *bufio.Writer
 	options *EncodeOptions
@@ -104,6 +107,12 @@ var (
 	ErrTrailerNotWritten     = errors.New("trailer has not been written")
 	ErrTrailerAlreadyWritten = errors.New("trailer has already been written")
 	ErrEncodingComplete      = errors.New("encoding is complete, no further writes allowed")
+
+	// ErrNoWriter is returned by every write, Flush and Close on a
+	// StreamEncoder not created by NewStreamEncoder or
+	// NewStreamEncoderWithOptions, such as its zero value: it has nowhere to
+	// write.
+	ErrNoWriter = errors.New("stream encoder has no writer: create it with NewStreamEncoder")
 )
 
 // NewStreamEncoder creates a new StreamEncoder that writes to w.
@@ -131,8 +140,8 @@ func NewStreamEncoderWithOptions(w io.Writer, opts *EncodeOptions) *StreamEncode
 // Returns ErrHeaderAlreadyWritten if the header has already been written,
 // or ErrEncodingComplete if the encoding is already complete.
 func (e *StreamEncoder) WriteHeader(h *gedcom.Header) error {
-	if e.err != nil {
-		return e.err
+	if err := e.usable(); err != nil {
+		return err
 	}
 
 	switch e.state {
@@ -172,8 +181,8 @@ func (e *StreamEncoder) WriteHeader(h *gedcom.Header) error {
 // options' Context is done it writes nothing and returns that context's error,
 // wrapped, which the encoder keeps (see [EncodeOptions.Context]).
 func (e *StreamEncoder) WriteRecord(r *gedcom.Record) error {
-	if e.err != nil {
-		return e.err
+	if err := e.usable(); err != nil {
+		return err
 	}
 
 	switch e.state {
@@ -212,8 +221,8 @@ func (e *StreamEncoder) WriteRecord(r *gedcom.Record) error {
 // Returns ErrHeaderNotWritten if the header has not been written,
 // or ErrTrailerAlreadyWritten if the trailer has already been written.
 func (e *StreamEncoder) WriteTrailer() error {
-	if e.err != nil {
-		return e.err
+	if err := e.usable(); err != nil {
+		return err
 	}
 
 	switch e.state {
@@ -242,8 +251,8 @@ func (e *StreamEncoder) WriteTrailer() error {
 // Flush flushes any buffered data to the underlying writer.
 // This can be called at any time to ensure data is written.
 func (e *StreamEncoder) Flush() error {
-	if e.err != nil {
-		return e.err
+	if err := e.usable(); err != nil {
+		return err
 	}
 	if err := e.writer.Flush(); err != nil {
 		e.err = err
@@ -260,6 +269,10 @@ func (e *StreamEncoder) Flush() error {
 //
 // After Close is called, no further writes are allowed.
 func (e *StreamEncoder) Close() error {
+	if e.writer == nil {
+		return ErrNoWriter
+	}
+
 	// Always flush, even if there's an error
 	flushErr := e.writer.Flush()
 
@@ -280,6 +293,19 @@ func (e *StreamEncoder) Close() error {
 		return ErrTrailerNotWritten
 	}
 
+	return nil
+}
+
+// usable returns the error that stops every write: the sticky error, or
+// ErrNoWriter for an encoder not built by a constructor (ADR 0007: an error,
+// not a nil dereference).
+func (e *StreamEncoder) usable() error {
+	if e.err != nil {
+		return e.err
+	}
+	if e.writer == nil {
+		return ErrNoWriter
+	}
 	return nil
 }
 

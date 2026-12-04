@@ -558,3 +558,20 @@ func TestTagRegistry_ValidateTag_CombinedRestrictions(t *testing.T) {
 		})
 	}
 }
+
+// A zero TagRegistry has no map; Register and RegisterBatch used to panic
+// writing to it (#1082; ADR 0007: never panic). It now registers as
+// NewTagRegistry's does.
+func TestTagRegistry_ZeroValue(t *testing.T) {
+	var r TagRegistry
+	if err := r.Register("_ONE", TagDefinition{}); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	var batch TagRegistry
+	if err := batch.RegisterBatch(map[string]TagDefinition{"_TWO": {}}); err != nil {
+		t.Fatalf("RegisterBatch: %v", err)
+	}
+	if !r.IsKnown("_ONE") || !batch.IsKnown("_TWO") {
+		t.Errorf("registered tags unknown: %v, %v", r.Tags(), batch.Tags())
+	}
+}

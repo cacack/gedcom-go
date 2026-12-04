@@ -610,6 +610,7 @@ func walkSource(s *Source, cb refCallback) {
 	}
 	walkChangeDate(s.ChangeDate, cb)
 	walkChangeDate(s.CreationDate, cb)
+	walkTags(s.TextTags, cb)
 	for _, t := range s.Tags {
 		walkTag(t, cb)
 	}
@@ -623,6 +624,7 @@ func walkRepository(r *Repository, cb refCallback) {
 	walkInlineNoteDetails(r.InlineNoteDetails, cb)
 	walkChangeDate(r.ChangeDate, cb)
 	walkChangeDate(r.CreationDate, cb)
+	walkTags(r.AddressTags, cb)
 	for _, t := range r.Tags {
 		walkTag(t, cb)
 	}
@@ -663,6 +665,7 @@ func walkSubmitter(s *Submitter, cb refCallback) {
 	walkMediaLinks(s.Media, cb)
 	walkChangeDate(s.ChangeDate, cb)
 	walkChangeDate(s.CreationDate, cb)
+	walkTags(s.AddressTags, cb)
 	for _, t := range s.Tags {
 		walkTag(t, cb)
 	}
@@ -714,6 +717,7 @@ func walkEvent(e *Event, cb refCallback) {
 	cb(&e.FamilyXRef)
 	// Copies of the raw lines, not aliases of Record.Tags, so walking them
 	// visits each pointer once.
+	walkTags(e.AddressTags, cb)
 	for _, t := range e.Tags {
 		walkTag(t, cb)
 	}
@@ -731,6 +735,7 @@ func walkAttribute(a *Attribute, cb refCallback) {
 	walkAssociations(a.Associations, cb)
 	// Copies of the raw lines, not aliases of Record.Tags, so walking them
 	// visits each pointer once.
+	walkTags(a.AddressTags, cb)
 	for _, t := range a.Tags {
 		walkTag(t, cb)
 	}
@@ -747,14 +752,25 @@ func walkCitations(citations []*SourceCitation, cb refCallback) {
 		walkMediaLinks(sc.Media, cb)
 		// Copies of the raw lines, not aliases of Record.Tags, so walking
 		// them visits each pointer once.
+		walkTags(sc.EventTags, cb)
 		for _, t := range sc.Tags {
 			walkTag(t, cb)
 		}
 		if sc.Data != nil {
+			for _, tags := range sc.Data.TextTags {
+				walkTags(tags, cb)
+			}
 			for _, t := range sc.Data.Tags {
 				walkTag(t, cb)
 			}
 		}
+	}
+}
+
+// walkTags walks each of tags, copies of raw lines held by a typed field.
+func walkTags(tags []*Tag, cb refCallback) {
+	for _, t := range tags {
+		walkTag(t, cb)
 	}
 }
 

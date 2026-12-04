@@ -34,8 +34,9 @@ import "slices"
 //   - CROP media crop regions
 //   - TRAN media-file translations
 //   - SNOTE references from media objects
-//   - on source citations (SourceCitation) held by individuals, families,
-//     names, associations, events, attributes and media objects: MIME and
+//   - on source citations (SourceCitation) wherever a record holds them
+//     (individuals, families, names, associations, events, attributes, media
+//     objects, NOTE records and their nested owners): MIME and
 //     LANG beneath DATA.TEXT (SourceText.MIME, SourceText.Language), PHRASE
 //     beneath EVEN and its ROLE (SourceCitationEvent.Phrase, RolePhrase),
 //     TIME and PHRASE beneath DATA.DATE (SourceCitationData.Time,
@@ -104,10 +105,15 @@ func recordRequiresGEDCOM7(rec *Record) bool {
 		return len(e.ExternalIDs) > 0 || e.CreationDate != nil || len(e.RefNumbers) > 0 ||
 			mediaLinksRequireGEDCOM7(e.Media) || recordNotesRequireGEDCOM7(e.InlineNoteDetails, e.ChangeDate)
 	// Note has no CreationDate field (CREA is 7.0-only and the NOTE record is
-	// 5.x-only), so EXID and its CHAN's note details are its only 7.0-only
-	// typed signals.
+	// 5.x-only), so EXID, its citations and its CHAN's note details are its
+	// only 7.0-only typed signals.
 	case *Note:
-		return len(e.ExternalIDs) > 0 || recordNotesRequireGEDCOM7(nil, e.ChangeDate)
+		return len(e.ExternalIDs) > 0 || citationsRequireGEDCOM7(e.SourceCitations) ||
+			recordNotesRequireGEDCOM7(nil, e.ChangeDate)
+	// The SUBN record is 5.x-only; only its CHAN's note details can carry
+	// 7.0-only content.
+	case *Submission:
+		return recordNotesRequireGEDCOM7(nil, e.ChangeDate)
 	}
 	return false
 }

@@ -120,8 +120,9 @@ func TestMisplacedTag(t *testing.T) {
 			want: []string{"8 UNKNOWN_TAG unknown tag: ZZZZ"},
 		},
 		{
-			// The decoder does not yet read CONT under NAME or PLAC, so it
-			// still reports these lines, but never as misplaced.
+			// The decoder does not read CONT under NAME, so it still reports
+			// that line, but never as misplaced; a PLAC folds its CONT into
+			// the place name (#1080).
 			name: "7.0 CONT is never misplaced",
 			input: `0 HEAD
 1 GEDC
@@ -133,7 +134,7 @@ func TestMisplacedTag(t *testing.T) {
 2 PLAC Example Town
 3 CONT more
 0 TRLR`,
-			want: []string{"6 UNKNOWN_TAG unknown tag: CONT", "9 UNKNOWN_TAG unknown tag: CONT"},
+			want: []string{"6 UNKNOWN_TAG unknown tag: CONT"},
 		},
 	}
 	for _, tt := range tests {

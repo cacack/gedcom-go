@@ -391,9 +391,9 @@ func TestBoundedSubset_HeaderPointerDropsSubLines(t *testing.T) {
 	}
 }
 
-// An extension block under an event, an attribute or a CHIL line that points
-// outside the result leaves the entity's copy of the lines, as it leaves
-// Record.Tags.
+// An extension block under an event, an attribute, an ADDR, a source's TEXT or
+// a CHIL line that points outside the result leaves the entity's copy of the
+// lines, as it leaves Record.Tags.
 func TestBoundedSubset_ExtensionPointerDropsBlock(t *testing.T) {
 	const src = `0 HEAD
 1 GEDC
@@ -406,8 +406,22 @@ func TestBoundedSubset_ExtensionPointerDropsBlock(t *testing.T) {
 2 _XYZ keep
 1 OCCU Smith
 2 _SHAR @I9@
+2 ADDR Main St
+3 _SHAR @I9@
+3 _XYZ keep
+1 SOUR @S1@
 0 @I2@ INDI
 0 @I9@ INDI
+0 @S1@ SOUR
+1 TEXT Passage
+2 _SHAR @I9@
+2 _XYZ keep
+1 REPO @R1@
+0 @R1@ REPO
+1 NAME Archive
+1 ADDR Main St
+2 _SHAR @I9@
+2 _XYZ keep
 0 @F1@ FAM
 1 HUSB @I1@
 1 CHIL @I2@
@@ -433,6 +447,15 @@ func TestBoundedSubset_ExtensionPointerDropsBlock(t *testing.T) {
 	}
 	if got := indi.Attributes[0].Tags; got != nil {
 		t.Errorf("attribute Tags = %+v, want none", got)
+	}
+	if got := indi.Attributes[0].AddressTags; !onlyXYZ(got) {
+		t.Errorf("attribute AddressTags = %+v, want only _XYZ", got)
+	}
+	if got := sub.GetSource("@S1@").TextTags; !onlyXYZ(got) {
+		t.Errorf("source TextTags = %+v, want only _XYZ", got)
+	}
+	if got := sub.GetRepository("@R1@").AddressTags; !onlyXYZ(got) {
+		t.Errorf("repository AddressTags = %+v, want only _XYZ", got)
 	}
 	fam := sub.GetFamily("@F1@")
 	if len(fam.ChildExtensions) != 1 || !onlyXYZ(fam.ChildExtensions[0].Tags) {

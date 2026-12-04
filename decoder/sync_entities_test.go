@@ -91,8 +91,8 @@ func TestAddressFoldedPayloadDropsLeadingEmptyLines(t *testing.T) {
 		{"inner newline kept", []*gedcom.Tag{{Level: 1, Tag: "ADDR", Value: "1 Main St\n\nTown"}}, "1 Main St\n\nTown"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := parseEventAddress(tt.tags, 0, 1, nil).Full; got != tt.want {
-				t.Errorf("Full = %q, want %q", got, tt.want)
+			if addr, _ := parseEventAddress(tt.tags, 0, 1, nil); addr.Full != tt.want {
+				t.Errorf("Full = %q, want %q", addr.Full, tt.want)
 			}
 		})
 	}

@@ -1211,6 +1211,19 @@ func TestDuplicatePairToIssue(t *testing.T) {
 	}
 }
 
+// A DuplicatePair missing an individual, such as its zero value, used to
+// panic in ToIssue (#1082; ADR 0007: never panic). The missing side's XRef is
+// empty.
+func TestDuplicatePairToIssue_MissingIndividual(t *testing.T) {
+	issue := DuplicatePair{Individual2: &gedcom.Individual{XRef: "@I2@"}}.ToIssue()
+	if issue.RecordXRef != "" || issue.RelatedXRef != "@I2@" {
+		t.Errorf("XRefs = %q, %q; want \"\", @I2@", issue.RecordXRef, issue.RelatedXRef)
+	}
+	if issue := (DuplicatePair{}).ToIssue(); issue.Code != CodePotentialDuplicate {
+		t.Errorf("zero pair Code = %s, want %s", issue.Code, CodePotentialDuplicate)
+	}
+}
+
 func TestGetDisplayName(t *testing.T) {
 	tests := []struct {
 		name string

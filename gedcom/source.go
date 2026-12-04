@@ -34,6 +34,13 @@ type Source struct {
 	// 7.0). Empty when absent. Written only beneath a non-empty Text.
 	TextLanguage string `json:",omitempty"`
 
+	// TextTags are TEXT's extension subtags (a leading underscore), each with
+	// its subordinate lines, at levels relative to TEXT: its TEXT line is
+	// level 0, so a direct subtag is level 1. The encoder writes them beneath
+	// a non-empty Text, after MIME and LANG, only when the record is written
+	// from its entity.
+	TextTags []*Tag `json:",omitempty"`
+
 	// Data describes what the source records (DATA tag): the events it
 	// covers, the agency responsible for it, and notes about it. nil when the
 	// record has no DATA substructure.
@@ -161,6 +168,10 @@ type SourceCitationEvent struct {
 	RolePhrase string `json:",omitempty"`
 }
 
+// SourceCitationEvent must stay comparable; EVEN's extension subtags are
+// kept on the citation, in SourceCitation.EventTags.
+var _ = map[SourceCitationEvent]struct{}{}
+
 // SourceCitationData represents extracted text and date from a source citation.
 type SourceCitationData struct {
 	// Date is the date extracted from the source
@@ -178,7 +189,9 @@ type SourceCitationData struct {
 	// Text holds the passages quoted from the source, one entry per DATA.TEXT
 	// line in document order. TEXT is repeatable ({0:M}) under a citation's
 	// DATA in every GEDCOM version, so a citation quoting two passages carries
-	// two entries. nil means the DATA block had no TEXT.
+	// two entries. nil means the DATA block had no TEXT. TextTags is indexed
+	// in step with it: inserting, removing or reordering a passage must do
+	// the same to TextTags, or its extension subtags move to another TEXT.
 	Text []*SourceText `json:",omitempty"`
 
 	// Tags are DATA's extension subtags (a leading underscore), each with its
@@ -191,6 +204,17 @@ type SourceCitationData struct {
 	// written from it, and, as with SourceCitation.Tags, only when the record
 	// is written from its entity.
 	Tags []*Tag `json:",omitempty"`
+
+	// TextTags holds the extension subtags (a leading underscore) of each
+	// TEXT, with their subordinate lines: TextTags[i] belongs to Text[i], at
+	// levels relative to its TEXT line (level 0), so a direct subtag is level
+	// 1. It is nil when no TEXT has any; otherwise an entry is nil, or absent
+	// past the end, for a TEXT without them, and an entry past the end of
+	// Text is not written. Keep the two slices in step when adding or
+	// removing a passage. They are kept here, not on SourceText, so that
+	// SourceText stays comparable. The encoder writes them after the TEXT's
+	// MIME and LANG, only when the record is written from its entity.
+	TextTags [][]*Tag `json:",omitempty"`
 }
 
 // SourceText is one TEXT substructure of a source citation's DATA block: a
@@ -210,6 +234,10 @@ type SourceText struct {
 	// e.g. "en" or "de". Empty when absent.
 	Language string `json:",omitempty"`
 }
+
+// SourceText must stay comparable; TEXT's extension subtags are kept on the
+// DATA block, in SourceCitationData.TextTags.
+var _ = map[SourceText]struct{}{}
 
 // SourceCitation represents a citation of a source with location and quality information.
 type SourceCitation struct {
@@ -253,6 +281,14 @@ type SourceCitation struct {
 	// Event is the event the cited source records and the subject's role in
 	// it (EVEN, with ROLE). nil when the citation has no EVEN.
 	Event *SourceCitationEvent `json:",omitempty"`
+
+	// EventTags are EVEN's extension subtags (a leading underscore), each
+	// with its subordinate lines, at levels relative to EVEN: its EVEN line is
+	// level 0, so a direct subtag is level 1. They are kept here, not on
+	// SourceCitationEvent, so that it stays comparable. The encoder writes
+	// them after EVEN's PHRASE and ROLE, only while Event is non-nil and only
+	// when the record is written from its entity.
+	EventTags []*Tag `json:",omitempty"`
 
 	// Media are references to media objects attached to the citation (OBJE).
 	Media []*MediaLink `json:",omitempty"`

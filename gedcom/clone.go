@@ -303,6 +303,7 @@ func (s *Source) Clone() *Source {
 		Text:              s.Text,
 		TextMIME:          s.TextMIME,
 		TextLanguage:      s.TextLanguage,
+		TextTags:          CloneTags(s.TextTags),
 		Data:              cloneSourceData(s.Data),
 		NoteXRefs:         cloneStringSlice(s.NoteXRefs),
 		InlineNotes:       cloneStringSlice(s.InlineNotes),
@@ -343,6 +344,7 @@ func (r *Repository) Clone() *Repository {
 		XRef:              r.XRef,
 		Name:              r.Name,
 		Address:           cloneAddress(r.Address),
+		AddressTags:       CloneTags(r.AddressTags),
 		Phone:             cloneStringSlice(r.Phone),
 		Email:             cloneStringSlice(r.Email),
 		Fax:               cloneStringSlice(r.Fax),
@@ -499,6 +501,7 @@ func (s *Submitter) Clone() *Submitter {
 		XRef:              s.XRef,
 		Name:              s.Name,
 		Address:           cloneAddress(s.Address),
+		AddressTags:       CloneTags(s.AddressTags),
 		Phone:             cloneStringSlice(s.Phone),
 		Email:             cloneStringSlice(s.Email),
 		Fax:               cloneStringSlice(s.Fax),
@@ -803,6 +806,7 @@ func cloneEvent(e *Event) *Event {
 	copied.ParsedDate = cloneDate(e.ParsedDate)
 	copied.PlaceDetail = clonePlaceDetail(e.PlaceDetail)
 	copied.Address = cloneAddress(e.Address)
+	copied.AddressTags = CloneTags(e.AddressTags)
 
 	if e.SourceCitations != nil {
 		copied.SourceCitations = make([]*SourceCitation, len(e.SourceCitations))
@@ -864,6 +868,7 @@ func cloneAttribute(a *Attribute) *Attribute {
 		ParsedDate:           cloneDate(a.ParsedDate),
 		PlaceDetail:          clonePlaceDetail(a.PlaceDetail),
 		Address:              cloneAddress(a.Address),
+		AddressTags:          CloneTags(a.AddressTags),
 		Tags:                 CloneTags(a.Tags),
 	}
 
@@ -982,6 +987,7 @@ func cloneSourceCitation(sc *SourceCitation) *SourceCitation {
 		NoteXRefs:         cloneStringSlice(sc.NoteXRefs),
 		InlineNotes:       cloneStringSlice(sc.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(sc.InlineNoteDetails),
+		EventTags:         CloneTags(sc.EventTags),
 		Tags:              CloneTags(sc.Tags),
 	}
 
@@ -1007,6 +1013,12 @@ func cloneSourceCitation(sc *SourceCitation) *SourceCitation {
 				}
 				text := *t
 				copied.Data.Text[k] = &text
+			}
+		}
+		if sc.Data.TextTags != nil {
+			copied.Data.TextTags = make([][]*Tag, len(sc.Data.TextTags))
+			for k, tags := range sc.Data.TextTags {
+				copied.Data.TextTags[k] = CloneTags(tags)
 			}
 		}
 	}

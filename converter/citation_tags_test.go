@@ -67,3 +67,40 @@ func TestConvertKeepsCitationDataExtensionTags(t *testing.T) {
 		t.Errorf("converted citation Data.Tags = %+v", tags)
 	}
 }
+
+// TestConvertKeepsSubstructureExtensionTags checks that a 5.5.1 to 7.0
+// conversion keeps the extension subtags under a citation's EVEN and TEXT and
+// an event's ADDR in the re-derived EventTags, TextTags and AddressTags.
+// Ref: Issue #1081
+func TestConvertKeepsSubstructureExtensionTags(t *testing.T) {
+	in := "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n0 @I1@ INDI\n1 BIRT\n2 ADDR Main St\n3 _XAD a\n" +
+		"2 SOUR @S1@\n3 DATA\n4 TEXT Born\n5 _XTX t\n3 EVEN BIRT\n4 _XEV e\n0 @S1@ SOUR\n1 TITL Census\n0 TRLR\n"
+	doc, err := decoder.Decode(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("Decode() error = %v", err)
+	}
+	got, _, err := converter.Convert(doc, gedcom.Version70)
+	if err != nil {
+		t.Fatalf("Convert() error = %v", err)
+	}
+	indi := got.GetIndividual("@I1@")
+	if indi == nil || len(indi.Events) != 1 || len(indi.Events[0].SourceCitations) != 1 {
+		t.Fatalf("converted @I1@ = %+v", indi)
+	}
+	birth := indi.Events[0]
+	cite := birth.SourceCitations[0]
+	for name, tags := range map[string][]*gedcom.Tag{
+		"_XAD": birth.AddressTags,
+		"_XEV": cite.EventTags,
+		"_XTX": func() []*gedcom.Tag {
+			if cite.Data == nil || len(cite.Data.TextTags) != 1 {
+				return nil
+			}
+			return cite.Data.TextTags[0]
+		}(),
+	} {
+		if len(tags) != 1 || tags[0].Tag != name || tags[0].Level != 1 {
+			t.Errorf("converted %s holder = %+v", name, tags)
+		}
+	}
+}

@@ -31,7 +31,8 @@ func checkUTF8(text string, start int64) error {
 
 // LazyParser provides lazy/incremental parsing of GEDCOM files.
 // It combines streaming iteration with indexed random access for efficient
-// partial file processing.
+// partial file processing. Create one with [NewLazyParser]; one with no
+// reader, such as the zero value, reports [ErrNoReader] wherever it would read.
 type LazyParser struct {
 	rs    io.ReadSeeker
 	index *RecordIndex
@@ -71,6 +72,10 @@ func (p *LazyParser) BuildIndex() error {
 // context.DeadlineExceeded). A cancelled build leaves the parser's index as it
 // was, and the reader where the scan stopped. A nil ctx is never cancelled.
 func (p *LazyParser) BuildIndexContext(ctx context.Context) error {
+	if p.rs == nil {
+		return ErrNoReader
+	}
+
 	// Seek to beginning
 	if _, err := p.rs.Seek(0, io.SeekStart); err != nil {
 		return fmt.Errorf("seeking to start: %w", err)
@@ -164,6 +169,10 @@ func (p *LazyParser) FindRecordByType(recordType string) (*RawRecord, error) {
 
 // readRecordAt seeks to the given entry and parses the record.
 func (p *LazyParser) readRecordAt(entry IndexEntry) (*RawRecord, error) {
+	if p.rs == nil {
+		return nil, ErrNoReader
+	}
+
 	// Seek to record position
 	if _, err := p.rs.Seek(entry.ByteOffset, io.SeekStart); err != nil {
 		return nil, fmt.Errorf("seeking to record: %w", err)
@@ -221,6 +230,9 @@ func (p *LazyParser) readRecordAt(entry IndexEntry) (*RawRecord, error) {
 // example with FindRecord) before iteration finishes. If the reader cannot
 // report its position, offsets are relative to where reading starts.
 func (p *LazyParser) Iterate() *RecordIterator {
+	if p.rs == nil {
+		return &RecordIterator{err: ErrNoReader}
+	}
 	it := newRecordIteratorAt(p.rs, p.streamBase())
 	it.utf8Only = true
 	return it
@@ -241,6 +253,9 @@ func (p *LazyParser) streamBase() int64 {
 // This allows resuming iteration from a known position.
 // Record ByteOffset values are absolute offsets in the file.
 func (p *LazyParser) IterateFrom(offset int64) (*RecordIterator, error) {
+	if p.rs == nil {
+		return nil, ErrNoReader
+	}
 	pos, err := p.rs.Seek(offset, io.SeekStart)
 	if err != nil {
 		return nil, fmt.Errorf("seeking to offset: %w", err)
@@ -274,6 +289,10 @@ func (p *LazyParser) IterateAll() (*RecordIterator, error) {
 //	}
 func (p *LazyParser) Records() iter.Seq2[*RawRecord, error] {
 	return func(yield func(*RawRecord, error) bool) {
+		if p.rs == nil {
+			yield(nil, ErrNoReader)
+			return
+		}
 		recordsAt(p.rs, p.streamBase(), true)(yield)
 	}
 }
@@ -295,6 +314,10 @@ func (p *LazyParser) Records() iter.Seq2[*RawRecord, error] {
 //	}
 func (p *LazyParser) RecordsFrom(offset int64) iter.Seq2[*RawRecord, error] {
 	return func(yield func(*RawRecord, error) bool) {
+		if p.rs == nil {
+			yield(nil, ErrNoReader)
+			return
+		}
 		pos, err := p.rs.Seek(offset, io.SeekStart)
 		if err != nil {
 			yield(nil, fmt.Errorf("seeking to offset: %w", err))
