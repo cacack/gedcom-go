@@ -143,9 +143,8 @@ func (v *DateLogicValidator) checkMarriageAfterDeath(doc *gedcom.Document, ind *
 
 // checkBirthAfterParentDeath reports each birth parent of ind who died before
 // ind was born: a mother at any time before, a father (or a parent of unknown
-// sex) more than posthumousBirthDays before. Parents are read from the
-// families ind is a birth child of (see isBirthChildIn), so an adoptive or
-// foster parent is not checked.
+// sex) more than posthumousBirthDays before. Parents are read through
+// birthParents, so an adoptive or foster parent is not checked.
 func (v *DateLogicValidator) checkBirthAfterParentDeath(doc *gedcom.Document, ind *gedcom.Individual) []Issue {
 	if doc == nil {
 		return nil
@@ -155,39 +154,29 @@ func (v *DateLogicValidator) checkBirthAfterParentDeath(doc *gedcom.Document, in
 		return nil
 	}
 	var issues []Issue
-	seen := map[string]bool{}
-	for _, fam := range ind.FamiliesAsChild(doc) {
-		if !isBirthChildIn(ind, fam) {
+	for _, parent := range birthParents(doc, ind) {
+		deathDate := parent.DeathDate()
+		margin, parentType := posthumousBirthDays, "parent"
+		switch parent.Sex {
+		case "F":
+			margin, parentType = 0, "mother"
+		case "M":
+			parentType = "father"
+		}
+		severity, found := provenOrderSeverity(deathDate, birthDate, margin)
+		if !found {
 			continue
 		}
-		for _, parent := range []*gedcom.Individual{fam.HusbandIndividual(doc), fam.WifeIndividual(doc)} {
-			if parent == nil || seen[parent.XRef] {
-				continue
-			}
-			seen[parent.XRef] = true
-			deathDate := parent.DeathDate()
-			margin, parentType := posthumousBirthDays, "parent"
-			switch parent.Sex {
-			case "F":
-				margin, parentType = 0, "mother"
-			case "M":
-				parentType = "father"
-			}
-			severity, found := provenOrderSeverity(deathDate, birthDate, margin)
-			if !found {
-				continue
-			}
-			issues = append(issues, NewIssue(
-				severity,
-				CodeBirthAfterParentDeath,
-				fmt.Sprintf("child born (%s) after %s died (%s)", birthDate.Original, parentType, deathDate.Original),
-				ind.XRef,
-			).
-				WithLineNumber(ind.BirthEvent().LineNumber).
-				WithRelatedXRef(parent.XRef).
-				WithDetail("child_birth", birthDate.Original).
-				WithDetail("parent_death", deathDate.Original))
-		}
+		issues = append(issues, NewIssue(
+			severity,
+			CodeBirthAfterParentDeath,
+			fmt.Sprintf("child born (%s) after %s died (%s)", birthDate.Original, parentType, deathDate.Original),
+			ind.XRef,
+		).
+			WithLineNumber(ind.BirthEvent().LineNumber).
+			WithRelatedXRef(parent.XRef).
+			WithDetail("child_birth", birthDate.Original).
+			WithDetail("parent_death", deathDate.Original))
 	}
 	return issues
 }

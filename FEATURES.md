@@ -1931,7 +1931,7 @@ Comprehensive data quality validation beyond structural correctness:
 | Check | Severity | Description |
 |-------|----------|-------------|
 | Death before birth (`DEATH_BEFORE_BIRTH`) | Error / Warning | Death date precedes birth date |
-| Child before parent (`CHILD_BEFORE_PARENT`) | Error / Warning | Child born before parent |
+| Child before parent (`CHILD_BEFORE_PARENT`) | Error / Warning | Child born before a birth parent; a parent linked only by a non-birth `PEDI` (`ADOPTED`, `FOSTER`, `OTHER`, ...) is skipped |
 | Marriage before birth (`MARRIAGE_BEFORE_BIRTH`) | Error / Warning | Marriage date before spouse's birth |
 | Impossible age (`IMPOSSIBLE_AGE`) | Warning | Age exceeds configurable maximum (default: 120) |
 | Unreasonable parent age (`UNREASONABLE_PARENT_AGE`) | Warning | Birth parent's age at child's birth outside normal range; a child linked only by a non-birth `PEDI` (`ADOPTED`, `FOSTER`, `OTHER`, ...) is skipped |

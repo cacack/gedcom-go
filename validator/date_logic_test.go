@@ -906,9 +906,11 @@ func TestDateLogicValidator_MultipleChildren(t *testing.T) {
 	}
 }
 
-// UNREASONABLE_PARENT_AGE judges only birth parents: a child whose FAMC links to
-// the parent's family all carry a non-birth PEDI is skipped (#994).
-func TestDateLogicValidator_ParentAgeSkipsNonBirthPedigree(t *testing.T) {
+// Every parent/child date check judges only birth parents: a child whose FAMC
+// links to the parent's family all carry a non-birth PEDI is skipped, and a
+// birth (or unspecified) link is still checked. UNREASONABLE_PARENT_AGE (#994),
+// CHILD_BEFORE_PARENT (#1087) and BIRTH_AFTER_PARENT_DEATH share one rule.
+func TestDateLogicValidator_ParentChildChecksSkipNonBirthPedigree(t *testing.T) {
 	tests := []struct {
 		name      string
 		pedi      string // the FAMC's PEDI line(s); empty for none
@@ -916,7 +918,9 @@ func TestDateLogicValidator_ParentAgeSkipsNonBirthPedigree(t *testing.T) {
 	}{
 		{"OTHER", "2 PEDI OTHER\n3 PHRASE Stepchild\n", false},
 		{"ADOPTED", "2 PEDI ADOPTED\n", false},
+		{"lowercase adopted", "2 PEDI adopted\n", false},
 		{"FOSTER", "2 PEDI FOSTER\n", false},
+		{"SEALING", "2 PEDI SEALING\n", false},
 		{"BIRTH", "2 PEDI BIRTH\n", true},
 		{"lowercase birth", "2 PEDI birth\n", true},
 		{"no PEDI", "", true},
@@ -924,21 +928,27 @@ func TestDateLogicValidator_ParentAgeSkipsNonBirthPedigree(t *testing.T) {
 		{"duplicate links, BIRTH then ADOPTED", "2 PEDI BIRTH\n1 FAMC @F2@\n2 PEDI ADOPTED\n", true},
 		{"duplicate links, both non-birth", "2 PEDI ADOPTED\n1 FAMC @F2@\n2 PEDI FOSTER\n", false},
 	}
-	ages := []struct {
+	// One scenario per check that compares a parent's dates with a child's.
+	checks := []struct {
 		name        string
-		parentBirth string
+		code        string
+		parent      string // @P1@'s events
+		childBirth  string
+		record, rel string // the issue's RecordXRef and RelatedXRef
 	}{
-		{"too young", "1890"}, // age 5 at the child's birth
-		{"too old", "1800"},   // age 95 at the child's birth
+		{"parent too young", CodeUnreasonableParentAge, "1 BIRT\n2 DATE 1890\n", "1895", "@P1@", "@C1@"},
+		{"parent too old", CodeUnreasonableParentAge, "1 BIRT\n2 DATE 1800\n", "1895", "@P1@", "@C1@"},
+		{"child before parent", CodeChildBeforeParent, "1 BIRT\n2 DATE 1 JAN 1960\n", "1 JAN 1950", "@C1@", "@P1@"},
+		{"birth after parent death", CodeBirthAfterParentDeath, "1 SEX F\n1 BIRT\n2 DATE 1860\n1 DEAT\n2 DATE 1880\n", "1895", "@C1@", "@P1@"},
 	}
 
-	for _, age := range ages {
+	for _, check := range checks {
 		for _, tt := range tests {
-			t.Run(age.name+"/"+tt.name, func(t *testing.T) {
+			t.Run(check.name+"/"+tt.name, func(t *testing.T) {
 				input := "0 HEAD\n1 GEDC\n2 VERS 7.0\n" +
-					"0 @P1@ INDI\n1 BIRT\n2 DATE " + age.parentBirth + "\n1 FAMS @F2@\n" +
-					"0 @C1@ INDI\n1 BIRT\n2 DATE 1895\n1 FAMC @F2@\n" + tt.pedi +
-					"0 @F2@ FAM\n1 HUSB @P1@\n1 CHIL @C1@\n0 TRLR\n"
+					"0 @P1@ INDI\n" + check.parent + "1 FAMS @F2@\n" +
+					"0 @C1@ INDI\n1 BIRT\n2 DATE " + check.childBirth + "\n1 FAMC @F2@\n" + tt.pedi +
+					"0 @F2@ FAM\n1 WIFE @P1@\n1 CHIL @C1@\n0 TRLR\n"
 				doc, err := decoder.Decode(strings.NewReader(input))
 				if err != nil {
 					t.Fatalf("Decode: %v", err)
@@ -946,22 +956,22 @@ func TestDateLogicValidator_ParentAgeSkipsNonBirthPedigree(t *testing.T) {
 
 				var got []Issue
 				for _, issue := range NewDateLogicValidator(nil).Validate(doc) {
-					if issue.Code == CodeUnreasonableParentAge {
+					if issue.Code == check.code {
 						got = append(got, issue)
 					}
 				}
 
 				if !tt.wantIssue {
 					if len(got) != 0 {
-						t.Errorf("got %d UNREASONABLE_PARENT_AGE issues, want none: %v", len(got), got)
+						t.Errorf("got %d %s issues, want none: %v", len(got), check.code, got)
 					}
 					return
 				}
 				if len(got) != 1 {
-					t.Fatalf("got %d UNREASONABLE_PARENT_AGE issues, want 1: %v", len(got), got)
+					t.Fatalf("got %d %s issues, want 1: %v", len(got), check.code, got)
 				}
-				if got[0].RecordXRef != "@P1@" || got[0].RelatedXRef != "@C1@" {
-					t.Errorf("issue = %s -> %s, want @P1@ -> @C1@", got[0].RecordXRef, got[0].RelatedXRef)
+				if got[0].RecordXRef != check.record || got[0].RelatedXRef != check.rel {
+					t.Errorf("issue = %s -> %s, want %s -> %s", got[0].RecordXRef, got[0].RelatedXRef, check.record, check.rel)
 				}
 			})
 		}

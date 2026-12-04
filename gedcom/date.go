@@ -1299,7 +1299,10 @@ func defaultToOne(val int) int {
 // higher year numbers are earlier (100 BC < 200 BC).
 //
 // When comparing dates with different calendars, both dates are converted to JDN
-// (Julian Day Number) for accurate cross-calendar comparison.
+// (Julian Day Number) for accurate cross-calendar comparison. A day or month
+// the calendar does not have that year is not rolled over: 31 FEB 1900 sorts
+// after 28 FEB 1900 and before 1 MAR 1900 against a date in any calendar, as
+// it does within the Gregorian calendar.
 //
 // A dual date is read in New Style, as Bounds reads it: "11 FEB 1731/32"
 // compares equal to 11 FEB 1732. A dual date whose New Style year is unknown
@@ -1332,23 +1335,22 @@ func (d *Date) Compare(other *Date) int {
 	}
 	d, other = d.inNewStyle(), other.inNewStyle()
 
-	// If calendars differ, convert both to JDN for comparison
+	// If calendars differ, place both in time for comparison
 	if d.Calendar != other.Calendar {
-		// Try to convert both to JDN
-		jdn1, err1 := d.toJDN()
-		jdn2, err2 := other.toJDN()
-
-		// If both conversions succeed, compare JDN values
-		if err1 == nil && err2 == nil {
-			return compareInts(jdn1, jdn2)
+		key1, ok1 := d.dayKey()
+		key2, ok2 := other.dayKey()
+		if ok1 && ok2 {
+			return key1.compare(key2)
 		}
 
-		// If conversion fails for one or both dates, fall back to same-calendar logic
-		// This happens for dates with year=0 (too incomplete)
-		// Fall through to the original comparison logic
+		// If either cannot be placed (year=0, an unsupported calendar), fall
+		// through to the same-calendar logic
 	}
 
-	// Same calendar (or cross-calendar conversion failed) - use original logic
+	// Same calendar (or cross-calendar conversion failed) - use original logic.
+	// dayKey must order dates as these fields do within one calendar, or the
+	// order over mixed calendars is not transitive; TestDate_Compare_TotalOrder
+	// guards that.
 
 	// Handle BC vs AD comparison
 	if d.IsBC != other.IsBC {
@@ -1378,6 +1380,79 @@ func (d *Date) Compare(other *Date) int {
 	d1 := defaultToOne(d.Day)
 	d2 := defaultToOne(other.Day)
 	return compareInts(d1, d2)
+}
+
+// dayKey is where Compare places a date across calendars, in an order that
+// agrees with the field order Compare uses within one calendar.
+type dayKey struct {
+	// jdn is the Julian Day Number of the date's day or, for a day or month
+	// the calendar does not have that year, of the last real day before it.
+	jdn int
+	// months and days say how far the written month and day run past jdn's
+	// day: zero for a real day, so 31 FEB 1900 sorts after 28 FEB 1900 by
+	// three days and before 1 MAR 1900, as it does against them in the
+	// Gregorian calendar, rather than rolling over to 3 MAR 1900.
+	months, days int
+}
+
+// compare returns -1, 0 or 1 as k is before, the same as or after other.
+func (k dayKey) compare(other dayKey) int {
+	if c := compareInts(k.jdn, other.jdn); c != 0 {
+		return c
+	}
+	if c := compareInts(k.months, other.months); c != 0 {
+		return c
+	}
+	return compareInts(k.days, other.days)
+}
+
+// dayKey places the date for Compare, reading a missing month or day as the
+// first, as Compare does. ok is false for a date with no year, a negative
+// month or day, or a calendar calendarToJDN does not support. Like toJDN, it
+// ignores IsBC outside the Gregorian and Julian calendars.
+func (d *Date) dayKey() (key dayKey, ok bool) {
+	if d.Year == 0 || d.Month < 0 || d.Day < 0 {
+		return dayKey{}, false
+	}
+	year, lastMonth := d.Year, 13 // Hebrew and French Republican
+	if d.Calendar == CalendarGregorian || d.Calendar == CalendarJulian {
+		year, lastMonth = AstronomicalYear(d.Year, d.IsBC), 12
+	}
+	month, day := defaultToOne(d.Month), defaultToOne(d.Day)
+	// Walk back from the written month to the last month the year has
+	for m := min(month, lastMonth); m >= 1; m-- {
+		start, next, err := monthSpan(d.Calendar, year, m, lastMonth)
+		if err != nil {
+			return dayKey{}, false
+		}
+		length := next - start
+		if length <= 0 {
+			continue // a month the year does not have (ADS in a common year)
+		}
+		if m == month && day <= length {
+			return dayKey{jdn: start + day - 1}, true
+		}
+		return dayKey{jdn: next - 1, months: month - m, days: day - length}, true
+	}
+	return dayKey{}, false
+}
+
+// monthSpan returns the Julian Day Numbers of the first day of month in year
+// on cal and of the first day of the month after it; lastMonth is the
+// calendar's last month number. year is as calendarToJDN takes it. A month
+// the year does not have spans no days: next <= start.
+func monthSpan(cal Calendar, year, month, lastMonth int) (start, next int, err error) {
+	nextYear, nextMonth := year, month+1
+	if nextMonth > lastMonth {
+		nextYear, nextMonth = year+1, 1
+	}
+	start, err = calendarToJDN(cal, year, month, 1)
+	if err != nil {
+		return 0, 0, err
+	}
+	// next is the first day of a later month: if start converts, so does it
+	next, _ = calendarToJDN(cal, nextYear, nextMonth, 1)
+	return start, next, nil
 }
 
 // compareExtension is Compare when d or other has an extension calendar,
@@ -1539,17 +1614,17 @@ func (d *Date) boundsInYear(year int) (earliest, latest int, ok bool) {
 		lastMonth = 12
 	}
 
-	month, nextYear, nextMonth := d.Month, year, d.Month+1
+	var start, next int
+	var err error
 	if d.Month == 0 {
-		month, nextYear, nextMonth = 1, year+1, 1
-	} else if nextMonth > lastMonth {
-		nextYear, nextMonth = year+1, 1
+		start, err = calendarToJDN(d.Calendar, year, 1, 1)
+		next, _ = calendarToJDN(d.Calendar, year+1, 1, 1)
+	} else {
+		start, next, err = monthSpan(d.Calendar, year, d.Month, lastMonth)
 	}
-	start, err := calendarToJDN(d.Calendar, year, month, 1)
 	if err != nil {
 		return 0, 0, false
 	}
-	next, _ := calendarToJDN(d.Calendar, nextYear, nextMonth, 1)
 	if next <= start {
 		return 0, 0, false // a month the year does not have
 	}
