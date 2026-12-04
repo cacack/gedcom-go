@@ -183,7 +183,9 @@ func (v *DateLogicValidator) checkDeathBeforeBirth(ind *gedcom.Individual) *Issu
 	return nil
 }
 
-// checkChildBeforeParent checks if an individual was born before any of their parents.
+// checkChildBeforeParent checks if an individual was born before any of their
+// birth parents (see birthParents), so an adoptive, foster or step parent born
+// after the child is not reported.
 // Returns an Issue for each parent born after the child, with severity from orderSeverity.
 func (v *DateLogicValidator) checkChildBeforeParent(doc *gedcom.Document, ind *gedcom.Individual) []Issue {
 	if doc == nil {
@@ -196,9 +198,7 @@ func (v *DateLogicValidator) checkChildBeforeParent(doc *gedcom.Document, ind *g
 	}
 
 	var issues []Issue
-	parents := ind.Parents(doc)
-
-	for _, parent := range parents {
+	for _, parent := range birthParents(doc, ind) {
 		parentBirth := parent.BirthDate()
 		if parentBirth == nil || parentBirth.Year == 0 {
 			continue
@@ -463,6 +463,27 @@ func birthChildren(doc *gedcom.Document, ind *gedcom.Individual) []*gedcom.Indiv
 		}
 	}
 	return children
+}
+
+// birthParents returns ind's parents, as Individual.Parents does, from only the
+// families ind is a birth child of (see isBirthChildIn), each parent once.
+// Every parent/child date check reads parents and children through
+// birthParents and birthChildren, so all apply one pedigree rule.
+func birthParents(doc *gedcom.Document, ind *gedcom.Individual) []*gedcom.Individual {
+	var parents []*gedcom.Individual
+	seen := map[string]bool{}
+	for _, fam := range ind.FamiliesAsChild(doc) {
+		if !isBirthChildIn(ind, fam) {
+			continue
+		}
+		for _, parent := range []*gedcom.Individual{fam.HusbandIndividual(doc), fam.WifeIndividual(doc)} {
+			if parent != nil && !seen[parent.XRef] {
+				seen[parent.XRef] = true
+				parents = append(parents, parent)
+			}
+		}
+	}
+	return parents
 }
 
 // isBirthChildIn reports whether any FAMC link from child to fam has a birth
