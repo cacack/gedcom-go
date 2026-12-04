@@ -114,8 +114,10 @@ func collectStrings(v reflect.Value, out *[]string) {
 // (DATE, SDATE, STAT.DATE), so a date owner added later is covered without a
 // new case (#1086). Converting the typed-only document to 7.0 must rewrite
 // the 5.5.1 escape at every one, in the entity and in the written output, and
-// back to 5.5.1 must restore it. A location the conversion drops (a SUBN
-// record in 7.0, CREA in 5.5.1) is skipped.
+// back to 5.5.1 must restore it. Only the locations the conversion is known
+// to drop (a SUBN record in 7.0, CREA in 5.5.1) are skipped; any other
+// location without the rewritten value fails, so the walk cannot pass by
+// silently losing a date.
 func TestConvertDateCalendarEveryTypedLocation(t *testing.T) {
 	entities := map[gedcom.RecordType]any{
 		gedcom.RecordTypeIndividual: gedcom.Individual{},
@@ -156,7 +158,10 @@ func TestConvertDateCalendarEveryTypedLocation(t *testing.T) {
 					}
 					out := got.GetRecord("@X1@")
 					if out == nil {
-						t.Skipf("conversion to %s drops the record", tc.to)
+						if typ == gedcom.RecordTypeSubmission && tc.to == gedcom.Version70 {
+							t.Skipf("conversion to %s drops the record", tc.to)
+						}
+						t.Fatalf("conversion to %s dropped the record", tc.to)
 					}
 					var strs []string
 					collectStrings(reflect.ValueOf(out.Entity), &strs)
@@ -168,7 +173,10 @@ func TestConvertDateCalendarEveryTypedLocation(t *testing.T) {
 						found = found || s == tc.out
 					}
 					if !found {
-						t.Skipf("conversion to %s drops %s", tc.to, p.path)
+						if tc.to == gedcom.Version551 && strings.HasPrefix(p.path, ".CreationDate.") {
+							t.Skipf("conversion to %s drops %s", tc.to, p.path)
+						}
+						t.Fatalf("%s: no %q after conversion to %s", p.path, tc.out, tc.to)
 					}
 					if text := encode(t, got); tc.to == gedcom.Version70 && strings.Contains(text, "@#D") {
 						t.Errorf("7.0 output still carries a 5.5.x calendar escape:\n%s", text)
