@@ -1426,9 +1426,10 @@ func contactTags(phone, email, fax, website []string, level int, opts *EncodeOpt
 // addressToTags converts an Address to GEDCOM tags at the specified level.
 //
 // Each tag is written from its own field: the ADDR value and its CONT/CONC
-// lines from Full, ADR1-ADR3 from Line1-Line3. The grammar gives ADR1-ADR3 no
-// CONT, so a line break in Line1-Line3 is written as a space rather than
-// folded into a CONT the line cannot carry.
+// lines from Full, ADR1-ADR3 from Line1-Line3. A line break in any of
+// Line1-Line3 or the other lines is written as CONT, as for every other text
+// line: CONT may continue any payload (7.0 §CONT; the validator accepts it
+// under any structure in every version), and the decoder folds it back (#1080).
 func addressToTags(addr *gedcom.Address, level int, opts *EncodeOptions) []*gedcom.Tag {
 	if addr == nil {
 		return nil
@@ -1441,7 +1442,7 @@ func addressToTags(addr *gedcom.Address, level int, opts *EncodeOptions) []*gedc
 		{"ADR1", addr.Line1}, {"ADR2", addr.Line2}, {"ADR3", addr.Line3},
 	} {
 		if line.value != "" {
-			tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: line.tag, Value: opts.text(singleLine(line.value))})
+			tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: line.tag, Value: opts.text(line.value)})
 		}
 	}
 	if addr.City != "" {
@@ -1458,15 +1459,6 @@ func addressToTags(addr *gedcom.Address, level int, opts *EncodeOptions) []*gedc
 	}
 
 	return tags
-}
-
-// singleLine joins the lines of value with a space, for a tag whose grammar
-// allows no CONT. It deliberately does not split an over-long value: the
-// grammar gives ADR1-ADR3 no CONC either, and writeValue leaves long lines
-// alone, so such a value is written as one over-length line, which still
-// parses.
-func singleLine(value string) string {
-	return strings.Join(concsplit.Lines(value), " ")
 }
 
 // placeToTags converts a place structure to GEDCOM tags at the specified level.

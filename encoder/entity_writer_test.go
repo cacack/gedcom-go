@@ -1254,9 +1254,11 @@ func TestAddressToTagsPayloadAndLines(t *testing.T) {
 			want: []string{"1 ADDR", "2 ADR1 1 Main St"},
 		},
 		{
-			name: "line break in ADR1 is written as a space",
-			addr: &gedcom.Address{Line1: "1 Main St\nBoston", Line3: "Unit 2\r\nRear"},
-			want: []string{"1 ADDR", "2 ADR1 1 Main St Boston", "2 ADR3 Unit 2 Rear"},
+			// The line break stays in the value; writeValue writes it as CONT
+			// (#1080).
+			name: "line break in ADR1 is kept for CONT",
+			addr: &gedcom.Address{Line1: "1 Main St\nBoston"},
+			want: []string{"1 ADDR", "2 ADR1 1 Main St\nBoston"},
 		},
 	}
 	for _, tt := range tests {

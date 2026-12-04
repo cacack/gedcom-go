@@ -222,12 +222,13 @@
 // A line break (CR, LF or CRLF) in a value is written as CONT lines, because
 // that is how GEDCOM spells one. This includes the hand-built header fields
 // written as values ([gedcom.Header].Version, SourceSystem, Date, Language
-// and PlaceForm). The grammar allows no CONT under HEAD.SOUR, HEAD.LANG,
-// GEDC.VERS or PLAC.FORM, so folding there only keeps the line break from
+// and PlaceForm). SourceSystem and PlaceForm are free text, which the decoder
+// reads with its CONT lines folded in, so they decode again whole. Version,
+// Date and Language are not: their payloads (a version, a date, a language
+// tag) hold no line break, so folding there only keeps the line break from
 // starting a new record: decoding the output again fills the typed field from
-// the first line alone, with the CONT kept in [gedcom.Header].Tags. Those
-// fields hold single-line values, so a caller filling them from external
-// strings should strip line breaks first.
+// the first line alone, with the CONT kept in [gedcom.Header].Tags. A caller
+// filling those from external strings should strip line breaks first.
 //
 // A tag name or cross-reference identifier has no CONT form, so a line break
 // in [gedcom.Tag].Tag, [gedcom.Tag].XRef, [gedcom.Record].Type,

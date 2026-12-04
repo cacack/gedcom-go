@@ -648,7 +648,6 @@ func buildHeader(doc *gedcom.Document, lines []*parser.Line, ver gedcom.Version,
 		// Track when we're inside SOUR structure
 		if line.Level == 1 && line.Tag == "SOUR" {
 			inSour = true
-			doc.Header.SourceSystem = collector.text(line.Value)
 			continue
 		}
 
@@ -686,12 +685,6 @@ func buildHeader(doc *gedcom.Document, lines []*parser.Line, ver gedcom.Version,
 			if line.Level == 1 {
 				doc.Header.Language = collector.text(line.Value)
 			}
-		case "COPR":
-			// Level 1 only: HEAD.SOUR.DATA.COPR is the source data's
-			// copyright (Header.SourceData), not the file's. See #785.
-			if line.Level == 1 {
-				doc.Header.Copyright = collector.text(line.Value)
-			}
 		case "SUBM":
 			// Level 1 only: the header's own pointer to the submitter record.
 			if line.Level == 1 {
@@ -720,9 +713,11 @@ func buildHeader(doc *gedcom.Document, lines []*parser.Line, ver gedcom.Version,
 	reportUnknownHeaderTags(doc.Header.Tags, collector)
 }
 
-// parseHeaderStructures fills the Header's typed views of the HEAD.SOUR
-// subtree (VERS, NAME, CORP, DATA), HEAD.DEST, HEAD.DATE.TIME and HEAD.PLAC.FORM from
-// h.Tags, whose levels start at 1. Each is read only at its own position, so a
+// parseHeaderStructures fills the Header's typed views of HEAD.SOUR and its
+// subtree (VERS, NAME, CORP, DATA), HEAD.DEST, HEAD.COPR, HEAD.DATE.TIME and
+// HEAD.PLAC.FORM from h.Tags, whose levels start at 1. Free text is read with
+// its CONT/CONC lines folded in (#1080), which is why these are read here,
+// from the whole subtree, and not line by line as the header is collected. Each is read only at its own position, so a
 // VERS under GEDC or a DATE.TIME under SOUR.DATA is not mistaken for one.
 // Unknown subordinates are left to reportUnknownHeaderTags, so the CORP address
 // is parsed with a collector that discards diagnostics, to avoid reporting them
@@ -734,8 +729,15 @@ func parseHeaderStructures(h *gedcom.Header, collector *diagnosticCollector) {
 	for i, tag := range h.Tags {
 		if tag.Level == 1 {
 			parent = tag.Tag
-			if tag.Tag == "DEST" {
-				h.Destination = quiet.text(tag.Value)
+			switch tag.Tag {
+			case "SOUR":
+				h.SourceSystem = quiet.textAt(h.Tags, i)
+			case "DEST":
+				h.Destination = quiet.textAt(h.Tags, i)
+			case "COPR":
+				// Level 1 only: HEAD.SOUR.DATA.COPR is the source data's
+				// copyright (Header.SourceData), not the file's. See #785.
+				h.Copyright = quiet.textAt(h.Tags, i)
 			}
 			continue
 		}
@@ -744,9 +746,9 @@ func parseHeaderStructures(h *gedcom.Header, collector *diagnosticCollector) {
 		}
 		switch parent + "." + tag.Tag {
 		case "SOUR.VERS":
-			h.SourceVersion = quiet.text(tag.Value)
+			h.SourceVersion = quiet.textAt(h.Tags, i)
 		case "SOUR.NAME":
-			h.SourceName = quiet.text(tag.Value)
+			h.SourceName = quiet.textAt(h.Tags, i)
 		case "SOUR.CORP":
 			h.SourceCorporation = parseHeaderCorporation(h.Tags, i, quiet)
 		case "SOUR.DATA":
@@ -754,7 +756,7 @@ func parseHeaderStructures(h *gedcom.Header, collector *diagnosticCollector) {
 		case "DATE.TIME":
 			h.Time = quiet.text(tag.Value)
 		case "PLAC.FORM":
-			h.PlaceForm = quiet.text(tag.Value)
+			h.PlaceForm = quiet.textAt(h.Tags, i)
 		case "GEDC.VERS":
 			reportNormalizedVersion(tag, collector)
 		}
@@ -779,7 +781,7 @@ func reportNormalizedVersion(vers *gedcom.Tag, collector *diagnosticCollector) {
 // DATE (with the DATE's TIME) and COPR subordinates. COPR is multi-line text,
 // so its CONT/CONC lines are folded in.
 func parseHeaderSourceData(tags []*gedcom.Tag, dataIdx int, quiet *diagnosticCollector) *gedcom.HeaderSourceData {
-	data := &gedcom.HeaderSourceData{Name: quiet.text(tags[dataIdx].Value)}
+	data := &gedcom.HeaderSourceData{Name: quiet.textAt(tags, dataIdx)}
 	level := tags[dataIdx].Level
 	parent := ""
 	for i := dataIdx + 1; i < len(tags) && tags[i].Level > level; i++ {
@@ -791,7 +793,7 @@ func parseHeaderSourceData(tags []*gedcom.Tag, dataIdx int, quiet *diagnosticCol
 			case "DATE":
 				data.Date = quiet.text(tag.Value)
 			case "COPR":
-				data.Copyright = quiet.text(foldedValue(tags, i))
+				data.Copyright = quiet.textAt(tags, i)
 			}
 		case tag.Level == level+2 && parent == "DATE" && tag.Tag == "TIME":
 			data.Time = quiet.text(tag.Value)
@@ -803,7 +805,7 @@ func parseHeaderSourceData(tags []*gedcom.Tag, dataIdx int, quiet *diagnosticCol
 // parseHeaderCorporation builds the CORP structure at tags[corpIdx] from its
 // subordinates: an ADDR and the PHON, EMAIL, FAX and WWW siblings of it.
 func parseHeaderCorporation(tags []*gedcom.Tag, corpIdx int, quiet *diagnosticCollector) *gedcom.Corporation {
-	corp := &gedcom.Corporation{Name: quiet.text(tags[corpIdx].Value)}
+	corp := &gedcom.Corporation{Name: quiet.textAt(tags, corpIdx)}
 	level := tags[corpIdx].Level
 	for i := corpIdx + 1; i < len(tags) && tags[i].Level > level; i++ {
 		tag := tags[i]
@@ -814,13 +816,13 @@ func parseHeaderCorporation(tags []*gedcom.Tag, corpIdx int, quiet *diagnosticCo
 		case "ADDR":
 			corp.Address = parseEventAddress(tags, i, tag.Level, quiet)
 		case "PHON":
-			corp.Phone = append(corp.Phone, quiet.text(tag.Value))
+			corp.Phone = append(corp.Phone, quiet.textAt(tags, i))
 		case "EMAIL":
-			corp.Email = append(corp.Email, quiet.text(tag.Value))
+			corp.Email = append(corp.Email, quiet.textAt(tags, i))
 		case "FAX":
-			corp.Fax = append(corp.Fax, quiet.text(tag.Value))
+			corp.Fax = append(corp.Fax, quiet.textAt(tags, i))
 		case "WWW":
-			corp.Website = append(corp.Website, quiet.text(tag.Value))
+			corp.Website = append(corp.Website, quiet.textAt(tags, i))
 		}
 	}
 	return corp

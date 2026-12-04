@@ -169,9 +169,10 @@ type Address struct {
 
 	// Line1 is the ADR1 value only. It is empty when the address has no ADR1,
 	// even when the ADDR payload is set; the payload lives in Full. Like
-	// Line2 and Line3 it is a single line: the grammar gives ADR1-ADR3 no
-	// CONT, so the encoder writes a line break in one as a space. To read the
-	// address text whichever of Full or Line1-Line3 holds it, call Text.
+	// Line2 and Line3, and every other free-text field, it holds its CONT
+	// lines joined by "\n" (and 5.x CONC lines concatenated), and the encoder
+	// writes a line break in it as CONT. To read the address text whichever
+	// of Full or Line1-Line3 holds it, call Text.
 	Line1 string `json:",omitempty"`
 
 	// Line2 is the ADR2 value (optional)
