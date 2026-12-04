@@ -5,16 +5,6 @@ package decoder_test
 // entry explains and on an entry, path or message that explains nothing, so
 // fixing a gap means deleting its line here.
 
-// Gaps found building the harness (issue #1079) that have no issue of their
-// own yet. Each is to be filed and replaced by its number.
-const (
-	specUnfiled55Upgrade = "unfiled: 5.5 -> 5.5.1 and 5.5 -> 7.0 output is not held to the target grammar"
-	specUnfiled551To55   = "unfiled: 5.5.1 -> 5.5 output is not held to the 5.5 grammar"
-	specUnfiled551To70   = "unfiled: 5.5.1 -> 7.0 leaves EVEN, FACT and IDNO without the TYPE 7.0 requires"
-	specUnfiled70To551   = "unfiled: 7.0 -> 5.5.1 keeps a citation EVEN DSCR and exact-date years 5.5.1 rejects"
-	specUnfiledNameSpace = "unfiled: a NAME surname with surrounding spaces loses them on the typed write path"
-)
-
 var specKnownGaps = []specKnownGap{
 	// A typed field keeps only the first line of a continued value.
 	{
@@ -110,7 +100,7 @@ var specKnownGaps = []specKnownGap{
 	// Converted output fails the target grammar with no report entry. The
 	// messages are fragments of each validator error, values left out.
 	{
-		check: checkConvert, version: "5.5", target: "5.5.1", issue: specUnfiled55Upgrade,
+		check: checkConvert, version: "5.5", target: "5.5.1", issue: "#1091",
 		messages: []string{
 			"AGE is not permitted under", "BLOB is a GEDCOM 5.5", "FILE requires a FORM",
 			"FORM is not permitted under", "NOTE is not permitted under", "OBJE is not permitted under",
@@ -120,14 +110,14 @@ var specKnownGaps = []specKnownGap{
 		},
 	},
 	{
-		check: checkConvert, version: "5.5", target: "7.0", issue: specUnfiled55Upgrade,
+		check: checkConvert, version: "5.5", target: "7.0", issue: "#1091",
 		messages: []string{
 			"EVEN requires a TYPE", "IDNO requires a TYPE", "OBJE requires a FILE",
 			"REPO requires a NAME", "SOUR is not permitted under", "STAT requires a DATE",
 		},
 	},
 	{
-		check: checkConvert, version: "5.5.1", target: "5.5", issue: specUnfiled551To55,
+		check: checkConvert, version: "5.5.1", target: "5.5", issue: "#1092",
 		messages: []string{
 			"ADR3 is a GEDCOM 5.5.1", "ASSO requires a TYPE", "CHAN is not permitted under",
 			"DATE is not permitted under", "EMAIL is a GEDCOM 5.5.1",
@@ -140,25 +130,25 @@ var specKnownGaps = []specKnownGap{
 		},
 	},
 	{
-		check: checkConvert, version: "5.5.1", target: "7.0", issue: specUnfiled551To70,
+		check: checkConvert, version: "5.5.1", target: "7.0", issue: "#1093",
 		messages: []string{
 			"EVEN requires a TYPE", "FACT requires a TYPE", "IDNO requires a TYPE",
 		},
 	},
 	{
-		check: checkConvert, version: "7.0", target: "5.5", issue: "#1075",
+		check: checkConvert, version: "7.0", target: "5.5", issue: "#1094",
 		messages: []string{
 			"ASSO requires a TYPE", `EVEN value "`, "FILE is not permitted under",
 			"is not a valid exact date", "OBJE requires a BLOB",
 		},
 	},
 	{
-		check: checkConvert, version: "7.0", target: "5.5.1", issue: specUnfiled70To551,
+		check: checkConvert, version: "7.0", target: "5.5.1", issue: "#1094",
 		messages: []string{`EVEN value "`, "is not a valid exact date"},
 	},
 	// A typed write changes the typed model.
 	{
-		check: checkTyped, version: "7.0", issue: specUnfiledNameSpace,
+		check: checkTyped, version: "7.0", issue: "#1095",
 		paths: []string{"INDI.NAME"},
 	},
 }

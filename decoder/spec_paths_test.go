@@ -59,7 +59,7 @@ type specKnownGap struct {
 	// messages match a failure whose detail contains one of them; none
 	// matches every detail.
 	messages []string
-	// issue tracks the gap: "#N", or one of the specUnfiled descriptions.
+	// issue tracks the gap: "#N".
 	issue string
 }
 
