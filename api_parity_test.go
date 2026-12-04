@@ -291,12 +291,7 @@ type compareCase struct {
 	x, gregorian, other *gedcom.Date
 }
 
-var compareKnownDifferences = newAllowlist(
-	knownDifference[compareCase]{
-		reason:  "#1088: Date.Compare rolls an invalid day over across calendars, and compares fields within one",
-		applies: func(c compareCase) bool { return c.x.Validate() != nil },
-	},
-)
+var compareKnownDifferences = newAllowlist[compareCase]()
 
 // sameDayIn writes the Gregorian day jdn in calendar cal.
 func sameDayIn(cal gedcom.Calendar, jdn int) *gedcom.Date {
