@@ -1,38 +1,57 @@
 package encoder
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
-// Issue #1024: the two typed-model differences a Tags-cleared round trip of
-// the corpus shows in PersonalName.Surname. Neither is a writer defect; both
-// follow from how the decoder reads a surname, documented on
-// gedcom.PersonalName.Surname, and these tests pin that normalization.
+// Issues #1024 and #1095: how a Tags-cleared round trip treats whitespace in
+// PersonalName.Surname, following from how the decoder reads a surname,
+// documented on gedcom.PersonalName.Surname.
 
 // TestSurnameWhitespaceEntityRoundTrip writes each name from its entity
 // (Tags cleared) and decodes it again. A Surname read from between the NAME
-// slashes keeps its whitespace, but the SURN line it is written as is read
-// trimmed (longsword.ged @I17307@). A whitespace-only SURN is read as empty,
+// slashes keeps its whitespace, and as a SURN line would be read trimmed
+// (longsword.ged @I17307@), it is not written as one, so it reads back from
+// the NAME value as written (#1095). An unclosed surname is read trimmed, so
+// its SURN line reads back the same. A whitespace-only SURN is read as empty,
 // and an empty Surname is not written, so the decoder seeds it from the NAME
 // value again (mhftb8-export.ged @I5103@).
 func TestSurnameWhitespaceEntityRoundTrip(t *testing.T) {
 	for _, tc := range []struct {
 		name, record          string
 		decoded, roundTripped string
+		surnLine              bool
 	}{
 		{
 			name:         "padded surname in NAME value",
 			record:       "0 @I1@ INDI\n1 NAME Evan /van Langel /\n",
 			decoded:      "van Langel ",
-			roundTripped: "van Langel",
+			roundTripped: "van Langel ",
+			surnLine:     false,
+		},
+		{
+			name:         "surname padded on both sides",
+			record:       "0 @I1@ INDI\n1 NAME ''q*/ 4 / k\n",
+			decoded:      " 4 ",
+			roundTripped: " 4 ",
+			surnLine:     false,
+		},
+		{
+			name:         "padded unclosed surname",
+			record:       "0 @I1@ INDI\n1 NAME John / Doe \n",
+			decoded:      "Doe",
+			roundTripped: "Doe",
+			surnLine:     true,
 		},
 		{
 			name:         "tab-only SURN",
 			record:       "0 @I1@ INDI\n1 NAME Oswulf /\t/\n2 GIVN Oswulf\n2 SURN \t\n",
 			decoded:      "",
 			roundTripped: "\t",
+			surnLine:     false,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -42,7 +61,11 @@ func TestSurnameWhitespaceEntityRoundTrip(t *testing.T) {
 				t.Fatalf("decoded Surname = %q, want %q", got, tc.decoded)
 			}
 			clearRecordTags(doc)
-			if got := surnameOf(decodeGEDCOM(t, encodeToString(t, doc))); got != tc.roundTripped {
+			out := encodeToString(t, doc)
+			if got := strings.Contains(out, "\n2 SURN "); got != tc.surnLine {
+				t.Errorf("SURN line written = %v, want %v:\n%s", got, tc.surnLine, out)
+			}
+			if got := surnameOf(decodeGEDCOM(t, out)); got != tc.roundTripped {
 				t.Errorf("Surname after an entity round trip = %q, want %q", got, tc.roundTripped)
 			}
 		})

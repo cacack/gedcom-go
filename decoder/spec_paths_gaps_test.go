@@ -81,9 +81,4 @@ var specKnownGaps = []specKnownGap{
 		check: checkConvert, version: "7.0", target: "5.5.1", issue: "#1094",
 		messages: []string{`EVEN value "`, "is not a valid exact date"},
 	},
-	// A typed write changes the typed model.
-	{
-		check: checkTyped, version: "7.0", issue: "#1095",
-		paths: []string{"INDI.NAME"},
-	},
 }
