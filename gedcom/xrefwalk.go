@@ -677,6 +677,7 @@ func walkMediaObject(m *MediaObject, cb refCallback) {
 	walkChangeDate(m.CreationDate, cb)
 	walkMediaFiles(m.Files, cb)
 	walkIdentifierTags(m.RefNumberTags, m.ExternalIDTags, cb)
+	walkTags(m.BlobTags, cb)
 	for _, t := range m.Tags {
 		walkTag(t, cb)
 	}
@@ -796,6 +797,7 @@ func walkCitations(citations []*SourceCitation, cb refCallback) {
 		// them visits each pointer once.
 		walkTags(sc.EventTags, cb)
 		walkTags(sc.EventRoleTags, cb)
+		walkTagLists(sc.TextTags, cb)
 		for _, t := range sc.Tags {
 			walkTag(t, cb)
 		}

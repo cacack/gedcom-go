@@ -76,6 +76,7 @@ func fullyPopulatedRecords() []*Record {
 			Event:         &SourceCitationEvent{Type: "BIRT"},
 			EventTags:     []*Tag{{Level: 1, Tag: "_LINK", XRef: "@CITE_EVEN_TAG_X@", Value: "@CITE_EVEN_TAG@"}},
 			EventRoleTags: ext("CITE_EVEN_ROLE" + fmt.Sprint(nesting)),
+			TextTags:      exts("CITE_TEXT" + fmt.Sprint(nesting)),
 		}
 	}
 	// noteSour is the details of one inline note citing x.
@@ -306,6 +307,7 @@ func fullyPopulatedRecords() []*Record {
 		SharedNoteXRefs:   []string{"@M_SNOTE@"},
 		Files: []*MediaFile{{FileRef: "a.jpg", Tags: ext("M_FILE"), FormTags: ext("M_FILE_FORM"),
 			MediaTypeTags: ext("M_FILE_MEDI"), TranslationTags: exts("M_FILE_TRAN")}},
+		BlobTags:       ext("M_BLOB"),
 		RefNumberTags:  exts("M_REFN"),
 		ExternalIDTags: exts("M_EXID"),
 		Tags:           rawTags("M"),

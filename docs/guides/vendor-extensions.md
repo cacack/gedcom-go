@@ -137,6 +137,7 @@ and a file's `FORM` on their owner:
 | source record `DATA` | `SourceData.Tags` |
 | source record `REPO` | `SourceRepositoryLink.Tags` |
 | family `HUSB`, `WIFE` (Legacy's `_PREF`) | `Family.HusbandTags`, `Family.WifeTags` |
+| 5.5 media record `BLOB` | `MediaObject.BlobTags` |
 
 Those under a payload a structure holds as a string sit in a field beside
 the payload, at levels relative to that payload's line:
@@ -174,6 +175,7 @@ relative to the element's line and nil when the element has none; a single
 | a media link's `CROP` | `MediaLink.CropTags` |
 | source record `DATA.EVEN` and its `DATE` | `SourceData.EventTags`, `SourceData.EventDateTags` |
 | source record `REPO.CALN` and its `MEDI` | `SourceRepositoryLink.CallNumberTags`, `CallNumberMediaTypeTags` |
+| a 5.x inline citation's `TEXT` (outside `DATA`), held as a string | `SourceCitation.TextTags` |
 
 Keep a holder in step with its slice when removing or reordering elements:
 the encoder writes entry `i` beneath element `i` and never past the end of
@@ -182,13 +184,10 @@ the slice, and the validator reports a holder longer than its slice as
 
 The encoder writes each after the typed lines of its parent, and only
 beneath a line it writes. A few typed structures do not hold theirs: a 5.5
-`NOTE` pointer, a payload that has no standard substructure (an event's
-`TYPE`, `CAUS` or `AGNC`, for instance), and one the typed model does not hold
-at all (a 5.x citation's `TEXT`, 5.5's `BLOB`). Those survive in
-`Record.Tags`, but not when a record is written from its entity.
-`TestSpecPaths` lists them under
-[#1105](https://github.com/cacack/gedcom-go/issues/1105) and
-[#1110](https://github.com/cacack/gedcom-go/issues/1110).
+`NOTE` pointer and a payload that has no standard substructure (an event's
+`TYPE`, `CAUS` or `AGNC`, for instance). Those survive in `Record.Tags`, but
+not when a record is written from its entity. `TestSpecPaths` lists the
+first under [#1110](https://github.com/cacack/gedcom-go/issues/1110).
 
 ## Vendor detection
 

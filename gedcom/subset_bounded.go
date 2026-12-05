@@ -641,6 +641,7 @@ func compactSubstructureTags(entity interface{}) {
 	case *MediaObject:
 		if e != nil {
 			compactIdentifierTags(&e.RefNumberTags, &e.ExternalIDTags)
+			e.BlobTags = compactTags(e.BlobTags)
 			compactFileTags(e.Files)
 			compactNoteTags(e.InlineNoteDetails)
 			compactChangeDateTags(e.ChangeDate, e.CreationDate)

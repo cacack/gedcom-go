@@ -363,6 +363,7 @@ func (p *voidPruner) media(m *gedcom.MediaObject) {
 	p.changeDate(m.CreationDate)
 	p.mediaFiles(m.Files)
 	p.identifierTags(&m.RefNumberTags, &m.ExternalIDTags)
+	m.BlobTags = p.tags(m.BlobTags)
 	m.Tags = p.tags(m.Tags)
 }
 
@@ -424,6 +425,7 @@ func (p *voidPruner) citations(cites []*gedcom.SourceCitation) []*gedcom.SourceC
 		c.Media = p.mediaLinks(c.Media)
 		c.EventTags = p.tags(c.EventTags)
 		c.EventRoleTags = p.tags(c.EventRoleTags)
+		c.TextTags = p.tagLists(c.TextTags)
 		if c.Data != nil {
 			c.Data.DateTags = p.tags(c.Data.DateTags)
 			c.Data.TextTags = p.tagLists(c.Data.TextTags)

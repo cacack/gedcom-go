@@ -788,6 +788,12 @@ func mediaObjectToTags(media *gedcom.MediaObject, opts *EncodeOptions) []*gedcom
 		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "TITL", Value: opts.text(media.Title)})
 	}
 
+	// Embedded data (level 1) - BLOB with its CONT lines, 5.5 only (#1112).
+	if media.Blob != "" && !opts.outputLacks(gedcom.Version55) {
+		tags = append(tags, textToTags(media.Blob, 1, "BLOB", opts)...)
+		tags = append(tags, relativeExtensionTags(media.BlobTags, nil, 1)...)
+	}
+
 	// Files (level 1) - FILE. A 5.5/5.5.1 record writes the media type as
 	// FORM.TYPE where the link and 7.0 write FORM.MEDI.
 	mediaTypeTag := "MEDI"
@@ -1377,6 +1383,18 @@ func sourceCitationToTags(cite *gedcom.SourceCitation, level int, opts *EncodeOp
 		tags = append(tags, textToTags(cite.InlineText, level, "SOUR", opts)...)
 	} else {
 		tags = append(tags, &gedcom.Tag{Level: level, Tag: "SOUR", Value: cite.SourceXRef})
+	}
+
+	// TEXT_FROM_SOURCE of the 5.x inline form, each with its extension
+	// subtags (#1112). 7.0 quotes a source only under DATA, so 7.0 output
+	// drops it.
+	if !opts.is70() {
+		for i, text := range cite.Text {
+			tags = append(tags, textToTags(text, level+1, "TEXT", opts)...)
+			if i < len(cite.TextTags) {
+				tags = append(tags, relativeExtensionTags(cite.TextTags[i], nil, level+1)...)
+			}
+		}
 	}
 
 	// Subordinate tags at level+1

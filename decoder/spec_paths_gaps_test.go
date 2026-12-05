@@ -20,33 +20,17 @@ var specKnownGaps = []specKnownGap{
 	// and FAMC with its ADOP, a source's TITL, AUTH and PUBL), and #1111 gave
 	// each structure whose type is comparable with == (an ALIA, REFN, EXID,
 	// TRAN, FONE, ROMN, MAP, CROP, CALN with its MEDI, a source's DATA.EVEN
-	// with its DATE) an index-aligned holder on its owner. The structures
-	// still listed fall in two groups, and no file in testdata/ but the
-	// synthetic vendor-customtags-torture.ged writes an extension under any
-	// of them in a standard record.
-	//
-	// First, a 5.5 NOTE pointer, an entry of an owner's NoteXRefs, whose
+	// with its DATE) an index-aligned holder on its owner, and #1112 gave
+	// the two structures the typed model did not hold at all a field: a 5.x
+	// citation's TEXT and a 5.5 media record's BLOB. The structure still
+	// listed is a 5.5 NOTE pointer, an entry of an owner's NoteXRefs, whose
 	// holder would be a slice index-aligned with NoteXRefs on every owner of
-	// notes, and whose 5.5 SOUR subordinates have no typed home either, as in
-	// the second group.
+	// notes, and whose 5.5 SOUR subordinates have no typed home either; no
+	// file in testdata/ but the synthetic vendor-customtags-torture.ged
+	// writes an extension under one in a standard record.
 	{
 		check: checkExtension, version: "5.5", issue: "#1110",
 		paths: []string{"INDI.ASSO.NOTE"},
-	},
-	// Second, a structure the typed model does not hold at all, so its
-	// whole subtree, not only the extension, survives only in Record.Tags: a
-	// 5.x citation's TEXT and a 5.5 media record's BLOB.
-	{
-		check: checkExtension, version: "5.5.1", issue: "#1105",
-		paths: []string{
-			"FAM.SOUR.TEXT",
-		},
-	},
-	{
-		check: checkExtension, version: "5.5", issue: "#1105",
-		paths: []string{
-			"FAM.SOUR.TEXT", "OBJE.BLOB",
-		},
 	},
 	// Converted output fails the target grammar with no report entry. The
 	// messages are fragments of each validator error, values left out.

@@ -335,11 +335,27 @@ type SourceCitation struct {
 	// ("1 SOUR", as Ancestry writes to carry an _APID). The encoder writes
 	// InlineText as the SOUR value only when SourceXRef is empty: if both are
 	// set, the pointer is written and InlineText is not. The citation's TEXT
-	// lines have no typed home and stay in Record.Tags only. GEDCOM 7.0 has
-	// no inline citation; converter.Convert promotes one to a SOUR record on
-	// upgrade, from Record.Tags, so a record with no Tags keeps its inline
-	// citation.
+	// lines are in Text. GEDCOM 7.0 has no inline citation; converter.Convert
+	// promotes one to a SOUR record on upgrade, from Record.Tags, so a record
+	// with no Tags keeps its inline citation.
 	InlineText string `json:",omitempty"`
+
+	// Text holds the passages quoted from the source by the citation's own
+	// TEXT lines (TEXT_FROM_SOURCE, outside DATA), one entry per TEXT in
+	// document order, each with its CONT continuations joined by "\n" and
+	// CONC continuations concatenated. GEDCOM 5.5 and 5.5.1 define this TEXT
+	// in the inline form of a citation, beside InlineText; a pointer citation
+	// quotes its passages in Data.Text instead, and GEDCOM 7.0 has only that
+	// form, so the encoder writes Text after the SOUR line for 5.x output and
+	// an unknown version, and drops it for 7.0 output (#1112). TextTags is
+	// indexed in step with it.
+	Text []string `json:",omitempty"`
+
+	// TextTags holds the extension subtags of each TEXT in Text, index-aligned
+	// with it: TextTags[i] belongs to Text[i], at levels relative to its TEXT
+	// line (#1112); see "Index-aligned Tags" in the package documentation.
+	// The validator reports TextTags longer than Text as UNPAIRED_TEXT_TAGS.
+	TextTags [][]*Tag `json:",omitempty"`
 
 	// Page is the page or location within the source (e.g., "Page 42, Entry 103").
 	// CONT continuation lines are folded in on decode, joined with "\n"; CONC

@@ -160,6 +160,25 @@ type MediaObject struct {
 	// Files contains 1:M file references (required, at least one)
 	Files []*MediaFile `json:",omitempty"`
 
+	// Blob is the multimedia data embedded in the record (BLOB, GEDCOM 5.5
+	// only; 5.5.1 removed it for FILE): the BLOB line's value, empty in a
+	// conforming file, followed by each CONT line's encoded data, joined by
+	// "\n", as for any free-text payload. So a BLOB with two CONT lines is
+	// "\nline1\nline2"; a BLOB with no data at all, which 5.5 does not
+	// allow, reads as empty and is not written. The data is held as
+	// written, not decoded. A record
+	// written from its entity writes it as BLOB with CONT lines at level 1,
+	// after FORM and TITL, for 5.5 output and an unknown version, and drops
+	// it for 5.5.1 and 7.0 output (#1112).
+	Blob string `json:",omitempty"`
+
+	// BlobTags are BLOB's extension subtags (a leading underscore), each with
+	// its subordinate lines, at levels relative to the BLOB line: it is level
+	// 0, so a direct subtag is level 1. The encoder writes them beneath a
+	// written BLOB, after its CONT lines, only when the record is written
+	// from its entity (#1112).
+	BlobTags []*Tag `json:",omitempty"`
+
 	// Form is the format written beside FILE rather than under it (a level-1
 	// FORM, the GEDCOM 5.5 record layout). Empty in the 5.5.1 and 7.0 layout,
 	// where each file carries its own MediaFile.Form. A record written from

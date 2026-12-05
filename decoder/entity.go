@@ -859,8 +859,10 @@ func parseSourceCitation(tags []*gedcom.Tag, sourIdx, baseLevel int, collector *
 			case "OBJE":
 				cite.Media = append(cite.Media, parseMediaLink(tags, i, tag.Level, collector))
 			case "TEXT":
-				// Known tag not yet parsed into a typed field (the 5.5/5.5.1
-				// inline-description form of a citation)
+				// TEXT_FROM_SOURCE of the 5.5/5.5.1 inline form, {0:M}: one
+				// entry each, TextTags[k] belonging to Text[k] (#1112).
+				cite.Text = append(cite.Text, collector.textAt(tags, i))
+				cite.TextTags = alignedtags.Append(cite.TextTags, len(cite.Text), extensionTags(tags, i))
 			case "CONC", "CONT":
 				// Folded into InlineText; a pointer has no continuation.
 				if !inline {
@@ -2713,13 +2715,16 @@ func parseMediaObject(record *gedcom.Record, collector *diagnosticCollector) *ge
 		case "FORM", "TITL", "BLOB", "OBJE":
 			// The 5.5 record layout, which 5.5.1 moved under FILE: reported
 			// in a document declaring another version (#730). FORM and TITL
-			// fill the record's own Form and Title (#879); BLOB and OBJE
-			// stay raw on MediaObject.Tags.
+			// fill the record's own Form and Title (#879), BLOB its Blob
+			// (#1112); the OBJE chain stays raw on MediaObject.Tags.
 			switch tag.Tag {
 			case "FORM":
 				media.Form = collector.text(tag.Value)
 			case "TITL":
 				media.Title = collector.textAt(record.Tags, i)
+			case "BLOB":
+				media.Blob = collector.textAt(record.Tags, i)
+				media.BlobTags = extensionTags(record.Tags, i)
 			}
 			collector.addUnknownTagOutside55(tag)
 		default:

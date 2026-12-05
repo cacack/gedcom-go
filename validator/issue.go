@@ -357,13 +357,15 @@ const (
 	CodeNilElement = "NIL_ELEMENT"
 
 	// CodeUnpairedTextTags indicates a source citation's
-	// SourceCitationData.TextTags holding more entries than its Text.
+	// SourceCitationData.TextTags holding more entries than its Text, or the
+	// citation's own SourceCitation.TextTags more than its Text (#1112).
 	// TextTags[i] belongs to Text[i], so the entries past Text have no TEXT
 	// to be written under and the encoder drops them; the usual cause is a
 	// passage removed from Text without its TextTags entry, which can also
 	// have moved a later passage's extension subtags onto an earlier one.
 	// Only a document built or edited in code can hold it. Details["field"]
-	// is the path to TextTags, such as "Events[0].SourceCitations[1].Data.TextTags",
+	// is the path to TextTags, such as "Events[0].SourceCitations[1].Data.TextTags"
+	// or "SourceCitations[0].TextTags",
 	// and Details["text"] and Details["textTags"] the two lengths. Only the
 	// length is checked: a reorder, or an insertion or removal that keeps the
 	// two lengths equal, still moves subtags to another passage unreported.

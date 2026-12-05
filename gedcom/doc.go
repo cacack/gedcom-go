@@ -57,6 +57,7 @@
 //
 // Keep the two in step when removing, inserting or reordering elements. The
 // validator reports a holder longer than its slice as UNPAIRED_TAGS
-// ([SourceCitationData].TextTags as UNPAIRED_TEXT_TAGS), but cannot see a
+// ([SourceCitationData].TextTags and [SourceCitation].TextTags as
+// UNPAIRED_TEXT_TAGS), but cannot see a
 // misalignment that keeps the lengths equal.
 package gedcom

@@ -23,7 +23,8 @@
 //
 // The same walk reports an index-aligned holder of extension subtags that has
 // fallen out of step with the slice it is aligned with: one longer than its
-// slice, SourceCitationData.TextTags as CodeUnpairedTextTags (#1106) and every
+// slice, SourceCitationData.TextTags and SourceCitation.TextTags as
+// CodeUnpairedTextTags (#1106, #1112) and every
 // other, such as RefNumberTags, as CodeUnpairedTags (#1111). It is a
 // construction bug of the same kind, the encoder drops the extra entries as
 // silently, and the walk already reaches every holder.
@@ -57,8 +58,9 @@ import (
 // reported: it is how a document says "absent", not a lost element.
 //
 // The walk also reports each index-aligned holder of extension subtags longer
-// than the slice it is aligned with: a SourceCitationData's TextTags longer
-// than its Text as CodeUnpairedTextTags, and any other holder (RefNumberTags
+// than the slice it is aligned with: a SourceCitationData's or a
+// SourceCitation's TextTags longer than its Text as CodeUnpairedTextTags, and
+// any other holder (RefNumberTags
 // longer than RefNumbers, and so on) as CodeUnpairedTags.
 func validateNilElements(ctx context.Context, doc *gedcom.Document) []Issue {
 	w := &nilWalker{}

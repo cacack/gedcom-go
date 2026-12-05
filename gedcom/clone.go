@@ -481,6 +481,8 @@ func (m *MediaObject) Clone() *MediaObject {
 
 	copied := &MediaObject{
 		XRef:              m.XRef,
+		Blob:              m.Blob,
+		BlobTags:          CloneTags(m.BlobTags),
 		Form:              m.Form,
 		Title:             m.Title,
 		NoteXRefs:         cloneStringSlice(m.NoteXRefs),
@@ -1056,6 +1058,8 @@ func cloneSourceCitation(sc *SourceCitation) *SourceCitation {
 	copied := &SourceCitation{
 		SourceXRef:        sc.SourceXRef,
 		InlineText:        sc.InlineText,
+		Text:              cloneStringSlice(sc.Text),
+		TextTags:          cloneTagLists(sc.TextTags),
 		Page:              sc.Page,
 		NoteXRefs:         cloneStringSlice(sc.NoteXRefs),
 		InlineNotes:       cloneStringSlice(sc.InlineNotes),
