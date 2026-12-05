@@ -444,6 +444,58 @@ func TestConvertMediaExtensionValueTo5(t *testing.T) {
 	}
 }
 
+// TestConvertMediaInvalidValueRoundTrip pins #1096: 5.x SOURCE_MEDIA_TYPE and
+// PEDIGREE_LINKAGE_TYPE are closed, so a value they do not define (Ancestry's
+// TYPE image) is not valid in the source and is left unchanged on the way to
+// 7.0, a Preserved note only, rather than written as an OTHER + PHRASE the
+// downgrade cannot give back. The round trip back to 5.x then keeps it as the source wrote it.
+func TestConvertMediaInvalidValueRoundTrip(t *testing.T) {
+	doc := decodeEnumInput(t, `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 FAMC @F1@
+2 PEDI step
+0 @F1@ FAM
+1 CHIL @I1@
+0 @O1@ OBJE
+1 FILE a.jpg
+2 FORM jpg
+3 TYPE image
+0 @S1@ SOUR
+1 REPO @R1@
+2 CALN 12
+3 MEDI Book (or other description)
+0 @R1@ REPO
+1 NAME Archive
+0 TRLR
+`)
+	const reason = "Not a valid MEDI value in the source GEDCOM version either; left unchanged"
+	up, report, out := convertAndEncode(t, doc, gedcom.Version70)
+	assertBlocks(t, out, []string{"2 PEDI step", "3 MEDI image", "3 MEDI Book (or other description)"}, []string{"PEDI OTHER", "MEDI OTHER"})
+	for _, value := range []string{"image", "Book (or other description)"} {
+		if !slices.ContainsFunc(report.Preserved, func(n gedcom.ConversionNote) bool {
+			return n.Original == value && n.Reason == reason
+		}) {
+			t.Errorf("no Preserved note for %q: %+v", value, report.Preserved)
+		}
+	}
+	if len(report.DataLoss) > 0 {
+		t.Errorf("upgrade reports data loss: %+v", report.DataLoss)
+	}
+
+	back, report, out := convertAndEncode(t, up, gedcom.Version551)
+	assertBlocks(t, out, []string{"2 PEDI step", "3 TYPE image", "3 MEDI Book (or other description)"}, nil)
+	if len(report.Dropped) > 0 || hasDataLoss(report, "MEDI OTHER", "@O1@") {
+		t.Errorf("downgrade drops a media type: Dropped %+v, DataLoss %+v", report.Dropped, report.DataLoss)
+	}
+	if media := back.GetMediaObject("@O1@"); media == nil || len(media.Files) != 1 || media.Files[0].MediaType != "image" {
+		t.Errorf("round-tripped media = %+v, want MediaType image", media)
+	}
+}
+
 // TestConvertSexU55 pins #1075: 5.5's SEX_VALUE is M or F, so a 7.0 SEX U is
 // kept on a downgrade to 5.5, a Preserved note and Enumerated values data
 // loss; 5.5.1 defines it.

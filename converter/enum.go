@@ -38,7 +38,8 @@ var ordinanceTags = map[string]bool{
 // (enumerationsets.tsv), each keyed by the uppercase GEDCOM 5.5/5.5.1 spelling
 // that maps to it. Most spellings differ only in case; the ordinance status
 // set also renames PRE-1970 and DNS/CAN. A set with OTHER is open: a 5.x value
-// it does not list becomes OTHER with the value as its PHRASE.
+// it does not list becomes OTHER with the value as its PHRASE, when 5.x admits
+// that value as free text (v5OpenEnums).
 var v7Enums = map[enumKind]map[string]string{
 	enumSex:      {"M": "M", "F": "F", "U": "U", "X": "X"},
 	enumNameType: {"AKA": "AKA", "BIRTH": "BIRTH", "IMMIGRANT": "IMMIGRANT", "MAIDEN": "MAIDEN", "MARRIED": "MARRIED", "PROFESSIONAL": "PROFESSIONAL", "OTHER": "OTHER"},
@@ -169,8 +170,8 @@ var v5AgeKeywords = map[string]string{"CHILD": "< 8y", "INFANT": "< 1y", "STILLB
 // transformEnumerations rewrites every enumerated payload in record.Tags into
 // the target version's vocabulary (issue #704). To 7.0 the values are
 // uppercased (NAME.TYPE aka -> AKA, PEDI birth -> BIRTH, STAT challenged ->
-// CHALLENGED, MEDI photo -> PHOTO); a value an open 7.0 set does not list
-// becomes OTHER with the value as its PHRASE; ASSO.RELA
+// CHALLENGED, MEDI photo -> PHOTO); a free-text value an open 7.0 set does
+// not list becomes OTHER with the value as its PHRASE; ASSO.RELA
 // becomes ROLE (an exact role name as is, a role's word, such as neighbor, as
 // that role with the word as PHRASE, anything else as OTHER + PHRASE); a 5.x
 // AGE keyword (CHILD, INFANT, STILLBORN) becomes the age the 7.0 migration
@@ -335,6 +336,10 @@ func (t *enumTranslator) translate(tags []*gedcom.Tag, i int, kind enumKind, pat
 		return nil, nil, true
 	}
 	if r.unmapped {
+		// The value is kept, but under the target's tag for it (5.5.1
+		// FORM.TYPE is 7.0 FORM.MEDI).
+		tag.Tag = r.tag
+		path[len(path)-1] = r.tag
 		t.reportUnmapped(BuildNestedPath(recordType, xref, path...), tag.Tag, tag.Value, xref, r.invalid)
 		return nil, nil, false
 	}
@@ -575,7 +580,10 @@ func upgradeEnum(kind enumKind, tag, value string) enumResult {
 	default:
 		if v, ok := v7Enums[kind][strings.ToUpper(trimmed)]; ok {
 			r.value = v
-		} else if _, open := v7Enums[kind]["OTHER"]; open {
+		} else if _, open := v7Enums[kind]["OTHER"]; open && v5OpenEnums[kind] {
+			// Only a value 5.x admits as free text is valid in the source;
+			// one outside a closed 5.x set (MEDI image) is left unchanged,
+			// so the downgrade, which holds that set closed, gets it back.
 			r.value, r.phrase = "OTHER", trimmed
 		} else {
 			r.unmapped = true

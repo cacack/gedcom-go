@@ -49,11 +49,6 @@ var roundTripKnownDifferences = newAllowlist(
 			"scheme (docs/guides/converter.md, Name variations); the upgrade made it from one, and the drop is reported",
 		applies: func(c roundTripCase) bool { return strings.Contains(c.detail, "> TRAN ") },
 	},
-	knownDifference[roundTripCase]{
-		reason: "#1096: the upgrade writes a 5.x media type 7.0 lacks as MEDI OTHER + PHRASE, and the " +
-			"downgrade drops both (5.x has no OTHER), so the source's TYPE value is lost",
-		applies: func(c roundTripCase) bool { return strings.Contains(c.detail, `> MEDI "OTHER"`) },
-	},
 )
 
 // isXRef reports whether s has the shape of an XRef: text between two "@".

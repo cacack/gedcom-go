@@ -331,7 +331,11 @@ Converting to or from 7.0 translates every enumerated payload in
 
 To 7.0, a value matching an enumeration case-insensitively takes its 7.0
 spelling; a value an open set (one with `OTHER`) does not list becomes `OTHER`
-with the value as its `PHRASE`. A `RELA` or role descriptor that is a role
+with the value as its `PHRASE` when 5.x admits it as free text (`NAME.TYPE`).
+A value outside a closed 5.x set (`PEDI`, `MEDI`, such as Ancestry's
+`TYPE image`) is not valid in the source either, so it is left unchanged (a
+5.5.1 `FORM.TYPE` still becomes `FORM.MEDI`), a `Preserved` note only, and a
+downgrade gives it back as the source wrote it. A `RELA` or role descriptor that is a role
 name (`friend` → `FRIEND`) maps to it directly; one that is a role's word
 (`neighbor`, `godparent`, `witness`) maps to that role with the word kept as
 `PHRASE` (`NGHBR` + `PHRASE neighbor`), as the gedcom7code `rela_1` test pair
