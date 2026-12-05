@@ -474,6 +474,25 @@ The other tags 5.5.1 introduced (`EMAIL`, `FAX`, `WWW`, `FACT`, `MAP`,
 may not recognize them. Each is a `Preserved` note per record that has it, in
 tag then record order (`Individual @I1@ > EMAIL`).
 
+Every other structure 5.5.1 defines that 5.5 does not allow where it is is
+kept too, and is a `Preserved` note at its full path: the header's
+`SOUR.CORP` `EMAIL`, `FAX` and `WWW`, an address's `ADR3`, `RELI` and `RESN`
+under an event or attribute, a family's `RESI` and `RESN`, `NAME.TYPE`,
+`FAMC.STAT`, an ordinance's `STAT.DATE`, an inline citation's `QUAY` and
+`OBJE`, an inline multimedia link's `FILE.FORM`, an `OBJE` record's `FILE`
+and `SOUR`, a submitter's `NOTE` and a submission's `NOTE` and `CHAN`
+(`Individual @I1@ > BIRT > RELI`). A 5.5 `OBJE` record embeds its object in a
+`BLOB` with a `FORM` beside it; a 5.5.1 one is kept with its `FILE` instead,
+and each of the two it lacks is a `Preserved` note (`MediaObject @O1@ >
+BLOB`).
+
+Three things are rewritten or reported as on a 7.0 -> 5.5 conversion: each
+individual's `ASSO` gets the `TYPE INDI` 5.5 requires (`ASSO_TYPE_ADDED`), and
+a value 5.5 does not define -- `RESN confidential`, `SEX U`, an ordinance's
+`STAT` 5.5 lacks for it (`EXCLUDED`) -- is kept and is a `Preserved` note and
+`RESN restriction values` or `Enumerated values` data loss. A `RESN` keyword
+in another case is written in lower case, a `Normalized` note.
+
 ### Name variations (FONE, ROMN)
 
 GEDCOM 7.0 replaced 5.5.1's `FONE` and `ROMN`, which name the scheme of a

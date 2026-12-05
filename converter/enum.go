@@ -253,6 +253,36 @@ func transformEnumerations(doc *gedcom.Document, target gedcom.Version, report *
 	t.reportUnmappedLoss()
 }
 
+// check55Enumerations reports, on a 5.5.1 -> 5.5 conversion, each enumerated
+// value 5.5.1 defines that 5.5 does not (SEX U, an ordinance's STAT EXCLUDED,
+// a citation's EVEN FACT), as transformEnumerations reports one on a 7.0 ->
+// 5.5 conversion: the value is kept, a Preserved note and Enumerated values
+// data loss (#1092). The spellings are the same in both versions, so nothing
+// is rewritten. RESN is left to transformRestrictions.
+func check55Enumerations(doc *gedcom.Document, report *gedcom.ConversionReport) {
+	t := &enumTranslator{target: gedcom.Version55, report: report}
+	for _, record := range doc.Records {
+		if record == nil {
+			continue
+		}
+		var path []string // tag names by level, starting at level 1
+		for _, tag := range record.Tags {
+			if tag == nil || tag.Level < 1 {
+				continue
+			}
+			path = append(path[:min(tag.Level-1, len(path))], tag.Tag)
+			kind := enumKindAt(string(record.Type), path, false)
+			if kind == enumNone || tag.Value == "" {
+				continue
+			}
+			r := enumResult{tag: tag.Tag, value: strings.TrimSpace(tag.Value)}
+			t.checkOrdinanceStatus(kind, r, path, string(record.Type), record.XRef)
+			t.check55Value(kind, r, path, string(record.Type), record.XRef)
+		}
+	}
+	t.reportUnmappedLoss()
+}
+
 // enumTranslator carries one transformEnumerations pass.
 type enumTranslator struct {
 	target gedcom.Version

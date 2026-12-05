@@ -317,6 +317,12 @@ func convert551To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		func() { transformHeader(doc, gedcom.Version55, report) },
 		func() { record551Tags(doc, report) },
 		func() { dropNameVariations(doc, report, gedcom.Version55) },
+		// After the drop, so no FONE or ROMN it removes is noted here.
+		func() { noteForeignStructures(doc, foreign551To55, v551Tags, report, gedcom.Version55) },
+		func() { noteMediaRecordLayouts(doc, report) },
+		func() { addAssociationTypes(doc, report) },
+		func() { check55Enumerations(doc, report) },
+		func() { transformRestrictions(doc, report, gedcom.Version55) },
 		func() { opts.reportPreservedTags(doc, report) },
 		func() {
 			report.AddTransformation(gedcom.Transformation{
@@ -520,12 +526,16 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 	)
 }
 
+// v551Tags are the tags 5.5.1 introduced that record551Tags notes in a
+// record wherever they appear.
+var v551Tags = []string{"EMAIL", "FAX", "WWW", "FACT", "MAP", "LATI", "LONG"}
+
 // record551Tags notes 5.5.1-specific tags that may not be recognized in 5.5.
 // The tags are kept, not removed, so none is data loss: each is a Preserved
 // note per record that has it, in tag then record order (#1070).
 func record551Tags(doc *gedcom.Document, report *gedcom.ConversionReport) {
 	reason := "Tag introduced in GEDCOM 5.5.1, kept; strict 5.5 parsers may not recognize it"
-	for _, tag := range []string{"EMAIL", "FAX", "WWW", "FACT", "MAP", "LATI", "LONG"} {
+	for _, tag := range v551Tags {
 		for _, record := range doc.Records {
 			if record == nil || !slices.ContainsFunc(record.Tags, func(t *gedcom.Tag) bool { return t != nil && t.Tag == tag }) {
 				continue

@@ -4,6 +4,7 @@ package converter
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
@@ -129,6 +130,20 @@ var foreign55To551 = &foreignStructures{
 	foreignIn: foreignStructuresIn55To551,
 }
 
+// foreign551To55 is the 5.5.1 -> 5.5 direction, whose structures
+// noteForeignStructures notes rather than drops (#1092).
+var foreign551To55 = &foreignStructures{
+	source:    specStructures551,
+	foreign:   foreignStructures551To55,
+	foreignIn: foreignStructuresIn551To55,
+	// 5.5 gives QUAY and OBJE only to the pointer citation; 5.5.1 gives them
+	// to the inline one too.
+	byForm: map[structurePair]bool{
+		{"SOURCE_CITATION.SOUR#2", "QUAY"}: true,
+		{"SOURCE_CITATION.SOUR#2", "OBJE"}: true,
+	},
+}
+
 // foreignDrop is one structure dropForeignStructures removed.
 type foreignDrop struct {
 	recordType string
@@ -222,6 +237,7 @@ func (dir *foreignStructures) walk(tags []*gedcom.Tag, root string) (kept []*ged
 		parent := stack[len(stack)-1]
 		candidates, foreign := dir.classify(parent.candidates, tag.Tag)
 		if !foreign {
+			candidates = byPayload(candidates, tag.Value)
 			if out != nil {
 				out = append(out, tag)
 			}
@@ -426,6 +442,63 @@ func (dir *foreignStructures) classify(parents []candidate, tag string) (candida
 		return nil, !dir.mappedElsewhere[tag]
 	}
 	return candidates, false
+}
+
+// byPayload narrows candidates to the form a tag's payload takes where a 5.x
+// structure has a pointer form and an inline one, named S and S#2
+// (SOURCE_CITATION.SOUR and SOURCE_CITATION.SOUR#2): S for a pointer, S#2
+// otherwise. A candidate with no such twin is kept.
+func byPayload(candidates []candidate, value string) []candidate {
+	names := make(map[string]bool, len(candidates))
+	for _, c := range candidates {
+		names[c.structure] = true
+	}
+	pointer := isPointerValue(strings.TrimSpace(value))
+	var out []candidate
+	for _, c := range candidates {
+		base, inline := strings.CutSuffix(c.structure, "#2")
+		switch {
+		case inline && names[base] && pointer, !inline && names[c.structure+"#2"] && !pointer:
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// noteForeignStructures notes, as a Preserved note at its full path, every
+// structure in the header and records that the source version defines and
+// the target does not (dir.foreign), and keeps it: a 5.5.1 -> 5.5 conversion
+// keeps what 5.5 lacks rather than lose it (#1070, #1092), since 5.5 readers
+// skip a structure they do not know. A record's structures with a tag in
+// skip are left to the pass that notes them by tag (record551Tags). A
+// record with no Tags is written from its entity and is not walked.
+func noteForeignStructures(doc *gedcom.Document, dir *foreignStructures, skip []string, report *gedcom.ConversionReport, targetVersion gedcom.Version) {
+	reason := "Structure not defined in GEDCOM " + targetVersion.String() + "; kept, strict " + targetVersion.String() + " parsers may not recognize it"
+	note := func(recordType, xref string, blocks []removedBlock) {
+		for _, b := range blocks {
+			if recordType != "HEAD" && slices.Contains(skip, b.tag()) {
+				continue
+			}
+			report.AddPreserved(gedcom.ConversionNote{
+				Path:     BuildNestedPath(recordType, xref, b.path...),
+				Original: b.tag(),
+				Result:   b.tag(),
+				Reason:   reason,
+			})
+		}
+	}
+	if doc.Header != nil {
+		_, found := dir.walk(doc.Header.Tags, "HEAD")
+		note("HEAD", "", found)
+	}
+	for _, record := range doc.Records {
+		if record == nil || len(record.Tags) == 0 {
+			continue
+		}
+		_, found := dir.walk(record.Tags, string(record.Type))
+		note(string(record.Type), record.XRef, found)
+	}
 }
 
 // reportForeignDrops reports drops: a DataLoss item per parent.tag pair, in

@@ -32,19 +32,4 @@ var specKnownGaps = []specKnownGap{
 		check: checkExtension, version: "5.5", issue: "#1110",
 		paths: []string{"INDI.ASSO.NOTE"},
 	},
-	// Converted output fails the target grammar with no report entry. The
-	// messages are fragments of each validator error, values left out.
-	{
-		check: checkConvert, version: "5.5.1", target: "5.5", issue: "#1092",
-		messages: []string{
-			"ADR3 is a GEDCOM 5.5.1", "ASSO requires a TYPE", "CHAN is not permitted under",
-			"DATE is not permitted under", "EMAIL is a GEDCOM 5.5.1",
-			"FAX is a GEDCOM 5.5.1", "FILE is not permitted under", "FORM is not permitted under",
-			"NOTE is not permitted under", "OBJE is not permitted under", "OBJE requires a BLOB",
-			"OBJE requires a FORM", "QUAY is not permitted under", "RELI is not permitted under",
-			"RESI is not permitted under", "RESN is not permitted under", `RESN value "`,
-			`SEX value "`, "SOUR is not permitted under", "STAT is not permitted under",
-			`STAT value "`, "TYPE is not permitted under", "WWW is a GEDCOM 5.5.1",
-		},
-	},
 }

@@ -286,9 +286,9 @@ func subordinateIndex(tags []*gedcom.Tag, parent int, name string) int {
 }
 
 // addAssociationTypes adds TYPE INDI beneath each level-1 ASSO of an
-// individual record that has none, on a conversion from 7.0 to 5.5: 5.5's
-// ASSOCIATION_STRUCTURE requires TYPE ({1:1}), which 7.0 does not have, and a
-// 7.0 ASSO points to an individual. The TYPE is written first beneath the
+// individual record that has none, on a conversion from 7.0 or 5.5.1 to
+// 5.5: 5.5's ASSOCIATION_STRUCTURE requires TYPE ({1:1}), which 7.0 and 5.5.1
+// do not have, and their ASSO points to an individual. The TYPE is written first beneath the
 // ASSO, as 5.5 orders it, and the additions are counted in one
 // ASSO_TYPE_ADDED transformation. A record with no Tags is written from its
 // entity, for which the encoder writes TYPE INDI itself.

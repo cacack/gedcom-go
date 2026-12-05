@@ -1,6 +1,7 @@
 package converter
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
@@ -293,6 +294,35 @@ func keepMediaRecords(doc *gedcom.Document, records map[string]*mediaRecordParts
 	}
 	if len(kept) > 0 {
 		report.AddDataLoss(gedcom.DataLossItem{Feature: feature, Reason: reason, AffectedRecords: kept})
+	}
+}
+
+// noteMediaRecordLayouts notes, on a 5.5.1 -> 5.5 conversion, each
+// substructure a 5.5 OBJE record requires that a kept 5.5.1 one lacks: 5.5
+// embeds the object in a BLOB, with its FORM beside it, where 5.5.1 points
+// to a file with FILE, its FORM beneath (noteForeignStructures notes the
+// FILE). The record is kept as it is rather than demoted to inline links as
+// on a 7.0 -> 5.5 conversion (demoteMediaRecords), which would lose what an
+// inline link cannot hold; each missing BLOB or level-1 FORM is a Preserved
+// note at the path it would have (#1092). A record with no Tags is written
+// from its entity and is left alone.
+func noteMediaRecordLayouts(doc *gedcom.Document, report *gedcom.ConversionReport) {
+	const reason = "GEDCOM 5.5 requires this in an OBJE record; the record keeps its 5.5.1 FILE in its place, which is not valid 5.5"
+	for _, record := range doc.Records {
+		if record == nil || record.Type != gedcom.RecordTypeMedia || len(record.Tags) == 0 {
+			continue
+		}
+		for _, required := range []string{"BLOB", "FORM"} {
+			if slices.ContainsFunc(record.Tags, func(t *gedcom.Tag) bool { return t != nil && t.Level == 1 && t.Tag == required }) {
+				continue
+			}
+			report.AddPreserved(gedcom.ConversionNote{
+				Path:     BuildNestedPath(string(record.Type), record.XRef, required),
+				Original: "OBJE record without " + required,
+				Result:   "OBJE record without " + required,
+				Reason:   reason,
+			})
+		}
 	}
 }
 
