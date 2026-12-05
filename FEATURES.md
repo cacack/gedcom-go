@@ -2102,6 +2102,7 @@ holds a nil, so this rule only ever fires on hand-built input; skip it with
 | Error Code | Severity | Description |
 |------------|----------|-------------|
 | NIL_ELEMENT | Error | Nil record, nil slice element or typed-nil entity in a hand-built document |
+| UNPAIRED_TEXT_TAGS | Error | A citation's `Data.TextTags` longer than its `Data.Text`, so the extra entries have no TEXT to be written under |
 
 **Typed Edits the Encoder Would Not Write:**
 
@@ -2390,7 +2391,7 @@ header and encoding checks (`MISSING_SUBM`, `INVALID_ENCODING_FOR_VERSION`,
 `MARRIAGE_BEFORE_BIRTH`, `UNREASONABLE_PARENT_AGE`, `MARRIAGE_AFTER_DEATH`,
 `BIRTH_AFTER_PARENT_DEATH`, `ANCESTRY_CYCLE`), the `UNRECIPROCATED_*`
 codes, `MISSING_NAME`, `EMPTY_FAMILY`, `XREF_TOO_LONG`,
-`OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, duplicate detection and the opt-in
+`OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, `UNPAIRED_TEXT_TAGS`, duplicate detection and the opt-in
 checks.
 
 **Memory**: O(declared XRefs) not O(records) - keeps each declared XRef once, compactly, and only the references to XRefs not yet declared; a reference to a record already seen is checked and dropped. About 136 MB peak RSS for a 1.5 M-record file (see `docs/guides/performance.md`).

@@ -38,6 +38,7 @@ var inMemoryOnlyCodes = codeSet(
 	CodeUnreciprocatedWIFE, CodeUnreciprocatedCHIL,
 	// Record checks ValidateAll runs that ValidateRecord does not.
 	CodeMissingName, CodeEmptyFamily, CodeXRefTooLong, CodeOverlappingNotePointers, CodeNilElement,
+	CodeUnpairedTextTags,
 	// Duplicate detection.
 	CodePotentialDuplicate, CodeDuplicateDetectionLimited,
 )

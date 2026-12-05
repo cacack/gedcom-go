@@ -359,6 +359,7 @@ caller relying on the old behaviour now sees.
 | `validator` `CHILD_BEFORE_PARENT` skips a parent linked to the child by a non-birth pedigree, and reports each parent once ([#1087](https://github.com/cacack/gedcom-go/issues/1087)) | v3.27.0 | A conformance fix completing [#994](https://github.com/cacack/gedcom-go/issues/994): the check read every parent from `Individual.Parents`, ignoring the child's `FAMC` pedigree, which says the family's parents are not the birth parents. `apidiff` reports nothing. Old: an adoptive, foster or step parent born after the child drew a `CHILD_BEFORE_PARENT` error, and a child with two `FAMC` links to one family got one issue per link. New: a parent is checked only through a family the child is a birth child of (`PEDI BIRTH` in any case, or no `PEDI`, as `UNREASONABLE_PARENT_AGE` and `BIRTH_AFTER_PARENT_DEATH` already did; see `gedcom.IsBirthPedigree`), and each parent gives at most one issue. A caller asserting on issue counts sees fewer on files with adoptive or step families; nothing to change otherwise. |
 | `gedcom.Date.Compare` places a day or month a calendar does not have after the last real day before it, not rolled over, when the other date is in another calendar ([#1088](https://github.com/cacack/gedcom-go/issues/1088)) | v3.27.0 | A conformance fix: `Compare` documents that dates in different calendars compare by their day, and within one calendar it compares fields, so `31 FEB 1900` sorted before `2 MAR 1900` but after `@#DJULIAN@ 18 FEB 1900`, the same day, because across calendars the invalid day rolled over to 3 MAR 1900. Old: across calendars, a day past its month's end (`31 FEB 1900`, `@#DHEBREW@ 30 ADR 5785`) or a month the year lacks (`@#DHEBREW@ ADS 5785`) counted on into the following month. New: it sorts after the last real day before it and before the next real day, as it does within its own calendar, so `31 FEB 1900` is before `@#DJULIAN@ 18 FEB 1900` and `Compare` is a consistent order over dates of mixed calendars that it can place in time (a non-zero year, a supported calendar, and B.C. only on the Gregorian or Julian calendar). `IsBefore`, `IsAfter` and `IsEqual` follow `Compare`. Valid dates, and dates compared within one calendar, are unchanged; `Bounds` still places no day for such a date. |
 | Extension subtags under a name, a family link, an association, a place, an inline note, a media link and its files, an ordinance, `CHAN`/`CREA`, a source record's `DATA` and `REPO`, a family's `HUSB`/`WIFE` and a file's `FORM` are kept in the new `Tags` of `PersonalName`, `FamilyLink`, `Association`, `PlaceDetail`, `InlineNoteDetail`, `MediaLink`, `MediaFile`, `LDSOrdinance`, `ChangeDate`, `SourceData` and `SourceRepositoryLink`, and in `Family.HusbandTags`, `Family.WifeTags` and `MediaFile.FormTags`, and the entity encoder writes them ([#1105](https://github.com/cacack/gedcom-go/issues/1105)) | v3.27.0 | A lossless-representation fix completing the [#1081](https://github.com/cacack/gedcom-go/issues/1081) row; `apidiff` sees only the added fields, and none of the types was comparable before. Old: an extension subtag under any of those structures (`1 NAME Ann /Example/` / `2 _XNM x`, Legacy's `1 HUSB @I1@` / `2 _PREF Y`, Ancestry's `2 FORM jpg` / `3 _MTYPE portrait`) reached no typed field, so output written from entities (a record whose `Record.Tags` were cleared, or one `SyncTags` had to rewrite) dropped it. New: the decoder copies each such subtag, with its subordinates, into the new field at levels relative to its parent line (a name's `_MARNM` stays in `MarriedName`), and the encoder writes it after the parent's typed lines in every version that writes the parent. An inline `NOTE` whose only substructure is an extension now has an `InlineNoteDetail` (`InlineNoteDetails` is no longer nil for it), and JSON output gains the new members. `Visit`, `Apply`, `Clone`, `BoundedSubset` (a dropped spouse goes with its `HusbandTags` or `WifeTags`) and the 7.0 to 5.x `@VOID@` pruning follow the new fields, and `decoder.DecodeRecords` now zeroes the line numbers of every such copy, as it promised for every tag. Records encoded from untouched `Record.Tags` see no change. |
+| `validator` reports a citation's `SourceCitationData.TextTags` longer than its `Text` as `UNPAIRED_TEXT_TAGS` ([#1106](https://github.com/cacack/gedcom-go/issues/1106)) | v3.27.0 | Same category as the `NIL_ELEMENT` row above: it changes the issues a document produces. `TextTags[i]` belongs to `Text[i]`, so an entry past the end of `Text` has no TEXT to be written under and the encoder drops it silently; it usually means a passage was removed from `Text` without its `TextTags` entry, which can also have moved a later passage's extension subtags onto an earlier one. `ValidateAll` and `Validate` now emit one `UNPAIRED_TEXT_TAGS` error per such citation, with the path in `Details["field"]` and both lengths in `Details["text"]` and `Details["textTags"]`; the converter's `ConversionReport.ValidationIssues` lists it too. The decoder never builds one, so only documents built or edited in code are affected. The encoder's output is unchanged. Skip the code with `ValidateOptions.SkipRules` to keep the old results. |
 
 ## Accepted Future Breaks
 
@@ -477,6 +478,38 @@ it is evidence per
 [CONSTITUTION.md](../../../CONSTITUTION.md#what-counts-as-evidence): vendor
 files that use `NO`, or a downstream consumer misreading negated events despite
 the helpers.
+
+### `SourceCitationData.TextTags` stays a parallel slice
+
+Decided 2026-12 on [#1106](https://github.com/cacack/gedcom-go/issues/1106).
+A citation's `DATA.TEXT` passages are `SourceCitationData.Text []*SourceText`,
+and the extension subtags of each are in the parallel `TextTags [][]*Tag`
+([#1081](https://github.com/cacack/gedcom-go/issues/1081)): `TextTags[i]`
+belongs to `Text[i]`. Every other structure keeps its extension subtags on
+itself, so the natural fix is a `Tags` field on `SourceText`. It was
+**declined**:
+
+- `SourceText` is comparable today (strings only), and callers may compare
+  passages with `==` or use them as map keys. A slice field would break that
+  at compile time, which needs a major release.
+- Moving the field later is a break too, so a minor release cannot change the
+  shape; a wrapper type for each passage would break every caller of `Text`.
+
+What the asymmetry costs: code that inserts, removes or reorders `Text`
+without doing the same to `TextTags` attaches a passage's extension subtags to
+another passage, or leaves entries past the end that the encoder drops. The
+guard is the validator: `UNPAIRED_TEXT_TAGS` reports `TextTags` longer than
+`Text`, which is what removing a passage without its tags leaves behind. It
+cannot see a reorder, or an insertion, that keeps the lengths in step; the
+field comments say to edit both. The decoder, `Clone`, `Visit`/`Apply` and the
+converter keep the two in step.
+
+**Closing it later** means a `Tags` field on `SourceText`, replacing
+`TextTags`, in a major release with a migration-guide entry. What should
+trigger it is evidence per
+[CONSTITUTION.md](../../../CONSTITUTION.md#what-counts-as-evidence): a
+downstream caller that edits citation text and loses or misplaces its
+extension subtags despite the check.
 
 ## Exported-Name Review
 
