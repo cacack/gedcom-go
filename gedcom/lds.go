@@ -26,6 +26,10 @@ const (
 
 // LDSOrdinance represents an LDS (Latter-Day Saints) ordinance.
 // Used by FamilySearch and other LDS genealogy software.
+//
+// Temple and Place are free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type LDSOrdinance struct {
 	// Type is the ordinance type (BAPL, CONL, ENDL, INIL, SLGC, SLGS)
 	Type LDSOrdinanceType `json:",omitempty"`

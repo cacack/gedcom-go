@@ -162,6 +162,9 @@ type Date struct {
 	DualYear int `json:",omitempty"`
 
 	// Phrase contains the text for date phrases (e.g., "unknown" from "(unknown)")
+	// or the GEDCOM 7.0 PHRASE under the DATE. A PHRASE is free text and may
+	// contain "\n", where the file continued it on a CONT line; see
+	// "Multi-line Text" in the package documentation and FEATURES.md.
 	Phrase string `json:",omitempty"`
 
 	// IsPhrase is true when the date is a phrase, not a parseable date. The

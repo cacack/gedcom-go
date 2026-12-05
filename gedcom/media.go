@@ -18,6 +18,10 @@ type CropRegion struct {
 
 // MediaFile represents a single file within a multimedia record (GEDCOM 7.0 FILE structure).
 // A multimedia object can have multiple files (e.g., high-res and thumbnail versions).
+//
+// Title and MediaPhrase are free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type MediaFile struct {
 	// FileRef is the path or URL to the file
 	FileRef string `json:",omitempty"`
@@ -67,6 +71,10 @@ type MediaFile struct {
 // 5.5 and 5.5.1, an inline link that names its files itself (MediaXRef empty,
 // Files set). GEDCOM 7.0 has no inline link; see the encoder package for how
 // one is written for 7.0 output.
+//
+// Title is free text and may contain "\n", where the file continued the
+// value on a CONT line; see "Multi-line Text" in the package documentation
+// and FEATURES.md.
 type MediaLink struct {
 	// Crop is an optional crop region for images
 	Crop *CropRegion `json:",omitempty"`
@@ -114,6 +122,10 @@ type MediaLink struct {
 
 // MediaObject represents a multimedia record (GEDCOM 7.0 MULTIMEDIA_RECORD).
 // This is a top-level record (0 @Xn@ OBJE) that stores the actual media files.
+//
+// Title and each UIDs entry are free text and may contain "\n", where the
+// file continued the value on a CONT line; see "Multi-line Text" in the
+// package documentation and FEATURES.md.
 type MediaObject struct {
 	// ChangeDate is when the record was last modified (CHAN tag)
 	ChangeDate *ChangeDate `json:",omitempty"`

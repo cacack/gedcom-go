@@ -89,6 +89,10 @@ type Coordinates struct {
 }
 
 // PlaceDetail represents a structured place with optional coordinates and format.
+//
+// Name and Form are free text and may contain "\n", where the file continued
+// the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type PlaceDetail struct {
 	// Name is the place name string
 	Name string `json:",omitempty"`
@@ -149,6 +153,10 @@ type PlaceDetail struct {
 
 // PlaceTranslation is a GEDCOM 7.0 translation of a place name (PLAC.TRAN):
 // the name in another language or script, with the language it is in.
+//
+// Value is free text and may contain "\n", where the file continued the
+// value on a CONT line; see "Multi-line Text" in the package documentation
+// and FEATURES.md.
 type PlaceTranslation struct {
 	// Value is the translated place name, in the same jurisdictional form as
 	// the PLAC it translates.
@@ -162,6 +170,10 @@ type PlaceTranslation struct {
 // PlaceVariation is a GEDCOM 5.5.1 phonetic (FONE) or romanized (ROMN)
 // variation of a place name. Like NameVariation, it names the method used
 // with TYPE rather than the language 7.0's TRAN records.
+//
+// Value and Type are free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type PlaceVariation struct {
 	// Value is the place name variation, in the same jurisdictional form as
 	// the PLAC it varies.
@@ -178,6 +190,13 @@ type PlaceVariation struct {
 // is what governs what a decoded record writes (see Record.Tags). The event's
 // own Tags hold copies of just its untyped extension subtags, so a record
 // written from its entity keeps them.
+//
+// Description, EventTypeDetail, Cause, AgePhrase, HusbandAgePhrase,
+// WifeAgePhrase, Agency, ReligiousAffiliation, SortDatePhrase,
+// AdoptedByPhrase and each Phone, Email, Fax, Website and UIDs entry are
+// free text and may contain "\n", where the file continued the value on a
+// CONT line; see "Multi-line Text" in the package documentation and
+// FEATURES.md.
 type Event struct {
 	// Type is the event type (birth, death, marriage, etc.)
 	Type EventType `json:",omitempty"`
