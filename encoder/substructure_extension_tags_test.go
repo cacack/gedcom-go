@@ -270,3 +270,73 @@ func TestSyncTagsKeepsSubstructureTags(t *testing.T) {
 		}
 	}
 }
+
+// TestAddressExtensionTagsRoundTrip70 checks that a documented extension
+// under ADDR on an event, a repository and a submitter in a GEDCOM 7.0 file
+// is decoded into AddressTags and written back under ADDR, after the typed
+// lines, from the entity and after SyncTags, while an ADDR with no extension
+// is written byte for byte as read.
+// Ref: Issue #1102
+func TestAddressExtensionTagsRoundTrip70(t *testing.T) {
+	const in = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG _NAME https://example.com/_NAME\n" +
+		"0 @I1@ INDI\n1 NAME John /Example/\n2 GIVN John\n2 SURN Example\n" +
+		"1 RESI\n2 ADDR 1 Main St\n3 _NAME Example House\n4 _NOTE wing\n" +
+		"1 BIRT\n2 ADDR 2 Elm St\n3 CITY Town\n" +
+		"0 @R1@ REPO\n1 NAME Archive\n1 ADDR Archive Rd\n2 CITY Town\n2 _NAME Archive House\n" +
+		"0 @U1@ SUBM\n1 NAME Me\n1 ADDR Home\n2 _NAME My House\n" +
+		"0 TRLR\n"
+	decode := func() *gedcom.Document {
+		t.Helper()
+		doc, err := decoder.Decode(strings.NewReader(in))
+		if err != nil {
+			t.Fatalf("Decode() error = %v", err)
+		}
+		return doc
+	}
+	encode := func(doc *gedcom.Document) string {
+		t.Helper()
+		var buf bytes.Buffer
+		if err := Encode(&buf, doc); err != nil {
+			t.Fatalf("Encode() error = %v", err)
+		}
+		return buf.String()
+	}
+
+	doc := decode()
+	resi := doc.GetIndividual("@I1@").Events[0]
+	if tags := resi.AddressTags; len(tags) != 2 || tags[0].Level != 1 || tags[0].Tag != "_NAME" ||
+		tags[0].Value != "Example House" || tags[1].Level != 2 || tags[1].Tag != "_NOTE" {
+		t.Fatalf("RESI AddressTags = %+v, want _NAME Example House with its _NOTE", resi.AddressTags)
+	}
+	if tags := doc.GetRepository("@R1@").AddressTags; len(tags) != 1 || tags[0].Value != "Archive House" {
+		t.Errorf("REPO AddressTags = %+v, want _NAME Archive House", tags)
+	}
+	if tags := doc.GetSubmitter("@U1@").AddressTags; len(tags) != 1 || tags[0].Value != "My House" {
+		t.Errorf("SUBM AddressTags = %+v, want _NAME My House", tags)
+	}
+
+	for _, rec := range doc.Records {
+		rec.Tags = nil
+	}
+	start := strings.Index(in, "0 @I1@ INDI\n")
+	if out := encode(doc); !strings.HasSuffix(out, in[start:]) {
+		t.Errorf("typed encode not line for line\ngot:\n%s\nwant suffix:\n%s", out, in[start:])
+	}
+
+	synced := decode()
+	synced.GetIndividual("@I1@").Events[0].Address.City = "City"
+	if err := SyncTags(synced); err != nil {
+		t.Fatalf("SyncTags() error = %v", err)
+	}
+	out := encode(synced)
+	for _, want := range []string{
+		"\n2 ADDR 1 Main St\n3 CITY City\n3 _NAME Example House\n4 _NOTE wing\n",
+		"\n2 ADDR 2 Elm St\n3 CITY Town\n0 ",
+		"\n1 ADDR Archive Rd\n2 CITY Town\n2 _NAME Archive House\n",
+		"\n1 ADDR Home\n2 _NAME My House\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("SyncTags output lacks %q\n%s", want, out)
+		}
+	}
+}
