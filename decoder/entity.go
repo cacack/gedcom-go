@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
+	"github.com/cacack/gedcom-go/v3/internal/alignedtags"
 	"github.com/cacack/gedcom-go/v3/internal/atsign"
 	"github.com/cacack/gedcom-go/v3/internal/ctxcheck"
 )
@@ -426,6 +427,7 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 
 		case "REFN":
 			indi.RefNumbers = append(indi.RefNumbers, parseRefNumber(record.Tags, i, collector))
+			indi.RefNumberTags = alignedtags.Append(indi.RefNumberTags, len(indi.RefNumbers), extensionTags(record.Tags, i))
 
 		case "UID", "_UID":
 			// _UID is the vendor spelling of UID every 5.5.x desktop producer
@@ -441,6 +443,7 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 
 		case "EXID":
 			indi.ExternalIDs = append(indi.ExternalIDs, parseExternalID(record.Tags, i, collector))
+			indi.ExternalIDTags = alignedtags.Append(indi.ExternalIDTags, len(indi.ExternalIDs), extensionTags(record.Tags, i))
 
 		case "RESN":
 			indi.Restriction = collector.text(tag.Value)
@@ -450,6 +453,7 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 				IndividualXRef: tagToken(tag.Value),
 				Phrase:         collector.subordinateText(record.Tags, i, "PHRASE"),
 			})
+			indi.AliasTags = alignedtags.Append(indi.AliasTags, len(indi.Aliases), extensionTags(record.Tags, i))
 
 		case "ANCI":
 			indi.AncestorInterestXRefs = append(indi.AncestorInterestXRefs, tagToken(tag.Value))
@@ -520,9 +524,12 @@ func parsePersonalName(tags []*gedcom.Tag, nameIdx int, collector *diagnosticCol
 			case "TYPE":
 				name.Type = collector.text(tag.Value)
 				name.TypePhrase = collector.subordinateText(tags, i, "PHRASE")
+				name.TypeTags = extensionTags(tags, i)
 			case "TRAN":
 				tran := parseNameTransliteration(tags, i, collector)
 				name.Transliterations = append(name.Transliterations, tran)
+				name.TransliterationTags = alignedtags.Append(name.TransliterationTags, len(name.Transliterations),
+					extensionTags(tags, i))
 			case "SOUR":
 				cite := parseSourceCitation(tags, i, tag.Level, collector)
 				name.SourceCitations = append(name.SourceCitations, cite)
@@ -531,8 +538,10 @@ func parsePersonalName(tags []*gedcom.Tag, nameIdx int, collector *diagnosticCol
 					tags, i, name.NoteXRefs, name.InlineNotes, name.InlineNoteDetails, collector)
 			case "FONE":
 				name.Phonetic = append(name.Phonetic, parseNameVariation(tags, i, collector))
+				name.PhoneticTags = alignedtags.Append(name.PhoneticTags, len(name.Phonetic), extensionTags(tags, i))
 			case "ROMN":
 				name.Romanized = append(name.Romanized, parseNameVariation(tags, i, collector))
+				name.RomanizedTags = alignedtags.Append(name.RomanizedTags, len(name.Romanized), extensionTags(tags, i))
 			default:
 				if strings.HasPrefix(tag.Tag, "_") {
 					// Kept with its subordinates relative to NAME (#1105).
@@ -682,12 +691,14 @@ func parseFamilyLink(tags []*gedcom.Tag, linkIdx int, tagName string, collector 
 				}
 				famLink.Pedigree = collector.text(tag.Value)
 				famLink.PedigreePhrase = collector.subordinateText(tags, i, "PHRASE")
+				famLink.PedigreeTags = extensionTags(tags, i)
 			case "NOTE", "SNOTE":
 				famLink.NoteXRefs, famLink.InlineNotes, famLink.InlineNoteDetails = appendNote(
 					tags, i, famLink.NoteXRefs, famLink.InlineNotes, famLink.InlineNoteDetails, collector)
 			case "STAT":
 				famLink.Status = collector.text(tag.Value)
 				famLink.StatusPhrase = collector.subordinateText(tags, i, "PHRASE")
+				famLink.StatusTags = extensionTags(tags, i)
 			default:
 				if strings.HasPrefix(tag.Tag, "_") {
 					// Kept with its subordinates relative to FAMC or FAMS (#1105).
@@ -723,6 +734,7 @@ func parseAssociation(tags []*gedcom.Tag, assoIdx int, collector *diagnosticColl
 				// continuation, so folding leaves it as it is.
 				assoc.Role = collector.textAt(tags, i)
 				assoc.RolePhrase = collector.subordinateText(tags, i, "PHRASE")
+				assoc.RoleTags = extensionTags(tags, i)
 			case "TYPE":
 				// The associated record's type, defined by 5.5 alone. It is
 				// kept whatever the version, and reported as before in a
@@ -843,12 +855,14 @@ func parseSourceCitation(tags []*gedcom.Tag, sourIdx, baseLevel int, collector *
 				cite.NoteXRefs, cite.InlineNotes, cite.InlineNoteDetails = appendNote(
 					tags, i, cite.NoteXRefs, cite.InlineNotes, cite.InlineNoteDetails, collector)
 			case "EVEN":
-				cite.Event, cite.EventTags = parseSourceCitationEvent(tags, i, collector)
+				cite.Event, cite.EventTags, cite.EventRoleTags = parseSourceCitationEvent(tags, i, collector)
 			case "OBJE":
 				cite.Media = append(cite.Media, parseMediaLink(tags, i, tag.Level, collector))
 			case "TEXT":
-				// Known tag not yet parsed into a typed field (the 5.5/5.5.1
-				// inline-description form of a citation)
+				// TEXT_FROM_SOURCE of the 5.5/5.5.1 inline form, {0:M}: one
+				// entry each, TextTags[k] belonging to Text[k] (#1112).
+				cite.Text = append(cite.Text, collector.textAt(tags, i))
+				cite.TextTags = alignedtags.Append(cite.TextTags, len(cite.Text), extensionTags(tags, i))
 			case "CONC", "CONT":
 				// Folded into InlineText; a pointer has no continuation.
 				if !inline {
@@ -885,11 +899,13 @@ func parseQuality(tag *gedcom.Tag, collector *diagnosticCollector) *int {
 // starting at evenIdx: the event type cited from, its GEDCOM 7.0 PHRASE, and
 // the ROLE (with its PHRASE) the subject played in it. EVEN's extension
 // subtags are returned apart, at levels relative to EVEN, for
-// SourceCitation.EventTags: SourceCitationEvent stays comparable (#1081).
-func parseSourceCitationEvent(tags []*gedcom.Tag, evenIdx int, collector *diagnosticCollector) (*gedcom.SourceCitationEvent, []*gedcom.Tag) {
+// SourceCitation.EventTags: SourceCitationEvent stays comparable (#1081). So
+// are ROLE's, relative to ROLE, for SourceCitation.EventRoleTags (#1110).
+func parseSourceCitationEvent(
+	tags []*gedcom.Tag, evenIdx int, collector *diagnosticCollector,
+) (event *gedcom.SourceCitationEvent, extensions, roleExtensions []*gedcom.Tag) {
 	baseLevel := tags[evenIdx].Level
-	event := &gedcom.SourceCitationEvent{Type: collector.text(tags[evenIdx].Value)}
-	var extensions []*gedcom.Tag
+	event = &gedcom.SourceCitationEvent{Type: collector.text(tags[evenIdx].Value)}
 
 	for i := evenIdx + 1; i < len(tags); i++ {
 		tag := tags[i]
@@ -905,6 +921,7 @@ func parseSourceCitationEvent(tags []*gedcom.Tag, evenIdx int, collector *diagno
 		case "ROLE":
 			event.Role = collector.text(tag.Value)
 			event.RolePhrase = collector.subordinateText(tags, i, "PHRASE")
+			roleExtensions = extensionTags(tags, i)
 		default:
 			if strings.HasPrefix(tag.Tag, "_") {
 				// Kept with its subordinates relative to EVEN (#1081).
@@ -915,7 +932,7 @@ func parseSourceCitationEvent(tags []*gedcom.Tag, evenIdx int, collector *diagno
 		}
 	}
 
-	return event, extensions
+	return event, extensions, roleExtensions
 }
 
 // parseSourceCitationData extracts source citation data from tags starting at dataIdx.
@@ -934,18 +951,14 @@ func parseSourceCitationData(tags []*gedcom.Tag, dataIdx, baseLevel int, collect
 				data.Date = collector.text(tag.Value)
 				data.Time = collector.text(findSubordinate(tags, i, "TIME"))
 				data.DatePhrase = collector.subordinateText(tags, i, "PHRASE")
+				data.DateTags = extensionTags(tags, i)
 			case "TEXT":
 				// TEXT is {0:M}: append, never overwrite, so every passage
 				// survives in document order (issue #497).
 				text, extensions := parseSourceText(tags, i, collector)
 				data.Text = append(data.Text, text)
-				if extensions != nil {
-					// TextTags[k] belongs to Text[k] (#1081).
-					for len(data.TextTags) < len(data.Text)-1 {
-						data.TextTags = append(data.TextTags, nil)
-					}
-					data.TextTags = append(data.TextTags, extensions)
-				}
+				// TextTags[k] belongs to Text[k] (#1081).
+				data.TextTags = alignedtags.Append(data.TextTags, len(data.Text), extensions)
 			default:
 				if strings.HasPrefix(tag.Tag, "_") {
 					// An extension such as Ancestry's _WWW, kept with its
@@ -990,14 +1003,20 @@ type eventDetail struct {
 	date              *string
 	parsedDate        **gedcom.Date
 	dateTime          *string
+	dateTags          *[]*gedcom.Tag
 	placeDetail       **gedcom.PlaceDetail
 	cause             *string
 	age               *string
 	agePhrase         *string
+	ageTags           *[]*gedcom.Tag
 	husbandAge        *string
 	husbandPhrase     *string
+	husbandTags       *[]*gedcom.Tag
+	husbandAgeTags    *[]*gedcom.Tag
 	wifeAge           *string
 	wifePhrase        *string
+	wifeTags          *[]*gedcom.Tag
+	wifeAgeTags       *[]*gedcom.Tag
 	agency            *string
 	religion          *string
 	address           **gedcom.Address
@@ -1011,6 +1030,7 @@ type eventDetail struct {
 	sortDate          *string
 	sortDateTime      *string
 	sortDatePhrase    *string
+	sortDateTags      *[]*gedcom.Tag
 	sourceCitations   *[]*gedcom.SourceCitation
 	media             *[]*gedcom.MediaLink
 	associations      *[]*gedcom.Association
@@ -1040,14 +1060,20 @@ func eventDetailOf(e *gedcom.Event, owner detailOwner) eventDetail {
 		date:              &e.Date,
 		parsedDate:        &e.ParsedDate,
 		dateTime:          &e.DateTime,
+		dateTags:          &e.DateTags,
 		placeDetail:       &e.PlaceDetail,
 		cause:             &e.Cause,
 		age:               &e.Age,
 		agePhrase:         &e.AgePhrase,
+		ageTags:           &e.AgeTags,
 		husbandAge:        &e.HusbandAge,
 		husbandPhrase:     &e.HusbandAgePhrase,
+		husbandTags:       &e.HusbandTags,
+		husbandAgeTags:    &e.HusbandAgeTags,
 		wifeAge:           &e.WifeAge,
 		wifePhrase:        &e.WifeAgePhrase,
+		wifeTags:          &e.WifeTags,
+		wifeAgeTags:       &e.WifeAgeTags,
 		agency:            &e.Agency,
 		religion:          &e.ReligiousAffiliation,
 		address:           &e.Address,
@@ -1061,6 +1087,7 @@ func eventDetailOf(e *gedcom.Event, owner detailOwner) eventDetail {
 		sortDate:          &e.SortDate,
 		sortDateTime:      &e.SortDateTime,
 		sortDatePhrase:    &e.SortDatePhrase,
+		sortDateTags:      &e.SortDateTags,
 		sourceCitations:   &e.SourceCitations,
 		media:             &e.Media,
 		associations:      &e.Associations,
@@ -1078,14 +1105,20 @@ func eventDetailOfAttribute(a *gedcom.Attribute, owner detailOwner) eventDetail 
 		date:              &a.Date,
 		parsedDate:        &a.ParsedDate,
 		dateTime:          &a.DateTime,
+		dateTags:          &a.DateTags,
 		placeDetail:       &a.PlaceDetail,
 		cause:             &a.Cause,
 		age:               &a.Age,
 		agePhrase:         &a.AgePhrase,
+		ageTags:           &a.AgeTags,
 		husbandAge:        &a.HusbandAge,
 		husbandPhrase:     &a.HusbandAgePhrase,
+		husbandTags:       &a.HusbandTags,
+		husbandAgeTags:    &a.HusbandAgeTags,
 		wifeAge:           &a.WifeAge,
 		wifePhrase:        &a.WifeAgePhrase,
+		wifeTags:          &a.WifeTags,
+		wifeAgeTags:       &a.WifeAgeTags,
 		agency:            &a.Agency,
 		religion:          &a.ReligiousAffiliation,
 		address:           &a.Address,
@@ -1099,6 +1132,7 @@ func eventDetailOfAttribute(a *gedcom.Attribute, owner detailOwner) eventDetail 
 		sortDate:          &a.SortDate,
 		sortDateTime:      &a.SortDateTime,
 		sortDatePhrase:    &a.SortDatePhrase,
+		sortDateTags:      &a.SortDateTags,
 		sourceCitations:   &a.SourceCitations,
 		media:             &a.Media,
 		associations:      &a.Associations,
@@ -1126,6 +1160,7 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 	case "DATE":
 		*detail.date = collector.text(tag.Value)
 		*detail.dateTime = collector.text(findSubordinate(tags, i, "TIME"))
+		*detail.dateTags = extensionTags(tags, i)
 		if parsed := parseDateValue(tags, i, collector); parsed != nil {
 			*detail.parsedDate = parsed
 		}
@@ -1136,6 +1171,7 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 	case "AGE":
 		*detail.age = collector.text(tag.Value)
 		*detail.agePhrase = collector.subordinateText(tags, i, "PHRASE")
+		*detail.ageTags = extensionTags(tags, i)
 	case "AGNC":
 		*detail.agency = collector.textAt(tags, i)
 	case "RELI":
@@ -1158,6 +1194,7 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 		*detail.sortDate = collector.text(tag.Value)
 		*detail.sortDateTime = collector.text(findSubordinate(tags, i, "TIME"))
 		*detail.sortDatePhrase = collector.subordinateText(tags, i, "PHRASE")
+		*detail.sortDateTags = extensionTags(tags, i)
 	case "SOUR":
 		cite := parseSourceCitation(tags, i, tag.Level, collector)
 		*detail.sourceCitations = append(*detail.sourceCitations, cite)
@@ -1180,12 +1217,16 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 			collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 		case familyOwner:
 			age, phrase := detail.husbandAge, detail.husbandPhrase
+			spouseTags, ageTags := detail.husbandTags, detail.husbandAgeTags
 			if tag.Tag == "WIFE" {
 				age, phrase = detail.wifeAge, detail.wifePhrase
+				spouseTags, ageTags = detail.wifeTags, detail.wifeAgeTags
 			}
+			*spouseTags = extensionTags(tags, i)
 			if ageIdx := findSubordinateIndex(tags, i, "AGE"); ageIdx >= 0 {
 				*age = collector.text(tags[ageIdx].Value)
 				*phrase = collector.subordinateText(tags, ageIdx, "PHRASE")
+				*ageTags = extensionTags(tags, ageIdx)
 			}
 		}
 	default:
@@ -1310,10 +1351,12 @@ func parseEventFamilyLink(event *gedcom.Event, tags []*gedcom.Tag, famcIdx int, 
 		return false
 	}
 	event.FamilyXRef = tagToken(tags[famcIdx].Value)
+	event.FamilyXRefTags = extensionTags(tags, famcIdx)
 	if eventTag == "ADOP" {
 		if adopIdx := findSubordinateIndex(tags, famcIdx, "ADOP"); adopIdx >= 0 {
 			event.AdoptedBy = collector.text(tags[adopIdx].Value)
 			event.AdoptedByPhrase = collector.subordinateText(tags, adopIdx, "PHRASE")
+			event.AdoptedByTags = extensionTags(tags, adopIdx)
 		}
 	}
 	return true
@@ -1397,8 +1440,10 @@ func parsePlaceDetail(tags []*gedcom.Tag, placIdx, baseLevel int, collector *dia
 				place.Form = collector.textAt(tags, i)
 			case "MAP":
 				place.Coordinates = parseCoordinates(tags, i, tag.Level, collector)
+				place.CoordinatesTags = extensionTags(tags, i)
 			case "EXID":
 				place.ExternalIDs = append(place.ExternalIDs, parseExternalID(tags, i, collector))
+				place.ExternalIDTags = alignedtags.Append(place.ExternalIDTags, len(place.ExternalIDs), extensionTags(tags, i))
 			case "NOTE", "SNOTE":
 				place.NoteXRefs, place.InlineNotes, place.InlineNoteDetails = appendNote(
 					tags, i, place.NoteXRefs, place.InlineNotes, place.InlineNoteDetails, collector)
@@ -1409,10 +1454,13 @@ func parsePlaceDetail(tags []*gedcom.Tag, placIdx, baseLevel int, collector *dia
 					Value:    collector.textAt(tags, i),
 					Language: collector.text(findSubordinate(tags, i, "LANG")),
 				})
+				place.TranslationTags = alignedtags.Append(place.TranslationTags, len(place.Translations), extensionTags(tags, i))
 			case "FONE":
 				place.Phonetic = append(place.Phonetic, parsePlaceVariation(tags, i, collector))
+				place.PhoneticTags = alignedtags.Append(place.PhoneticTags, len(place.Phonetic), extensionTags(tags, i))
 			case "ROMN":
 				place.Romanized = append(place.Romanized, parsePlaceVariation(tags, i, collector))
+				place.RomanizedTags = alignedtags.Append(place.RomanizedTags, len(place.Romanized), extensionTags(tags, i))
 			case "SOUR":
 				// The 5.5 citation of the place name, kept raw and reported
 				// in a document declaring another version (#730).
@@ -1560,6 +1608,7 @@ func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinan
 			case "DATE":
 				ord.Date = collector.text(tag.Value)
 				ord.DateTime = collector.text(findSubordinate(tags, i, "TIME"))
+				ord.DateTags = extensionTags(tags, i)
 				if parsed := parseDateValue(tags, i, collector); parsed != nil {
 					ord.ParsedDate = parsed
 				}
@@ -1570,9 +1619,11 @@ func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinan
 				ord.PlaceDetail = parsePlaceDetail(tags, i, tag.Level, collector)
 			case "STAT":
 				ord.Status = collector.text(tag.Value)
+				ord.StatusTags = extensionTags(tags, i)
 				if dateIdx := findSubordinateIndex(tags, i, "DATE"); dateIdx >= 0 {
 					ord.StatusDate = collector.text(tags[dateIdx].Value)
 					ord.StatusTime = collector.text(findSubordinate(tags, dateIdx, "TIME"))
+					ord.StatusDateTags = extensionTags(tags, dateIdx)
 				}
 			case "FAMC":
 				ord.FamilyXRef = tagToken(tag.Value)
@@ -1677,12 +1728,14 @@ func parseFamily(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 
 		case "REFN":
 			fam.RefNumbers = append(fam.RefNumbers, parseRefNumber(record.Tags, i, collector))
+			fam.RefNumberTags = alignedtags.Append(fam.RefNumberTags, len(fam.RefNumbers), extensionTags(record.Tags, i))
 
 		case "UID", "_UID":
 			fam.UIDs = append(fam.UIDs, collector.textAt(record.Tags, i))
 
 		case "EXID":
 			fam.ExternalIDs = append(fam.ExternalIDs, parseExternalID(record.Tags, i, collector))
+			fam.ExternalIDTags = alignedtags.Append(fam.ExternalIDTags, len(fam.ExternalIDs), extensionTags(record.Tags, i))
 
 		case "RESN":
 			fam.Restriction = collector.text(tag.Value)
@@ -1727,10 +1780,13 @@ func parseSource(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 		switch tag.Tag {
 		case "TITL":
 			src.Title = collector.text(foldedValue(record.Tags, i))
+			src.TitleTags = extensionTags(record.Tags, i)
 		case "AUTH":
 			src.Author = collector.text(foldedValue(record.Tags, i))
+			src.AuthorTags = extensionTags(record.Tags, i)
 		case "PUBL":
 			src.Publication = collector.text(foldedValue(record.Tags, i))
+			src.PublicationTags = extensionTags(record.Tags, i)
 		case "ABBR":
 			src.Abbreviation = collector.textAt(record.Tags, i)
 		case "TEXT":
@@ -1752,10 +1808,12 @@ func parseSource(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 			src.CreationDate = parseChangeDate(record.Tags, i, collector)
 		case "REFN":
 			src.RefNumbers = append(src.RefNumbers, parseRefNumber(record.Tags, i, collector))
+			src.RefNumberTags = alignedtags.Append(src.RefNumberTags, len(src.RefNumbers), extensionTags(record.Tags, i))
 		case "UID", "_UID":
 			src.UIDs = append(src.UIDs, collector.textAt(record.Tags, i))
 		case "EXID":
 			src.ExternalIDs = append(src.ExternalIDs, parseExternalID(record.Tags, i, collector))
+			src.ExternalIDTags = alignedtags.Append(src.ExternalIDTags, len(src.ExternalIDs), extensionTags(record.Tags, i))
 		case "RIN":
 			// Known tag not yet parsed into a typed field (#730)
 		default:
@@ -1817,7 +1875,10 @@ func parseSourceData(tags []*gedcom.Tag, dataIdx int, collector *diagnosticColle
 		}
 		switch tag.Tag {
 		case "EVEN":
-			data.Events = append(data.Events, parseSourceDataEvent(tags, i, collector))
+			event, dateTags := parseSourceDataEvent(tags, i, collector)
+			data.Events = append(data.Events, event)
+			data.EventTags = alignedtags.Append(data.EventTags, len(data.Events), extensionTags(tags, i))
+			data.EventDateTags = alignedtags.Append(data.EventDateTags, len(data.Events), dateTags)
 		case "AGNC":
 			data.Agency = collector.textAt(tags, i)
 		case "NOTE", "SNOTE":
@@ -1838,10 +1899,14 @@ func parseSourceData(tags []*gedcom.Tag, dataIdx int, collector *diagnosticColle
 
 // parseSourceDataEvent extracts one DATA.EVEN substructure of a source record
 // starting at evenIdx: the recorded event types, the period (DATE, with its
-// GEDCOM 7.0 PHRASE) and the jurisdiction (PLAC) they cover.
-func parseSourceDataEvent(tags []*gedcom.Tag, evenIdx int, collector *diagnosticCollector) *gedcom.SourceDataEvent {
+// GEDCOM 7.0 PHRASE) and the jurisdiction (PLAC) they cover. DATE's extension
+// subtags are returned apart, at levels relative to DATE, for
+// SourceData.EventDateTags: SourceDataEvent stays comparable (#1111).
+func parseSourceDataEvent(
+	tags []*gedcom.Tag, evenIdx int, collector *diagnosticCollector,
+) (event *gedcom.SourceDataEvent, dateTags []*gedcom.Tag) {
 	baseLevel := tags[evenIdx].Level
-	event := &gedcom.SourceDataEvent{Types: collector.text(tags[evenIdx].Value)}
+	event = &gedcom.SourceDataEvent{Types: collector.text(tags[evenIdx].Value)}
 
 	for i := evenIdx + 1; i < len(tags); i++ {
 		tag := tags[i]
@@ -1855,6 +1920,7 @@ func parseSourceDataEvent(tags []*gedcom.Tag, evenIdx int, collector *diagnostic
 		case "DATE":
 			event.Date = collector.text(tag.Value)
 			event.DatePhrase = collector.subordinateText(tags, i, "PHRASE")
+			dateTags = extensionTags(tags, i)
 		case "PLAC":
 			event.PlaceDetail = parsePlaceDetail(tags, i, tag.Level, collector)
 		default:
@@ -1864,7 +1930,7 @@ func parseSourceDataEvent(tags []*gedcom.Tag, evenIdx int, collector *diagnostic
 		}
 	}
 
-	return event
+	return event, dateTags
 }
 
 // parseSourceRepositoryLink extracts the structured REPO link of a source from
@@ -1905,7 +1971,10 @@ func parseSourceRepositoryLink(tags []*gedcom.Tag, repoIdx int, collector *diagn
 				link.Inline.Name = collector.textAt(tags, i)
 			}
 		case "CALN":
-			link.CallNumbers = append(link.CallNumbers, parseCallNumber(tags, i, collector))
+			caln, mediTags := parseCallNumber(tags, i, collector)
+			link.CallNumbers = append(link.CallNumbers, caln)
+			link.CallNumberTags = alignedtags.Append(link.CallNumberTags, len(link.CallNumbers), extensionTags(tags, i))
+			link.CallNumberMediaTypeTags = alignedtags.Append(link.CallNumberMediaTypeTags, len(link.CallNumbers), mediTags)
 		case "NOTE", "SNOTE":
 			link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails = appendNote(
 				tags, i, link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails, collector)
@@ -1926,14 +1995,19 @@ func parseSourceRepositoryLink(tags []*gedcom.Tag, repoIdx int, collector *diagn
 // together with its MEDI media type and (GEDCOM 7.0) the PHRASE under MEDI.
 // MEDI and PHRASE are the only substructures any supported GEDCOM version
 // defines under CALN, each 0:1; the first of each is typed, and anything else
-// stays in the raw tags.
-func parseCallNumber(tags []*gedcom.Tag, calnIdx int, collector *diagnosticCollector) *gedcom.CallNumber {
-	caln := &gedcom.CallNumber{Value: collector.textAt(tags, calnIdx)}
+// stays in the raw tags. MEDI's extension subtags are returned apart, at
+// levels relative to MEDI, for SourceRepositoryLink.CallNumberMediaTypeTags:
+// CallNumber stays comparable (#1111).
+func parseCallNumber(
+	tags []*gedcom.Tag, calnIdx int, collector *diagnosticCollector,
+) (caln *gedcom.CallNumber, mediTags []*gedcom.Tag) {
+	caln = &gedcom.CallNumber{Value: collector.textAt(tags, calnIdx)}
 	if mediIdx := findSubordinateIndex(tags, calnIdx, "MEDI"); mediIdx >= 0 {
 		caln.MediaType = collector.text(tags[mediIdx].Value)
 		caln.MediaPhrase = collector.subordinateText(tags, mediIdx, "PHRASE")
+		mediTags = extensionTags(tags, mediIdx)
 	}
-	return caln
+	return caln, mediTags
 }
 
 // findSubordinate returns the value of the first direct child tag of the tag at
@@ -1978,6 +2052,7 @@ func parseChangeDate(tags []*gedcom.Tag, chanIdx int, collector *diagnosticColle
 			switch tag.Tag {
 			case "DATE":
 				cd.Date = collector.text(tag.Value)
+				cd.DateTags = extensionTags(tags, i)
 				// Look for TIME subordinate at baseLevel+2
 				for j := i + 1; j < len(tags); j++ {
 					timeTag := tags[j]
@@ -2052,6 +2127,7 @@ func parseSubmitter(record *gedcom.Record, collector *diagnosticCollector) *gedc
 
 		case "EXID":
 			subm.ExternalIDs = append(subm.ExternalIDs, parseExternalID(record.Tags, i, collector))
+			subm.ExternalIDTags = alignedtags.Append(subm.ExternalIDTags, len(subm.ExternalIDs), extensionTags(record.Tags, i))
 
 		case "CHAN":
 			subm.ChangeDate = parseChangeDate(record.Tags, i, collector)
@@ -2061,6 +2137,7 @@ func parseSubmitter(record *gedcom.Record, collector *diagnosticCollector) *gedc
 
 		case "REFN":
 			subm.RefNumbers = append(subm.RefNumbers, parseRefNumber(record.Tags, i, collector))
+			subm.RefNumberTags = alignedtags.Append(subm.RefNumberTags, len(subm.RefNumbers), extensionTags(record.Tags, i))
 
 		case "UID", "_UID":
 			subm.UIDs = append(subm.UIDs, collector.textAt(record.Tags, i))
@@ -2171,6 +2248,7 @@ func parseRepository(record *gedcom.Record, collector *diagnosticCollector) *ged
 
 		case "EXID":
 			repo.ExternalIDs = append(repo.ExternalIDs, parseExternalID(record.Tags, i, collector))
+			repo.ExternalIDTags = alignedtags.Append(repo.ExternalIDTags, len(repo.ExternalIDs), extensionTags(record.Tags, i))
 
 		case "CHAN":
 			repo.ChangeDate = parseChangeDate(record.Tags, i, collector)
@@ -2180,6 +2258,7 @@ func parseRepository(record *gedcom.Record, collector *diagnosticCollector) *ged
 
 		case "REFN":
 			repo.RefNumbers = append(repo.RefNumbers, parseRefNumber(record.Tags, i, collector))
+			repo.RefNumberTags = alignedtags.Append(repo.RefNumberTags, len(repo.RefNumbers), extensionTags(record.Tags, i))
 
 		case "UID", "_UID":
 			repo.UIDs = append(repo.UIDs, collector.textAt(record.Tags, i))
@@ -2307,6 +2386,7 @@ func appendInlineNoteDetail(
 			detail.Language = collector.text(tag.Value)
 		case "TRAN":
 			detail.Translations = append(detail.Translations, parseSharedNoteTranslation(tags, i, collector))
+			detail.TranslationTags = alignedtags.Append(detail.TranslationTags, len(detail.Translations), extensionTags(tags, i))
 		case "SOUR":
 			detail.SourceCitations = append(detail.SourceCitations, parseSourceCitation(tags, i, tag.Level, collector))
 		default:
@@ -2435,6 +2515,7 @@ func parseNote(record *gedcom.Record, collector *diagnosticCollector) *gedcom.No
 
 		case "EXID":
 			note.ExternalIDs = append(note.ExternalIDs, parseExternalID(record.Tags, i, collector))
+			note.ExternalIDTags = alignedtags.Append(note.ExternalIDTags, len(note.ExternalIDs), extensionTags(record.Tags, i))
 
 		case "SOUR":
 			note.SourceCitations = append(note.SourceCitations, parseSourceCitation(record.Tags, i, tag.Level, collector))
@@ -2444,6 +2525,7 @@ func parseNote(record *gedcom.Record, collector *diagnosticCollector) *gedcom.No
 
 		case "REFN":
 			note.RefNumbers = append(note.RefNumbers, parseRefNumber(record.Tags, i, collector))
+			note.RefNumberTags = alignedtags.Append(note.RefNumberTags, len(note.RefNumbers), extensionTags(record.Tags, i))
 
 		case "UID", "_UID":
 			note.UIDs = append(note.UIDs, collector.textAt(record.Tags, i))
@@ -2493,6 +2575,7 @@ func parseSharedNote(record *gedcom.Record, collector *diagnosticCollector) *ged
 		case "TRAN":
 			tran := parseSharedNoteTranslation(record.Tags, i, collector)
 			note.Translations = append(note.Translations, tran)
+			note.TranslationTags = alignedtags.Append(note.TranslationTags, len(note.Translations), extensionTags(record.Tags, i))
 
 		case "SOUR":
 			cite := parseSourceCitation(record.Tags, i, tag.Level, collector)
@@ -2500,6 +2583,7 @@ func parseSharedNote(record *gedcom.Record, collector *diagnosticCollector) *ged
 
 		case "EXID":
 			note.ExternalIDs = append(note.ExternalIDs, parseExternalID(record.Tags, i, collector))
+			note.ExternalIDTags = alignedtags.Append(note.ExternalIDTags, len(note.ExternalIDs), extensionTags(record.Tags, i))
 
 		case "CHAN":
 			note.ChangeDate = parseChangeDate(record.Tags, i, collector)
@@ -2509,6 +2593,7 @@ func parseSharedNote(record *gedcom.Record, collector *diagnosticCollector) *ged
 
 		case "REFN":
 			note.RefNumbers = append(note.RefNumbers, parseRefNumber(record.Tags, i, collector))
+			note.RefNumberTags = alignedtags.Append(note.RefNumberTags, len(note.RefNumbers), extensionTags(record.Tags, i))
 
 		case "UID", "_UID":
 			note.UIDs = append(note.UIDs, collector.textAt(record.Tags, i))
@@ -2616,25 +2701,30 @@ func parseMediaObject(record *gedcom.Record, collector *diagnosticCollector) *ge
 			media.CreationDate = parseChangeDate(record.Tags, i, collector)
 		case "REFN":
 			media.RefNumbers = append(media.RefNumbers, parseRefNumber(record.Tags, i, collector))
+			media.RefNumberTags = alignedtags.Append(media.RefNumberTags, len(media.RefNumbers), extensionTags(record.Tags, i))
 		case "UID", "_UID":
 			media.UIDs = append(media.UIDs, collector.textAt(record.Tags, i))
 		case "RESN":
 			media.Restriction = collector.text(tag.Value)
 		case "EXID":
 			media.ExternalIDs = append(media.ExternalIDs, parseExternalID(record.Tags, i, collector))
+			media.ExternalIDTags = alignedtags.Append(media.ExternalIDTags, len(media.ExternalIDs), extensionTags(record.Tags, i))
 		case "RIN":
 			// Known tag not yet parsed into a typed field; the raw tag remains
 			// on MediaObject.Tags (ADR 0003) (#730).
 		case "FORM", "TITL", "BLOB", "OBJE":
 			// The 5.5 record layout, which 5.5.1 moved under FILE: reported
 			// in a document declaring another version (#730). FORM and TITL
-			// fill the record's own Form and Title (#879); BLOB and OBJE
-			// stay raw on MediaObject.Tags.
+			// fill the record's own Form and Title (#879), BLOB its Blob
+			// (#1112); the OBJE chain stays raw on MediaObject.Tags.
 			switch tag.Tag {
 			case "FORM":
 				media.Form = collector.text(tag.Value)
 			case "TITL":
 				media.Title = collector.textAt(record.Tags, i)
+			case "BLOB":
+				media.Blob = collector.textAt(record.Tags, i)
+				media.BlobTags = extensionTags(record.Tags, i)
 			}
 			collector.addUnknownTagOutside55(tag)
 		default:
@@ -2673,6 +2763,7 @@ func parseMediaFile(tags []*gedcom.Tag, fileIdx, baseLevel int, collector *diagn
 					if mediTag.Level == baseLevel+2 && (mediTag.Tag == "MEDI" || mediTag.Tag == "TYPE") {
 						file.MediaType = collector.text(mediTag.Value)
 						file.MediaPhrase = collector.subordinateText(tags, j, "PHRASE")
+						file.MediaTypeTags = extensionTags(tags, j)
 						break
 					}
 				}
@@ -2681,6 +2772,7 @@ func parseMediaFile(tags []*gedcom.Tag, fileIdx, baseLevel int, collector *diagn
 			case "TRAN":
 				tran := parseMediaTranslation(tags, i, tag.Level, collector)
 				file.Translations = append(file.Translations, tran)
+				file.TranslationTags = alignedtags.Append(file.TranslationTags, len(file.Translations), extensionTags(tags, i))
 			default:
 				if strings.HasPrefix(tag.Tag, "_") {
 					// Kept with its subordinates relative to FILE (#1105).
@@ -2743,6 +2835,7 @@ func parseMediaLink(tags []*gedcom.Tag, objeIdx, baseLevel int, collector *diagn
 			switch tag.Tag {
 			case "CROP":
 				link.Crop = parseCropRegion(tags, i, tag.Level, collector)
+				link.CropTags = extensionTags(tags, i)
 			case "TITL":
 				link.Title = collector.textAt(tags, i)
 			case "NOTE", "SNOTE":

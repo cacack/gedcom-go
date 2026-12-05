@@ -107,12 +107,14 @@ func pruneVoidEntity(entity any) bool {
 			p.changeDate(e.ChangeDate)
 			p.changeDate(e.CreationDate)
 			e.AddressTags = p.tags(e.AddressTags)
+			p.identifierTags(&e.RefNumberTags, &e.ExternalIDTags)
 			e.Tags = p.tags(e.Tags)
 		}
 	case *gedcom.Note:
 		if e != nil {
 			e.SourceCitations = p.citations(e.SourceCitations)
 			p.changeDate(e.ChangeDate)
+			p.identifierTags(&e.RefNumberTags, &e.ExternalIDTags)
 			e.Tags = p.tags(e.Tags)
 		}
 	case *gedcom.MediaObject:
@@ -125,6 +127,7 @@ func pruneVoidEntity(entity any) bool {
 			p.changeDate(e.ChangeDate)
 			p.changeDate(e.CreationDate)
 			e.AddressTags = p.tags(e.AddressTags)
+			p.identifierTags(&e.RefNumberTags, &e.ExternalIDTags)
 			e.Tags = p.tags(e.Tags)
 		}
 	case *gedcom.Submission:
@@ -134,6 +137,8 @@ func pruneVoidEntity(entity any) bool {
 			e.SourceCitations = p.citations(e.SourceCitations)
 			p.changeDate(e.ChangeDate)
 			p.changeDate(e.CreationDate)
+			e.TranslationTags = p.tagLists(e.TranslationTags)
+			p.identifierTags(&e.RefNumberTags, &e.ExternalIDTags)
 			e.Tags = p.tags(e.Tags)
 		}
 	}
@@ -147,6 +152,29 @@ func deleteVoid[T any](p *voidPruner, s []T, ref func(T) string) []T {
 		p.removed = true
 	}
 	return out
+}
+
+// deleteVoidAligned removes each element of s whose pointer (ref) is @VOID@,
+// with its entry in holder, the index-aligned holder of the elements'
+// extension subtags (#1111), so the two stay aligned.
+func deleteVoidAligned[T any](p *voidPruner, s []T, holder [][]*gedcom.Tag, ref func(T) string) ([]T, [][]*gedcom.Tag) {
+	var keptTags [][]*gedcom.Tag
+	kept := s[:0]
+	for k, v := range s {
+		if isVoid(ref(v)) {
+			p.removed = true
+			continue
+		}
+		if k < len(holder) && holder[k] != nil {
+			for len(keptTags) < len(kept) {
+				keptTags = append(keptTags, nil)
+			}
+			keptTags = append(keptTags, holder[k])
+		}
+		kept = append(kept, v)
+	}
+	clear(s[len(kept):])
+	return kept, keptTags
 }
 
 func (p *voidPruner) strings(ss []string) []string {
@@ -169,6 +197,21 @@ func (p *voidPruner) tags(tags []*gedcom.Tag) []*gedcom.Tag {
 	return out
 }
 
+// tagLists prunes each entry of an index-aligned holder of extension subtags
+// (#1111), keeping every entry at its index.
+func (p *voidPruner) tagLists(lists [][]*gedcom.Tag) [][]*gedcom.Tag {
+	for k := range lists {
+		lists[k] = p.tags(lists[k])
+	}
+	return lists
+}
+
+// identifierTags prunes a record's RefNumberTags and ExternalIDTags.
+func (p *voidPruner) identifierTags(refNumberTags, externalIDTags *[][]*gedcom.Tag) {
+	*refNumberTags = p.tagLists(*refNumberTags)
+	*externalIDTags = p.tagLists(*externalIDTags)
+}
+
 func (p *voidPruner) individual(i *gedcom.Individual) {
 	if i == nil {
 		return
@@ -176,12 +219,17 @@ func (p *voidPruner) individual(i *gedcom.Individual) {
 	i.ChildInFamilies = p.familyLinks(i.ChildInFamilies)
 	i.SpouseInFamilies = p.familyLinks(i.SpouseInFamilies)
 	for _, n := range i.Names {
-		if n != nil {
-			n.NoteXRefs = p.strings(n.NoteXRefs)
-			p.inlineNoteDetails(n.InlineNoteDetails)
-			n.SourceCitations = p.citations(n.SourceCitations)
-			n.Tags = p.tags(n.Tags)
+		if n == nil {
+			continue
 		}
+		n.NoteXRefs = p.strings(n.NoteXRefs)
+		p.inlineNoteDetails(n.InlineNoteDetails)
+		n.SourceCitations = p.citations(n.SourceCitations)
+		n.TypeTags = p.tags(n.TypeTags)
+		n.TransliterationTags = p.tagLists(n.TransliterationTags)
+		n.PhoneticTags = p.tagLists(n.PhoneticTags)
+		n.RomanizedTags = p.tagLists(n.RomanizedTags)
+		n.Tags = p.tags(n.Tags)
 	}
 	i.NoteXRefs = p.strings(i.NoteXRefs)
 	p.inlineNoteDetails(i.InlineNoteDetails)
@@ -190,12 +238,15 @@ func (p *voidPruner) individual(i *gedcom.Individual) {
 		i.SexDetail.SourceCitations = p.citations(i.SexDetail.SourceCitations)
 	}
 	i.Associations = p.associations(i.Associations)
-	i.Aliases = deleteVoid(p, i.Aliases, func(a *gedcom.Alias) string {
+	// A void ALIA goes with its extension subtags, as its raw line goes with
+	// its subordinates.
+	i.Aliases, i.AliasTags = deleteVoidAligned(p, i.Aliases, i.AliasTags, func(a *gedcom.Alias) string {
 		if a == nil {
 			return ""
 		}
 		return a.IndividualXRef
 	})
+	i.AliasTags = p.tagLists(i.AliasTags)
 	i.AncestorInterestXRefs = p.strings(i.AncestorInterestXRefs)
 	i.DescendantInterestXRefs = p.strings(i.DescendantInterestXRefs)
 	i.SourceCitations = p.citations(i.SourceCitations)
@@ -205,6 +256,7 @@ func (p *voidPruner) individual(i *gedcom.Individual) {
 	p.ordinances(i.LDSOrdinances)
 	p.changeDate(i.ChangeDate)
 	p.changeDate(i.CreationDate)
+	p.identifierTags(&i.RefNumberTags, &i.ExternalIDTags)
 	i.Tags = p.tags(i.Tags)
 }
 
@@ -240,6 +292,7 @@ func (p *voidPruner) family(f *gedcom.Family) {
 	p.ordinances(f.LDSOrdinances)
 	p.changeDate(f.ChangeDate)
 	p.changeDate(f.CreationDate)
+	p.identifierTags(&f.RefNumberTags, &f.ExternalIDTags)
 	f.Tags = p.tags(f.Tags)
 }
 
@@ -254,11 +307,14 @@ func (p *voidPruner) source(s *gedcom.Source) {
 		return l.XRef
 	})
 	for _, l := range s.RepositoryLinks {
-		if l != nil {
-			l.NoteXRefs = p.strings(l.NoteXRefs)
-			p.inlineNoteDetails(l.InlineNoteDetails)
-			l.Tags = p.tags(l.Tags)
+		if l == nil {
+			continue
 		}
+		l.NoteXRefs = p.strings(l.NoteXRefs)
+		p.inlineNoteDetails(l.InlineNoteDetails)
+		l.CallNumberTags = p.tagLists(l.CallNumberTags)
+		l.CallNumberMediaTypeTags = p.tagLists(l.CallNumberMediaTypeTags)
+		l.Tags = p.tags(l.Tags)
 	}
 	s.NoteXRefs = p.strings(s.NoteXRefs)
 	p.inlineNoteDetails(s.InlineNoteDetails)
@@ -271,11 +327,17 @@ func (p *voidPruner) source(s *gedcom.Source) {
 				p.place(e.PlaceDetail)
 			}
 		}
+		s.Data.EventTags = p.tagLists(s.Data.EventTags)
+		s.Data.EventDateTags = p.tagLists(s.Data.EventDateTags)
 		s.Data.Tags = p.tags(s.Data.Tags)
 	}
 	p.changeDate(s.ChangeDate)
 	p.changeDate(s.CreationDate)
 	s.TextTags = p.tags(s.TextTags)
+	s.TitleTags = p.tags(s.TitleTags)
+	s.AuthorTags = p.tags(s.AuthorTags)
+	s.PublicationTags = p.tags(s.PublicationTags)
+	p.identifierTags(&s.RefNumberTags, &s.ExternalIDTags)
 	s.Tags = p.tags(s.Tags)
 }
 
@@ -300,6 +362,8 @@ func (p *voidPruner) media(m *gedcom.MediaObject) {
 	p.changeDate(m.ChangeDate)
 	p.changeDate(m.CreationDate)
 	p.mediaFiles(m.Files)
+	p.identifierTags(&m.RefNumberTags, &m.ExternalIDTags)
+	m.BlobTags = p.tags(m.BlobTags)
 	m.Tags = p.tags(m.Tags)
 }
 
@@ -308,6 +372,8 @@ func (p *voidPruner) familyLinks(links []gedcom.FamilyLink) []gedcom.FamilyLink 
 	for k := range links {
 		links[k].NoteXRefs = p.strings(links[k].NoteXRefs)
 		p.inlineNoteDetails(links[k].InlineNoteDetails)
+		links[k].PedigreeTags = p.tags(links[k].PedigreeTags)
+		links[k].StatusTags = p.tags(links[k].StatusTags)
 		links[k].Tags = p.tags(links[k].Tags)
 	}
 	return links
@@ -317,6 +383,7 @@ func (p *voidPruner) inlineNoteDetails(details []*gedcom.InlineNoteDetail) {
 	for _, d := range details {
 		if d != nil {
 			d.SourceCitations = p.citations(d.SourceCitations)
+			d.TranslationTags = p.tagLists(d.TranslationTags)
 			d.Tags = p.tags(d.Tags)
 		}
 	}
@@ -330,12 +397,14 @@ func (p *voidPruner) associations(assocs []*gedcom.Association) []*gedcom.Associ
 		return a.IndividualXRef
 	})
 	for _, a := range assocs {
-		if a != nil {
-			a.NoteXRefs = p.strings(a.NoteXRefs)
-			p.inlineNoteDetails(a.InlineNoteDetails)
-			a.SourceCitations = p.citations(a.SourceCitations)
-			a.Tags = p.tags(a.Tags)
+		if a == nil {
+			continue
 		}
+		a.NoteXRefs = p.strings(a.NoteXRefs)
+		p.inlineNoteDetails(a.InlineNoteDetails)
+		a.SourceCitations = p.citations(a.SourceCitations)
+		a.RoleTags = p.tags(a.RoleTags)
+		a.Tags = p.tags(a.Tags)
 	}
 	return assocs
 }
@@ -355,10 +424,11 @@ func (p *voidPruner) citations(cites []*gedcom.SourceCitation) []*gedcom.SourceC
 		p.inlineNoteDetails(c.InlineNoteDetails)
 		c.Media = p.mediaLinks(c.Media)
 		c.EventTags = p.tags(c.EventTags)
+		c.EventRoleTags = p.tags(c.EventRoleTags)
+		c.TextTags = p.tagLists(c.TextTags)
 		if c.Data != nil {
-			for k := range c.Data.TextTags {
-				c.Data.TextTags[k] = p.tags(c.Data.TextTags[k])
-			}
+			c.Data.DateTags = p.tags(c.Data.DateTags)
+			c.Data.TextTags = p.tagLists(c.Data.TextTags)
 		}
 	}
 	return cites
@@ -372,12 +442,14 @@ func (p *voidPruner) mediaLinks(links []*gedcom.MediaLink) []*gedcom.MediaLink {
 		return l.MediaXRef
 	})
 	for _, l := range links {
-		if l != nil {
-			l.NoteXRefs = p.strings(l.NoteXRefs)
-			p.inlineNoteDetails(l.InlineNoteDetails)
-			p.mediaFiles(l.Files)
-			l.Tags = p.tags(l.Tags)
+		if l == nil {
+			continue
 		}
+		l.NoteXRefs = p.strings(l.NoteXRefs)
+		p.inlineNoteDetails(l.InlineNoteDetails)
+		p.mediaFiles(l.Files)
+		l.CropTags = p.tags(l.CropTags)
+		l.Tags = p.tags(l.Tags)
 	}
 	return links
 }
@@ -386,6 +458,8 @@ func (p *voidPruner) mediaFiles(files []*gedcom.MediaFile) {
 	for _, f := range files {
 		if f != nil {
 			f.FormTags = p.tags(f.FormTags)
+			f.MediaTypeTags = p.tags(f.MediaTypeTags)
+			f.TranslationTags = p.tagLists(f.TranslationTags)
 			f.Tags = p.tags(f.Tags)
 		}
 	}
@@ -402,8 +476,22 @@ func (p *voidPruner) events(events []*gedcom.Event) {
 		e.SourceCitations = p.citations(e.SourceCitations)
 		e.Media = p.mediaLinks(e.Media)
 		e.Associations = p.associations(e.Associations)
+		// A void FAMC goes with its extension subtags and its ADOP's, as its
+		// raw line goes with its subordinates.
+		if isVoid(e.FamilyXRef) {
+			e.FamilyXRefTags, e.AdoptedByTags = nil, nil
+		}
 		p.clear(&e.FamilyXRef)
 		e.AddressTags = p.tags(e.AddressTags)
+		e.DateTags = p.tags(e.DateTags)
+		e.AgeTags = p.tags(e.AgeTags)
+		e.HusbandTags = p.tags(e.HusbandTags)
+		e.HusbandAgeTags = p.tags(e.HusbandAgeTags)
+		e.WifeTags = p.tags(e.WifeTags)
+		e.WifeAgeTags = p.tags(e.WifeAgeTags)
+		e.SortDateTags = p.tags(e.SortDateTags)
+		e.FamilyXRefTags = p.tags(e.FamilyXRefTags)
+		e.AdoptedByTags = p.tags(e.AdoptedByTags)
 		e.Tags = p.tags(e.Tags)
 	}
 }
@@ -420,6 +508,13 @@ func (p *voidPruner) attributes(attrs []*gedcom.Attribute) {
 		a.Media = p.mediaLinks(a.Media)
 		a.Associations = p.associations(a.Associations)
 		a.AddressTags = p.tags(a.AddressTags)
+		a.DateTags = p.tags(a.DateTags)
+		a.AgeTags = p.tags(a.AgeTags)
+		a.HusbandTags = p.tags(a.HusbandTags)
+		a.HusbandAgeTags = p.tags(a.HusbandAgeTags)
+		a.WifeTags = p.tags(a.WifeTags)
+		a.WifeAgeTags = p.tags(a.WifeAgeTags)
+		a.SortDateTags = p.tags(a.SortDateTags)
 		a.Tags = p.tags(a.Tags)
 	}
 }
@@ -428,6 +523,11 @@ func (p *voidPruner) place(pd *gedcom.PlaceDetail) {
 	if pd != nil {
 		pd.NoteXRefs = p.strings(pd.NoteXRefs)
 		p.inlineNoteDetails(pd.InlineNoteDetails)
+		pd.TranslationTags = p.tagLists(pd.TranslationTags)
+		pd.PhoneticTags = p.tagLists(pd.PhoneticTags)
+		pd.RomanizedTags = p.tagLists(pd.RomanizedTags)
+		pd.ExternalIDTags = p.tagLists(pd.ExternalIDTags)
+		pd.CoordinatesTags = p.tags(pd.CoordinatesTags)
 		pd.Tags = p.tags(pd.Tags)
 	}
 }
@@ -442,6 +542,9 @@ func (p *voidPruner) ordinances(ords []*gedcom.LDSOrdinance) {
 		p.inlineNoteDetails(o.InlineNoteDetails)
 		p.place(o.PlaceDetail)
 		o.SourceCitations = p.citations(o.SourceCitations)
+		o.DateTags = p.tags(o.DateTags)
+		o.StatusTags = p.tags(o.StatusTags)
+		o.StatusDateTags = p.tags(o.StatusDateTags)
 		o.Tags = p.tags(o.Tags)
 	}
 }
@@ -450,6 +553,7 @@ func (p *voidPruner) changeDate(cd *gedcom.ChangeDate) {
 	if cd != nil {
 		cd.NoteXRefs = p.strings(cd.NoteXRefs)
 		p.inlineNoteDetails(cd.InlineNoteDetails)
+		cd.DateTags = p.tags(cd.DateTags)
 		cd.Tags = p.tags(cd.Tags)
 	}
 }

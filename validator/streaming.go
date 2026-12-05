@@ -172,8 +172,9 @@ func (sv *StreamingValidator) ready() {
 // CodeUnreasonableParentAge, CodeMarriageAfterDeath,
 // CodeBirthAfterParentDeath, CodeAncestryCycle); the Unreciprocated* codes; CodeMissingName,
 // CodeEmptyFamily, CodeXRefTooLong, CodeOverlappingNotePointers,
-// CodeNilElement and CodeUnpairedTextTags; duplicate detection; and the opt-in checks (custom tags,
-// entity tags, grammar, name style). Use [Validator.ValidateAll] for them —
+// CodeNilElement, CodeUnpairedTextTags and CodeUnpairedTags; duplicate
+// detection; and the opt-in checks (custom tags, entity tags, grammar, name
+// style). Use [Validator.ValidateAll] for them —
 // it trades memory for completeness.
 func (sv *StreamingValidator) ValidateRecord(record *gedcom.Record) []Issue {
 	if record == nil {

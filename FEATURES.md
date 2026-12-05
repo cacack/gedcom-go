@@ -90,8 +90,8 @@ Strict mode (`DecodeOptions{StrictMode: true}`) disables recovery and returns th
 
 | Version | Decoding | Typed coverage | Notes |
 |---------|----------|----------------|-------|
-| GEDCOM 5.5 | Every readable line preserved | [945 of 998 structures](docs/reference/gedcom-5.5-coverage.md) (94.7%) | Legacy format |
-| GEDCOM 5.5.1 | Every readable line preserved | [1,260 of 1,316 structures](docs/reference/gedcom-5.5-coverage.md) (95.7%) | Most common format |
+| GEDCOM 5.5 | Every readable line preserved | [949 of 998 structures](docs/reference/gedcom-5.5-coverage.md) (95.1%) | Legacy format |
+| GEDCOM 5.5.1 | Every readable line preserved | [1,263 of 1,316 structures](docs/reference/gedcom-5.5-coverage.md) (96.0%) | Most common format |
 | GEDCOM 7.0 | Every readable line preserved | [1,353 of 1,389 structures](docs/reference/gedcom-7-coverage.md) (97.4%) | Latest standard |
 
 - Automatic version detection from header (GEDCOM 7 patch and minor versions such as `VERS 7.0.14` or `7.1` detect as 7.0, with `Header.DeclaredVersion` keeping `7.1`; vendor spellings `5.51`, `551`, `5.5.5`, `55`, `7` and a version followed by text such as `5.5.1 (GEDCOM)` read as the version they mean, with an `INVALID_VALUE` diagnostic on `GEDC.VERS`; a `0 @X1@ HEAD` record is not the header and never sets the version)
@@ -111,8 +111,8 @@ parsing table above, which says which shapes those are.
 **Typed coverage.** How much of a version reaches typed fields rather than raw
 tags. All three versions are measured, not estimated. Every structure each
 specification defines, in every context it defines it, is derived by decoding a
-document built for it: 1,353 of 7.0's structures reach the typed model, 945 of
-5.5's, and 1,260 of 5.5.1's.
+document built for it: 1,353 of 7.0's structures reach the typed model, 949 of
+5.5's, and 1,263 of 5.5.1's.
 The reports say which, and why the rest do not —
 [gedcom-7-coverage.md](docs/reference/gedcom-7-coverage.md) and
 [gedcom-5.5-coverage.md](docs/reference/gedcom-5.5-coverage.md).
@@ -217,7 +217,8 @@ attribute's are in `Event.Tags` and `Attribute.Tags`, at levels relative to
 the event or attribute line, and a family `CHIL`'s other than `_FREL` and
 `_MREL` in `Family.ChildExtensions`, at levels relative to `CHIL`. Those under
 a citation's `EVEN`, a `TEXT` or an `ADDR` are in `SourceCitation.EventTags`,
-`SourceCitationData.TextTags` (one entry per `TEXT`), `Source.TextTags` and
+`SourceCitationData.TextTags` and, for a 5.x inline citation's own `TEXT`,
+`SourceCitation.TextTags` (one entry per `TEXT`), `Source.TextTags` and
 the owner's `AddressTags` (event, attribute, repository, submitter), at levels
 relative to that line. Those under a name, a family link (`FAMC`, `FAMS`), an
 association, a place, an inline note, a media link and each of its files, an
@@ -226,8 +227,25 @@ that structure's own `Tags` (`PersonalName.Tags`, `FamilyLink.Tags` and so
 on), and those under a family's `HUSB` and `WIFE` (Legacy's `_PREF`) and a
 file's `FORM` (Ancestry's `_MTYPE`, `_SIZE`) in `Family.HusbandTags`,
 `Family.WifeTags` and `MediaFile.FormTags`, each at levels relative to its
-line. The encoder writes them all back when a record is written from its
-entity.
+line. Those under a payload a structure holds as a string are in a field
+beside it: a `DATE` (`DateTags` on an event, attribute, ordinance, citation
+`DATA` and `CHAN`/`CREA`), `AGE` and `SDATE` (`AgeTags`, `SortDateTags`), a
+family event's `HUSB` and `WIFE` and their `AGE` (`HusbandTags`,
+`HusbandAgeTags`, `WifeTags`, `WifeAgeTags`), an event's `FAMC` and its `ADOP`
+(`FamilyXRefTags`, `AdoptedByTags`), a name's `TYPE`, a family link's `PEDI`
+and `STAT`, an association's `ROLE` or `RELA`, a citation's `EVEN.ROLE`, an
+ordinance's `STAT` and `STAT.DATE`, a file's `MEDI`, and a source's `TITL`,
+`AUTH` and `PUBL`. Those under a structure whose type is comparable are in an
+index-aligned holder on its owner, entry `i` for element `i`: an `ALIA`, `REFN`
+or `EXID` (`AliasTags`, `RefNumberTags`, `ExternalIDTags`), a name's or a
+place's `TRAN`, `FONE` and `ROMN` (`TransliterationTags` or `TranslationTags`,
+`PhoneticTags`, `RomanizedTags`), a note's or a file's `TRAN`
+(`TranslationTags`), a source's `DATA.EVEN` and its `DATE` (`EventTags`,
+`EventDateTags`) and a `REPO` link's `CALN` and its `MEDI` (`CallNumberTags`,
+`CallNumberMediaTypeTags`), and a place's `MAP` and a media link's `CROP` in
+`PlaceDetail.CoordinatesTags` and `MediaLink.CropTags`; and a 5.5 `BLOB`'s
+in `MediaObject.BlobTags`. The encoder writes
+them all back when a record is written from its entity.
 
 ### Ancestry.com Extensions
 
@@ -1223,6 +1241,9 @@ for _, m := range d.Modified {
 - The GEDCOM 5.5 record layout (`FORM` and `TITL` at level 1, beside `FILE`
   rather than under it): `MediaObject.Form` and `MediaObject.Title`, written
   back at level 1. The 5.5.1 and 7.0 layout stays on each `MediaFile`
+- The GEDCOM 5.5 embedded `BLOB`: `MediaObject.Blob`, its `CONT` lines joined
+  by `"\n"` and held as written (not decoded), with its extension subtags in
+  `BlobTags`; written back for 5.5 output only
 - Inline media links (5.5/5.5.1 `OBJE` with no pointer): `MediaLink.Files` holds
   each `FILE` with its `FORM` and `MEDI`, in the 5.5.1 layout (`FORM` under
   `FILE`) and the 5.5 one (`FORM` beside it). Encoding from the typed model
@@ -1388,6 +1409,10 @@ updated by edits, and is never read by the encoder, so output is unchanged.
   `SourceCitationData.Time` and `DatePhrase`) and every repeated TEXT
   (`SourceCitationData.Text []*SourceText`, in document order), each with
   CONT/CONC folded into `Value` and GEDCOM 7.0 `MIME`/`LANG` typed
+- TEXT of a GEDCOM 5.5/5.5.1 inline citation (outside `DATA`): every repeated
+  TEXT in `SourceCitation.Text []string`, in document order, with CONT/CONC
+  folded in, beside the description in `InlineText`; written back for 5.x
+  output only, since 7.0 quotes a source only under `DATA`
 - EVEN - The event type the source records and the subject's ROLE in it
   (`SourceCitationEvent`), with GEDCOM 7.0 PHRASEs on both
 - OBJE - Multimedia links on the citation (`Media`)
@@ -2102,7 +2127,8 @@ holds a nil, so this rule only ever fires on hand-built input; skip it with
 | Error Code | Severity | Description |
 |------------|----------|-------------|
 | NIL_ELEMENT | Error | Nil record, nil slice element or typed-nil entity in a hand-built document |
-| UNPAIRED_TEXT_TAGS | Error | A citation's `Data.TextTags` longer than its `Data.Text`, so the extra entries have no TEXT to be written under |
+| UNPAIRED_TEXT_TAGS | Error | A citation's `Data.TextTags` longer than its `Data.Text`, or its own `TextTags` longer than its `Text`, so the extra entries have no TEXT to be written under |
+| UNPAIRED_TAGS | Error | Any other index-aligned holder of extension subtags (`RefNumberTags`, `ExternalIDTags`, `TranslationTags` and the like) longer than the slice it is aligned with, so the extra entries have no line to be written under |
 
 **Typed Edits the Encoder Would Not Write:**
 
@@ -2391,8 +2417,8 @@ header and encoding checks (`MISSING_SUBM`, `INVALID_ENCODING_FOR_VERSION`,
 `MARRIAGE_BEFORE_BIRTH`, `UNREASONABLE_PARENT_AGE`, `MARRIAGE_AFTER_DEATH`,
 `BIRTH_AFTER_PARENT_DEATH`, `ANCESTRY_CYCLE`), the `UNRECIPROCATED_*`
 codes, `MISSING_NAME`, `EMPTY_FAMILY`, `XREF_TOO_LONG`,
-`OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, `UNPAIRED_TEXT_TAGS`, duplicate detection and the opt-in
-checks.
+`OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, `UNPAIRED_TEXT_TAGS`, `UNPAIRED_TAGS`, duplicate detection
+and the opt-in checks.
 
 **Memory**: O(declared XRefs) not O(records) - keeps each declared XRef once, compactly, and only the references to XRefs not yet declared; a reference to a record already seen is checked and dropped. About 136 MB peak RSS for a 1.5 M-record file (see `docs/guides/performance.md`).
 

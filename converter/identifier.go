@@ -281,7 +281,7 @@ func encodeRecordAlone(header *gedcom.Header, record *gedcom.Record, sharedNotes
 // hasMappedIdentifier reports whether one of record's typed ExternalIDs is an
 // identifier identifierFor maps to a tag graph defines on the record.
 func hasMappedIdentifier(record *gedcom.Record, graph specGraph, system string) bool {
-	_, exids, _ := v7OnlyEntityFields(record.Entity)
+	exids := v7OnlyEntityFields(record.Entity).exids
 	if exids == nil {
 		return false
 	}

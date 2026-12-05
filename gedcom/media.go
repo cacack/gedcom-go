@@ -49,11 +49,25 @@ type MediaFile struct {
 	// describing a MEDI OTHER. Written only beneath a MediaType.
 	MediaPhrase string `json:",omitempty"`
 
+	// MediaTypeTags are the extension subtags (a leading underscore) of MEDI
+	// (TYPE in a 5.5.1 multimedia record), each with its subordinate lines, at
+	// levels relative to that line: it is level 0, so a direct subtag is level
+	// 1. The decoder fills it with copies of the raw lines, values as written,
+	// and the encoder writes it beneath a written MediaType, after its PHRASE,
+	// only when the record is written from its entity (#1110). Only level-1
+	// extension tags and their subordinates are written from it.
+	MediaTypeTags []*Tag `json:",omitempty"`
+
 	// Title is a descriptive title for this file
 	Title string `json:",omitempty"`
 
 	// Translations contains alternate versions (transcripts, thumbnails, different formats)
 	Translations []*MediaTranslation `json:",omitempty"`
+
+	// TranslationTags are the extension subtags of each TRAN, index-aligned
+	// with Translations: TranslationTags[i] belongs to Translations[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	TranslationTags [][]*Tag `json:",omitempty"`
 
 	// Tags are FILE's extension subtags (a leading underscore), each with its
 	// subordinate lines, at levels relative to the FILE line: it is level 0, so
@@ -78,6 +92,16 @@ type MediaFile struct {
 type MediaLink struct {
 	// Crop is an optional crop region for images
 	Crop *CropRegion `json:",omitempty"`
+
+	// CropTags are CROP's extension subtags (a leading underscore), each with
+	// its subordinate lines, at levels relative to the CROP line: it is level
+	// 0, so a direct subtag is level 1. CropRegion stays comparable, so they
+	// live here (#1111). The decoder fills it with copies of the raw lines,
+	// values as written, and the encoder writes it beneath a written Crop,
+	// after its typed lines, only when the record is written from its
+	// entity. Only level-1 extension tags and their subordinates are written
+	// from it.
+	CropTags []*Tag `json:",omitempty"`
 
 	// Files are the files of an inline link (GEDCOM 5.5/5.5.1 "OBJE" with no
 	// pointer): FILE with its FORM and MEDI (or the record-style TYPE). In the
@@ -136,6 +160,25 @@ type MediaObject struct {
 	// Files contains 1:M file references (required, at least one)
 	Files []*MediaFile `json:",omitempty"`
 
+	// Blob is the multimedia data embedded in the record (BLOB, GEDCOM 5.5
+	// only; 5.5.1 removed it for FILE): the BLOB line's value, empty in a
+	// conforming file, followed by each CONT line's encoded data, joined by
+	// "\n", as for any free-text payload. So a BLOB with two CONT lines is
+	// "\nline1\nline2"; a BLOB with no data at all, which 5.5 does not
+	// allow, reads as empty and is not written. The data is held as
+	// written, not decoded. A record
+	// written from its entity writes it as BLOB with CONT lines at level 1,
+	// after FORM and TITL, for 5.5 output and an unknown version, and drops
+	// it for 5.5.1 and 7.0 output (#1112).
+	Blob string `json:",omitempty"`
+
+	// BlobTags are BLOB's extension subtags (a leading underscore), each with
+	// its subordinate lines, at levels relative to the BLOB line: it is level
+	// 0, so a direct subtag is level 1. The encoder writes them beneath a
+	// written BLOB, after its CONT lines, only when the record is written
+	// from its entity (#1112).
+	BlobTags []*Tag `json:",omitempty"`
+
 	// Form is the format written beside FILE rather than under it (a level-1
 	// FORM, the GEDCOM 5.5 record layout). Empty in the 5.5.1 and 7.0 layout,
 	// where each file carries its own MediaFile.Form. A record written from
@@ -160,6 +203,11 @@ type MediaObject struct {
 	// RefNumbers are user reference numbers (REFN tags, repeatable), each
 	// with its optional TYPE, in file order.
 	RefNumbers []RefNumber `json:",omitempty"`
+
+	// RefNumberTags are the extension subtags of each REFN, index-aligned
+	// with RefNumbers: RefNumberTags[i] belongs to RefNumbers[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	RefNumberTags [][]*Tag `json:",omitempty"`
 
 	// SharedNoteXRefs are cross-references to shared note records (SNOTE tags,
 	// GEDCOM 7.0). Disjoint from NoteXRefs, which holds the NOTE-tag pointers.
@@ -190,6 +238,11 @@ type MediaObject struct {
 	// ExternalIDs are external identifiers (EXID tags, GEDCOM 7.0).
 	// Links this record to external systems like FamilySearch, Ancestry, etc.
 	ExternalIDs []*ExternalID `json:",omitempty"`
+
+	// ExternalIDTags are the extension subtags of each EXID, index-aligned
+	// with ExternalIDs: ExternalIDTags[i] belongs to ExternalIDs[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	ExternalIDTags [][]*Tag `json:",omitempty"`
 
 	// XRef is the cross-reference identifier for this media object
 	XRef string `json:",omitempty"`

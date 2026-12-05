@@ -110,11 +110,21 @@ type PlaceDetail struct {
 	// whose Type names a language.
 	Translations []*PlaceTranslation `json:",omitempty"`
 
+	// TranslationTags are the extension subtags of each TRAN, index-aligned
+	// with Translations: TranslationTags[i] belongs to Translations[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	TranslationTags [][]*Tag `json:",omitempty"`
+
 	// Phonetic are phonetic variations of the place name (FONE, GEDCOM
 	// 5.5.1), in file order. Written only for 5.5.1 output;
 	// converter.Convert to 7.0 or 5.5 clears them (to 7.0, moving each whose
 	// Type names a language to Translations).
 	Phonetic []*PlaceVariation `json:",omitempty"`
+
+	// PhoneticTags are the extension subtags of each FONE, index-aligned
+	// with Phonetic: PhoneticTags[i] belongs to Phonetic[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	PhoneticTags [][]*Tag `json:",omitempty"`
 
 	// Romanized are romanized variations of the place name (ROMN, GEDCOM
 	// 5.5.1), in file order. Written only for 5.5.1 output;
@@ -122,12 +132,32 @@ type PlaceDetail struct {
 	// Type names a language to Translations).
 	Romanized []*PlaceVariation `json:",omitempty"`
 
+	// RomanizedTags are the extension subtags of each ROMN, index-aligned
+	// with Romanized: RomanizedTags[i] belongs to Romanized[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	RomanizedTags [][]*Tag `json:",omitempty"`
+
 	// Coordinates are optional geographic coordinates (MAP/LATI/LONG)
 	Coordinates *Coordinates `json:",omitempty"`
+
+	// CoordinatesTags are MAP's extension subtags (a leading underscore),
+	// each with its subordinate lines, at levels relative to the MAP line: it
+	// is level 0, so a direct subtag is level 1. Coordinates stays
+	// comparable, so they live here (#1111). The decoder fills it with
+	// copies of the raw lines, values as written, and the encoder writes it
+	// beneath a written MAP, after LATI and LONG, only when the record is
+	// written from its entity. Only level-1 extension tags and their
+	// subordinates are written from it.
+	CoordinatesTags []*Tag `json:",omitempty"`
 
 	// ExternalIDs are external identifiers of the place (EXID tags, GEDCOM
 	// 7.0), such as a gazetteer entry.
 	ExternalIDs []*ExternalID `json:",omitempty"`
+
+	// ExternalIDTags are the extension subtags of each EXID, index-aligned
+	// with ExternalIDs: ExternalIDTags[i] belongs to ExternalIDs[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	ExternalIDTags [][]*Tag `json:",omitempty"`
 
 	// NoteXRefs are XRef pointers to shared NOTE/SNOTE records (e.g. "@N1@").
 	NoteXRefs []string `json:",omitempty"`
@@ -212,6 +242,15 @@ type Event struct {
 	// only beneath a DATE line and only for 7.0 output.
 	DateTime string `json:",omitempty"`
 
+	// DateTags are DATE's extension subtags (a leading underscore), each with
+	// its subordinate lines, at levels relative to the DATE line: it is level
+	// 0, so a direct subtag is level 1. The decoder fills it with copies of
+	// the raw lines, values as written, and the encoder writes it beneath a
+	// written DATE, after its TIME and PHRASE, only when the record is written
+	// from its entity (#1110). Only level-1 extension tags and their
+	// subordinates are written from it.
+	DateTags []*Tag `json:",omitempty"`
+
 	// PlaceDetail is where the event occurred, with optional coordinates.
 	// It is the sole place carrier; [Event.PlaceName] is the nil-safe read
 	// path for just the name.
@@ -242,6 +281,10 @@ type Event struct {
 	// 5.x output, where AGE requires a value, writes neither.
 	AgePhrase string `json:",omitempty"`
 
+	// AgeTags are AGE's extension subtags, under the same rules as DateTags:
+	// written beneath a written AGE, after its PHRASE.
+	AgeTags []*Tag `json:",omitempty"`
+
 	// HusbandAge is the husband's age at the time of the event (AGE beneath
 	// the HUSB subordinate, FAMILY_EVENT_DETAIL). Only a family's events and
 	// attributes carry one: the decoder fills it there alone, and the encoder
@@ -253,6 +296,14 @@ type Event struct {
 	// same rules as AgePhrase.
 	HusbandAgePhrase string `json:",omitempty"`
 
+	// HusbandTags are the extension subtags of the HUSB line that carries
+	// HusbandAge, and HusbandAgeTags those of the AGE beneath it, under the
+	// same rules as DateTags. Each is written only while that HUSB is: beneath
+	// a family's event, with a HusbandAge (or, for 7.0 output, a
+	// HusbandAgePhrase) to carry.
+	HusbandTags    []*Tag `json:",omitempty"`
+	HusbandAgeTags []*Tag `json:",omitempty"`
+
 	// WifeAge is the wife's age at the time of the event (AGE beneath the
 	// WIFE subordinate, FAMILY_EVENT_DETAIL), under the same rules as
 	// HusbandAge.
@@ -261,6 +312,11 @@ type Event struct {
 	// WifeAgePhrase is the PHRASE under that AGE (GEDCOM 7.0), under the
 	// same rules as HusbandAgePhrase.
 	WifeAgePhrase string `json:",omitempty"`
+
+	// WifeTags and WifeAgeTags are the extension subtags of the WIFE line and
+	// of its AGE, under the same rules as HusbandTags and HusbandAgeTags.
+	WifeTags    []*Tag `json:",omitempty"`
+	WifeAgeTags []*Tag `json:",omitempty"`
 
 	// Agency is the responsible agency (AGNC subordinate)
 	Agency string `json:",omitempty"`
@@ -314,6 +370,10 @@ type Event struct {
 	// beneath a SortDate.
 	SortDatePhrase string `json:",omitempty"`
 
+	// SortDateTags are SDATE's extension subtags, under the same rules as
+	// DateTags: written beneath a SortDate, after its TIME and PHRASE.
+	SortDateTags []*Tag `json:",omitempty"`
+
 	// FamilyXRef is the family the event links the individual to as a
 	// child (FAMC subordinate of BIRT, CHR and ADOP), e.g. "@F1@". The
 	// encoder writes it only on an individual's BIRT, CHR or ADOP event that
@@ -328,6 +388,13 @@ type Event struct {
 	// AdoptedByPhrase is the PHRASE under that ADOP (GEDCOM 7.0). Written
 	// only beneath an AdoptedBy.
 	AdoptedByPhrase string `json:",omitempty"`
+
+	// FamilyXRefTags are the extension subtags of the FAMC line that carries
+	// FamilyXRef, and AdoptedByTags those of the ADOP beneath it, under the
+	// same rules as DateTags. Each is written only while its line is: beneath
+	// a written FamilyXRef, and AdoptedByTags beneath a written AdoptedBy.
+	FamilyXRefTags []*Tag `json:",omitempty"`
+	AdoptedByTags  []*Tag `json:",omitempty"`
 
 	// IsNegative indicates this is a GEDCOM 7.0 negative assertion.
 	// When true, it means the event did NOT occur (e.g., NO MARR = never married).

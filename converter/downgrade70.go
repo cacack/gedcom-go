@@ -88,7 +88,8 @@ func dropV7OnlyTags(doc *gedcom.Document, report *gedcom.ConversionReport, targe
 // gedcom.Document.RequiresGEDCOM7 reads it, so a downgraded document that kept
 // it would report itself as still needing 7.0.
 func clearV7OnlyEntityFields(record *gedcom.Record) map[string]bool {
-	crea, exids, trans := v7OnlyEntityFields(record.Entity)
+	fields := v7OnlyEntityFields(record.Entity)
+	crea, exids, trans := fields.crea, fields.exids, fields.trans
 	cleared := make(map[string]bool)
 	if f, ok := record.Entity.(*gedcom.Family); ok && f != nil && (f.HusbandPhrase != "" || f.WifePhrase != "") {
 		cleared["PHRASE"] = true
@@ -103,11 +104,11 @@ func clearV7OnlyEntityFields(record *gedcom.Record) map[string]bool {
 	}
 	if exids != nil && len(*exids) > 0 {
 		cleared["EXID"] = true
-		*exids = nil
+		*exids, *fields.exidTags = nil, nil
 	}
 	if trans != nil && len(*trans) > 0 {
 		cleared["TRAN"] = true
-		*trans = nil
+		*trans, *fields.transTags = nil, nil
 	}
 	return cleared
 }
@@ -170,40 +171,53 @@ func clearDatePhrase(date string, parsed **gedcom.Date) bool {
 	return true
 }
 
+// v7OnlyFields points at the fields clearV7OnlyEntityFields clears on an
+// entity, each nil when its type (or a nil entity) does not have it. Each
+// holder is the index-aligned holder of its slice's extension subtags
+// (#1111), cleared with it.
+type v7OnlyFields struct {
+	crea      **gedcom.ChangeDate
+	exids     *[]*gedcom.ExternalID
+	exidTags  *[][]*gedcom.Tag
+	trans     *[]*gedcom.SharedNoteTranslation
+	transTags *[][]*gedcom.Tag
+}
+
 // v7OnlyEntityFields returns pointers to the fields clearV7OnlyEntityFields
-// clears on entity, nil for each one its type (or a nil entity) does not have.
-func v7OnlyEntityFields(entity any) (crea **gedcom.ChangeDate, exids *[]*gedcom.ExternalID, trans *[]*gedcom.SharedNoteTranslation) {
+// clears on entity.
+func v7OnlyEntityFields(entity any) v7OnlyFields {
 	switch e := entity.(type) {
 	case *gedcom.Individual:
 		if e != nil {
-			return &e.CreationDate, &e.ExternalIDs, nil
+			return v7OnlyFields{crea: &e.CreationDate, exids: &e.ExternalIDs, exidTags: &e.ExternalIDTags}
 		}
 	case *gedcom.Family:
 		if e != nil {
-			return &e.CreationDate, &e.ExternalIDs, nil
+			return v7OnlyFields{crea: &e.CreationDate, exids: &e.ExternalIDs, exidTags: &e.ExternalIDTags}
 		}
 	case *gedcom.Source:
 		if e != nil {
-			return &e.CreationDate, &e.ExternalIDs, nil
+			return v7OnlyFields{crea: &e.CreationDate, exids: &e.ExternalIDs, exidTags: &e.ExternalIDTags}
 		}
 	case *gedcom.MediaObject:
 		if e != nil {
-			return &e.CreationDate, &e.ExternalIDs, nil
+			return v7OnlyFields{crea: &e.CreationDate, exids: &e.ExternalIDs, exidTags: &e.ExternalIDTags}
 		}
 	case *gedcom.Submitter:
 		if e != nil {
-			return &e.CreationDate, &e.ExternalIDs, nil
+			return v7OnlyFields{crea: &e.CreationDate, exids: &e.ExternalIDs, exidTags: &e.ExternalIDTags}
 		}
 	case *gedcom.Repository:
 		if e != nil {
-			return &e.CreationDate, &e.ExternalIDs, nil
+			return v7OnlyFields{crea: &e.CreationDate, exids: &e.ExternalIDs, exidTags: &e.ExternalIDTags}
 		}
 	case *gedcom.SharedNote:
 		if e != nil {
-			return &e.CreationDate, &e.ExternalIDs, &e.Translations
+			return v7OnlyFields{crea: &e.CreationDate, exids: &e.ExternalIDs, exidTags: &e.ExternalIDTags,
+				trans: &e.Translations, transTags: &e.TranslationTags}
 		}
 	}
-	return nil, nil, nil
+	return v7OnlyFields{}
 }
 
 // dropTagBlocks removes each tag drop matches, with its subordinate block,
@@ -280,12 +294,12 @@ var sharedNoteOnlyTags = []string{"MIME", "LANG"}
 //
 // Both representations are rewritten: the record's Type and Entity (a
 // SharedNote becomes a Note with the same XRef, Text, SourceCitations,
-// ChangeDate, RefNumbers, UIDs and Tags), and each SNOTE tag in record.Tags
-// and doc.Header.Tags. The record's level-1 MIME and LANG, which a 5.x NOTE
-// record does not define, are removed from its Tags and reported as data loss
-// (from the entity's MIME and Language for a record without Tags); its CREA,
-// TRAN and EXID went with dropV7OnlyTags, which runs first, so the Note
-// shares the record's final tags.
+// ChangeDate, RefNumbers with their RefNumberTags, UIDs and Tags), and each
+// SNOTE tag in record.Tags and doc.Header.Tags. The record's level-1 MIME and
+// LANG, which a 5.x NOTE record does not define, are removed from its Tags
+// and reported as data loss (from the entity's MIME and Language for a record
+// without Tags); its CREA, TRAN and EXID went with dropV7OnlyTags, which runs
+// first, so the Note shares the record's final tags.
 func downgradeSharedNotes(doc *gedcom.Document, report *gedcom.ConversionReport, targetVersion gedcom.Version) {
 	records := 0
 	lost := make(map[string][]string)
@@ -319,6 +333,7 @@ func downgradeSharedNotes(doc *gedcom.Document, report *gedcom.ConversionReport,
 				SourceCitations: note.SourceCitations,
 				ChangeDate:      note.ChangeDate,
 				RefNumbers:      note.RefNumbers,
+				RefNumberTags:   note.RefNumberTags,
 				UIDs:            note.UIDs,
 				Tags:            record.Tags,
 			}

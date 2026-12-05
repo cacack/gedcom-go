@@ -14,7 +14,7 @@ import (
 //
 // Both representations are rewritten: the record's Type and Entity (a Note
 // becomes a SharedNote with the same XRef, Text, SourceCitations, ChangeDate,
-// RefNumbers, UIDs and ExternalIDs), and each pointer in record.Tags and
+// RefNumbers, UIDs and ExternalIDs, with their extension subtags), and each pointer in record.Tags and
 // doc.Header.Tags. Typed NoteXRefs are left as they are; the encoder writes
 // one naming an SNOTE record as SNOTE.
 // A NOTE pointer that names no NOTE record is left unchanged.
@@ -42,8 +42,10 @@ func upgradeNoteRecordsForV7(doc *gedcom.Document, report *gedcom.ConversionRepo
 				SourceCitations: note.SourceCitations,
 				ChangeDate:      note.ChangeDate,
 				RefNumbers:      note.RefNumbers,
+				RefNumberTags:   note.RefNumberTags,
 				UIDs:            note.UIDs,
 				ExternalIDs:     note.ExternalIDs,
+				ExternalIDTags:  note.ExternalIDTags,
 				// The record's tags, as the decoder fills SharedNote.Tags:
 				// note.Tags still holds the CONC/CONT lines folded away by
 				// consolidateCONCAndCONT, which an entity-built encode of a

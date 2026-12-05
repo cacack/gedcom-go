@@ -137,15 +137,57 @@ and a file's `FORM` on their owner:
 | source record `DATA` | `SourceData.Tags` |
 | source record `REPO` | `SourceRepositoryLink.Tags` |
 | family `HUSB`, `WIFE` (Legacy's `_PREF`) | `Family.HusbandTags`, `Family.WifeTags` |
+| 5.5 media record `BLOB` | `MediaObject.BlobTags` |
 
-The encoder writes each after the typed lines of its parent. A few typed
-structures do not hold theirs: one whose payload its parent holds as a string
-(a `DATE`, `AGE`, `TYPE`, `PEDI`, `STAT` and the like), one whose type is
-comparable (`TRAN`, `FONE`, `ROMN`, `MAP`, `EXID`, `CROP`, `REFN`, `ALIA`,
-`CALN`, a source's `DATA.EVEN`), and one the typed model does not hold at all
-(a 5.x citation's `TEXT`, 5.5's `BLOB`). Those survive in `Record.Tags`, but
-not when a record is written from its entity. `TestSpecPaths` lists them
-under [#1105](https://github.com/cacack/gedcom-go/issues/1105).
+Those under a payload a structure holds as a string sit in a field beside
+the payload, at levels relative to that payload's line:
+
+| Under | Field |
+|-------|-------|
+| `DATE` | `DateTags` on the `Event` (a 7.0 `NO`'s too), `Attribute`, `LDSOrdinance`, `SourceCitationData` and `ChangeDate` |
+| `AGE`, `SDATE` | `AgeTags`, `SortDateTags` on the `Event` or `Attribute` |
+| a family event's `HUSB`, `WIFE` and their `AGE` | `HusbandTags`, `HusbandAgeTags`, `WifeTags`, `WifeAgeTags` on the `Event` or `Attribute` |
+| an event's `FAMC` and its `ADOP` | `Event.FamilyXRefTags`, `Event.AdoptedByTags` |
+| `NAME.TYPE` | `PersonalName.TypeTags` |
+| `FAMC.PEDI`, `FAMC.STAT` | `FamilyLink.PedigreeTags`, `FamilyLink.StatusTags` |
+| `ASSO.ROLE` (`RELA`) | `Association.RoleTags` |
+| a citation's `EVEN.ROLE` | `SourceCitation.EventRoleTags` |
+| an ordinance's `STAT` and `STAT.DATE` | `LDSOrdinance.StatusTags`, `LDSOrdinance.StatusDateTags` |
+| `FILE.FORM.MEDI` (5.5.1 `FORM.TYPE`) | `MediaFile.MediaTypeTags` |
+| source record `TITL`, `AUTH`, `PUBL` | `Source.TitleTags`, `Source.AuthorTags`, `Source.PublicationTags` |
+
+A structure whose type is comparable with `==` has no `Tags` of its own,
+since a slice there would end its comparability. Its owner holds its
+extension subtags in a field named after the slice and index-aligned with it
+(`RefNumberTags[i]` belongs to `RefNumbers[i]`), each entry at levels
+relative to the element's line and nil when the element has none; a single
+`MAP` or `CROP` has a plain field:
+
+| Under | Field |
+|-------|-------|
+| `REFN`, `EXID` | `RefNumberTags`, `ExternalIDTags` on each record type that has them, and `PlaceDetail.ExternalIDTags` |
+| `ALIA` | `Individual.AliasTags` |
+| a name's `TRAN`, `FONE`, `ROMN` | `PersonalName.TransliterationTags`, `PhoneticTags`, `RomanizedTags` |
+| a place's `TRAN`, `FONE`, `ROMN` | `PlaceDetail.TranslationTags`, `PhoneticTags`, `RomanizedTags` |
+| a place's `MAP` | `PlaceDetail.CoordinatesTags` |
+| a shared or inline note's `TRAN` | `SharedNote.TranslationTags`, `InlineNoteDetail.TranslationTags` |
+| a file's `TRAN` | `MediaFile.TranslationTags` |
+| a media link's `CROP` | `MediaLink.CropTags` |
+| source record `DATA.EVEN` and its `DATE` | `SourceData.EventTags`, `SourceData.EventDateTags` |
+| source record `REPO.CALN` and its `MEDI` | `SourceRepositoryLink.CallNumberTags`, `CallNumberMediaTypeTags` |
+| a 5.x inline citation's `TEXT` (outside `DATA`), held as a string | `SourceCitation.TextTags` |
+
+Keep a holder in step with its slice when removing or reordering elements:
+the encoder writes entry `i` beneath element `i` and never past the end of
+the slice, and the validator reports a holder longer than its slice as
+`UNPAIRED_TAGS` (a citation's `TextTags` as `UNPAIRED_TEXT_TAGS`).
+
+The encoder writes each after the typed lines of its parent, and only
+beneath a line it writes. A few typed structures do not hold theirs: a 5.5
+`NOTE` pointer and a payload that has no standard substructure (an event's
+`TYPE`, `CAUS` or `AGNC`, for instance). Those survive in `Record.Tags`, but
+not when a record is written from its entity. `TestSpecPaths` lists the
+first under [#1110](https://github.com/cacack/gedcom-go/issues/1110).
 
 ## Vendor detection
 

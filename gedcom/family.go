@@ -120,6 +120,11 @@ type Family struct {
 	// with its optional TYPE, in file order.
 	RefNumbers []RefNumber `json:",omitempty"`
 
+	// RefNumberTags are the extension subtags of each REFN, index-aligned
+	// with RefNumbers: RefNumberTags[i] belongs to RefNumbers[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	RefNumberTags [][]*Tag `json:",omitempty"`
+
 	// UIDs are unique identifiers (UID tags, repeatable in GEDCOM 7.0), in
 	// file order.
 	UIDs []string `json:",omitempty"`
@@ -127,6 +132,11 @@ type Family struct {
 	// ExternalIDs are external identifiers (EXID tags, GEDCOM 7.0).
 	// Links this record to external systems like FamilySearch, Ancestry, etc.
 	ExternalIDs []*ExternalID `json:",omitempty"`
+
+	// ExternalIDTags are the extension subtags of each EXID, index-aligned
+	// with ExternalIDs: ExternalIDTags[i] belongs to ExternalIDs[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	ExternalIDTags [][]*Tag `json:",omitempty"`
 
 	// Tags contains all raw tags for this family (for unknown/custom tags),
 	// a lossless read-side record per ADR 0003. While Record.Tags is non-empty

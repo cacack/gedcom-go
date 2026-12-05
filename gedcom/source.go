@@ -23,6 +23,18 @@ type Source struct {
 	// Publication is publication information.
 	Publication string `json:",omitempty"`
 
+	// TitleTags, AuthorTags and PublicationTags are the extension subtags (a
+	// leading underscore) of TITL, AUTH and PUBL, each with its subordinate
+	// lines, at levels relative to that line: it is level 0, so a direct
+	// subtag is level 1. The decoder fills each with copies of the raw lines,
+	// values as written, and the encoder writes it beneath its written line,
+	// after the line's CONT and CONC, only when the record is written from its
+	// entity (#1110). Only level-1 extension tags and their subordinates are
+	// written from them.
+	TitleTags       []*Tag `json:",omitempty"`
+	AuthorTags      []*Tag `json:",omitempty"`
+	PublicationTags []*Tag `json:",omitempty"`
+
 	// Abbreviation is a short title used for sorting, filing and retrieving
 	// the source (ABBR tag).
 	Abbreviation string `json:",omitempty"`
@@ -85,6 +97,11 @@ type Source struct {
 	// with its optional TYPE, in file order.
 	RefNumbers []RefNumber `json:",omitempty"`
 
+	// RefNumberTags are the extension subtags of each REFN, index-aligned
+	// with RefNumbers: RefNumberTags[i] belongs to RefNumbers[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	RefNumberTags [][]*Tag `json:",omitempty"`
+
 	// UIDs are unique identifiers (UID tags, repeatable in GEDCOM 7.0), in
 	// file order.
 	UIDs []string `json:",omitempty"`
@@ -92,6 +109,11 @@ type Source struct {
 	// ExternalIDs are external identifiers (EXID tags, GEDCOM 7.0).
 	// Links this record to external systems like FamilySearch, Ancestry, etc.
 	ExternalIDs []*ExternalID `json:",omitempty"`
+
+	// ExternalIDTags are the extension subtags of each EXID, index-aligned
+	// with ExternalIDs: ExternalIDTags[i] belongs to ExternalIDs[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	ExternalIDTags [][]*Tag `json:",omitempty"`
 
 	// Tags contains all raw tags for this source (for unknown/custom tags),
 	// a lossless read-side record per ADR 0003. While Record.Tags is non-empty
@@ -120,6 +142,18 @@ type SourceData struct {
 	// Events are the kinds of events the source records, one per DATA.EVEN
 	// substructure, in source order.
 	Events []*SourceDataEvent `json:",omitempty"`
+
+	// EventTags are the extension subtags of each EVEN, index-aligned
+	// with Events: EventTags[i] belongs to Events[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	EventTags [][]*Tag `json:",omitempty"`
+
+	// EventDateTags are the extension subtags of the DATE beneath each
+	// EVEN, index-aligned with Events: EventDateTags[i] belongs to
+	// Events[i].Date, at levels relative to that DATE line (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	// The encoder writes an entry only beneath a written DATE.
+	EventDateTags [][]*Tag `json:",omitempty"`
 
 	// Agency is the person, agency or entity responsible for the original
 	// data (DATA.AGNC).
@@ -215,6 +249,15 @@ type SourceCitationData struct {
 	// phrase-only date.
 	DatePhrase string `json:",omitempty"`
 
+	// DateTags are DATE's extension subtags (a leading underscore), each with
+	// its subordinate lines, at levels relative to the DATE line: it is level
+	// 0, so a direct subtag is level 1. The decoder fills it with copies of
+	// the raw lines, values as written, and the encoder writes it beneath a
+	// written DATE, after its TIME and PHRASE, only when the record is written
+	// from its entity (#1110). Only level-1 extension tags and their
+	// subordinates are written from it.
+	DateTags []*Tag `json:",omitempty"`
+
 	// Text holds the passages quoted from the source, one entry per DATA.TEXT
 	// line in document order. TEXT is repeatable ({0:M}) under a citation's
 	// DATA in every GEDCOM version, so a citation quoting two passages carries
@@ -292,11 +335,31 @@ type SourceCitation struct {
 	// ("1 SOUR", as Ancestry writes to carry an _APID). The encoder writes
 	// InlineText as the SOUR value only when SourceXRef is empty: if both are
 	// set, the pointer is written and InlineText is not. The citation's TEXT
-	// lines have no typed home and stay in Record.Tags only. GEDCOM 7.0 has
-	// no inline citation; converter.Convert promotes one to a SOUR record on
-	// upgrade, from Record.Tags, so a record with no Tags keeps its inline
-	// citation.
+	// lines are in Text. GEDCOM 7.0 has no inline citation; converter.Convert
+	// promotes one to a SOUR record on upgrade, from Record.Tags, so a record
+	// with no Tags keeps its inline citation.
 	InlineText string `json:",omitempty"`
+
+	// Text holds the passages quoted from the source by the citation's own
+	// TEXT lines (TEXT_FROM_SOURCE, outside DATA), one entry per TEXT in
+	// document order, each with its CONT continuations joined by "\n" and
+	// CONC continuations concatenated. GEDCOM 5.5 and 5.5.1 define this TEXT
+	// in the inline form of a citation, beside InlineText; a pointer citation
+	// quotes its passages in Data.Text instead. A pointer citation that
+	// carries a citation-level TEXT anyway, which does not conform, holds it
+	// here too, so it round-trips. GEDCOM 7.0 has only Data.Text, so the
+	// encoder writes Text after the SOUR line for 5.x output and an unknown
+	// version, and drops it for 7.0 output (#1112). converter.Convert moves
+	// each citation TEXT under DATA on upgrade, from Record.Tags; on a record
+	// with no Tags, as for InlineText, Text is not moved and is not written.
+	// TextTags is indexed in step with it.
+	Text []string `json:",omitempty"`
+
+	// TextTags holds the extension subtags of each TEXT in Text, index-aligned
+	// with it: TextTags[i] belongs to Text[i], at levels relative to its TEXT
+	// line (#1112); see "Index-aligned Tags" in the package documentation.
+	// The validator reports TextTags longer than Text as UNPAIRED_TEXT_TAGS.
+	TextTags [][]*Tag `json:",omitempty"`
 
 	// Page is the page or location within the source (e.g., "Page 42, Entry 103").
 	// CONT continuation lines are folded in on decode, joined with "\n"; CONC
@@ -328,6 +391,11 @@ type SourceCitation struct {
 	// them after EVEN's PHRASE and ROLE, only while Event is non-nil and only
 	// when the record is written from its entity.
 	EventTags []*Tag `json:",omitempty"`
+
+	// EventRoleTags are the extension subtags of the ROLE beneath EVEN, under
+	// the same rules as EventTags, at levels relative to ROLE (#1110). The
+	// encoder writes them beneath a written Event.Role, after its PHRASE.
+	EventRoleTags []*Tag `json:",omitempty"`
 
 	// Media are references to media objects attached to the citation (OBJE).
 	Media []*MediaLink `json:",omitempty"`

@@ -567,8 +567,8 @@ func TestUpgrade55DropsBareMediaRecordForms(t *testing.T) {
 	}
 	for _, xref := range []string{"@O1@", "@O2@", "@O3@"} {
 		media := converted.GetMediaObject(xref)
-		if media == nil || media.Form != "" || media.Title != "" {
-			t.Errorf("%s = %+v, want no Form and no Title", xref, media)
+		if media == nil || media.Form != "" || media.Title != "" || media.Blob != "" {
+			t.Errorf("%s = %+v, want no Form, Title or Blob", xref, media)
 		}
 		if !hasDropped(report, "MediaObject "+xref+" > FORM") || !hasDropped(report, "MediaObject "+xref+" > TITL") {
 			t.Errorf("%s FORM/TITL not reported as Dropped: %+v", xref, report.Dropped)
@@ -576,6 +576,29 @@ func TestUpgrade55DropsBareMediaRecordForms(t *testing.T) {
 	}
 	if n := len(report.Dropped); n != 7 { // FORM and TITL of each record, and the BLOB
 		t.Errorf("Dropped has %d notes, want 7: %+v", n, report.Dropped)
+	}
+}
+
+// TestUpgrade55DropsMediaEntityBlob: a record with no Tags is written from
+// its entity, so its 5.5-only Blob (#1112), which 7.0 has no form for, is
+// cleared with its BlobTags and reported, as the Tags path drops a BLOB.
+func TestUpgrade55DropsMediaEntityBlob(t *testing.T) {
+	doc := &gedcom.Document{
+		Header: &gedcom.Header{Version: gedcom.Version55},
+		Records: []*gedcom.Record{{Type: gedcom.RecordTypeMedia, XRef: "@O1@", Entity: &gedcom.MediaObject{
+			XRef: "@O1@", Files: []*gedcom.MediaFile{{FileRef: "photo.jpg"}},
+			Blob: "\nabc", BlobTags: []*gedcom.Tag{{Level: 1, Tag: "_X", Value: "y"}},
+		}}},
+	}
+	converted, report, err := Convert(doc, gedcom.Version70)
+	if err != nil {
+		t.Fatalf("Convert: %v", err)
+	}
+	if media := converted.GetMediaObject("@O1@"); media == nil || media.Blob != "" || media.BlobTags != nil {
+		t.Errorf("@O1@ = %+v, want no Blob and no BlobTags", media)
+	}
+	if !hasDropped(report, "MediaObject @O1@ > BLOB") || !hasDataLoss(report, "OBJE.BLOB structures", "@O1@") {
+		t.Errorf("BLOB not reported: Dropped %+v, DataLoss %+v", report.Dropped, report.DataLoss)
 	}
 }
 

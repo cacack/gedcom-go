@@ -14,83 +14,23 @@ var specKnownGaps = []specKnownGap{
 	// family link, an association, a place, an inline note, a media link and
 	// its file, an ordinance, CHAN and CREA, a source's DATA and REPO), plus
 	// a family's HUSB and WIFE and a file's FORM, which real exports fill
-	// (Legacy's and webtrees' _PREF, Ancestry's _MTYPE and _SIZE). The
-	// structures still listed fall in three groups, one entry per version
-	// each, and no file in testdata/ but the synthetic
-	// vendor-customtags-torture.ged writes an extension under any of them in
-	// a standard record.
-	//
-	// First, a structure whose payload its parent holds in a string field:
-	// a DATE, AGE, SDATE, TYPE, PEDI, STAT, ROLE or MEDI, a family event's
-	// spouse ages, an event's FAMC with its ADOP, a 5.x source's AUTH, PUBL
-	// and TITL, and a 5.5 NOTE pointer (NoteXRefs). A holder for each means
-	// a Tags field beside each such string.
+	// (Legacy's and webtrees' _PREF, Ancestry's _MTYPE and _SIZE), #1110
+	// gave a Tags field beside each payload a structure holds as a string (a
+	// DATE, AGE, SDATE, TYPE, PEDI, STAT, ROLE or MEDI, an event's spouse ages
+	// and FAMC with its ADOP, a source's TITL, AUTH and PUBL), and #1111 gave
+	// each structure whose type is comparable with == (an ALIA, REFN, EXID,
+	// TRAN, FONE, ROMN, MAP, CROP, CALN with its MEDI, a source's DATA.EVEN
+	// with its DATE) an index-aligned holder on its owner, and #1112 gave
+	// the two structures the typed model did not hold at all a field: a 5.x
+	// citation's TEXT and a 5.5 media record's BLOB. The structure still
+	// listed is a 5.5 NOTE pointer, an entry of an owner's NoteXRefs, whose
+	// holder would be a slice index-aligned with NoteXRefs on every owner of
+	// notes, and whose 5.5 SOUR subordinates have no typed home either; no
+	// file in testdata/ but the synthetic vendor-customtags-torture.ged
+	// writes an extension under one in a standard record.
 	{
-		check: checkExtension, version: "7.0", issue: "#1105",
-		paths: []string{
-			"FAM.ANUL.HUSB", "FAM.ANUL.WIFE", "FAM.ASSO.ROLE", "FAM.CHAN.DATE", "FAM.NO.DATE",
-			"INDI.ADOP.AGE", "INDI.ADOP.DATE", "INDI.ADOP.FAMC", "INDI.ADOP.FAMC.ADOP", "INDI.ADOP.SDATE",
-			"INDI.BAPL.STAT", "INDI.FAMC.PEDI", "INDI.FAMC.STAT", "INDI.NAME.TYPE", "SOUR.DATA.EVEN.DATE",
-			"SOUR.REPO.CALN.MEDI",
-		},
-	},
-	{
-		check: checkExtension, version: "5.5.1", issue: "#1105",
-		paths: []string{
-			"FAM.ANUL.HUSB", "FAM.ANUL.WIFE", "FAM.CHAN.DATE", "FAM.SLGS.STAT", "INDI.ADOP.FAMC",
-			"INDI.BAPL.STAT", "INDI.ENDL.STAT", "INDI.SLGC.STAT", "SOUR.AUTH", "SOUR.PUBL", "SOUR.TITL",
-		},
-	},
-	{
-		check: checkExtension, version: "5.5", issue: "#1105",
-		paths: []string{
-			"FAM.ANUL.HUSB", "FAM.ANUL.WIFE", "FAM.CHAN.DATE", "INDI.ADOP.FAMC", "INDI.ASSO.NOTE",
-			"SOUR.AUTH", "SOUR.PUBL", "SOUR.TITL",
-		},
-	},
-	// Second, a structure whose type is comparable with ==: Transliteration,
-	// NameVariation, PlaceTranslation, PlaceVariation, Coordinates,
-	// ExternalID, SharedNoteTranslation, CropRegion, Alias, RefNumber,
-	// MediaTranslation, SourceDataEvent and CallNumber. A slice field would
-	// end that, a breaking change (api-stability.md), so each holder must
-	// live on the owner, index-aligned as SourceCitationData.TextTags is.
-	{
-		check: checkExtension, version: "7.0", issue: "#1105",
-		paths: []string{
-			"FAM.ANUL.PLAC.EXID", "FAM.ANUL.PLAC.MAP", "FAM.ANUL.PLAC.TRAN", "FAM.NOTE.TRAN",
-			"FAM.OBJE.CROP", "FAM.REFN", "INDI.ALIA", "INDI.NAME.TRAN", "OBJE.FILE.TRAN", "SOUR.DATA.EVEN",
-			"SOUR.REPO.CALN",
-		},
-	},
-	{
-		check: checkExtension, version: "5.5.1", issue: "#1105",
-		paths: []string{
-			"FAM.ANUL.PLAC.FONE", "FAM.ANUL.PLAC.MAP", "FAM.ANUL.PLAC.ROMN", "FAM.REFN", "INDI.NAME.FONE",
-			"INDI.NAME.ROMN", "INDI.REFN", "NOTE.REFN", "OBJE.REFN", "REPO.REFN", "SOUR.DATA.EVEN",
-			"SOUR.REFN", "SOUR.REPO.CALN",
-		},
-	},
-	{
-		check: checkExtension, version: "5.5", issue: "#1105",
-		paths: []string{
-			"FAM.REFN", "INDI.REFN", "NOTE.REFN", "OBJE.REFN", "REPO.REFN", "SOUR.DATA.EVEN", "SOUR.REFN",
-			"SOUR.REPO.CALN",
-		},
-	},
-	// Third, a structure the typed model does not hold at all, so its
-	// whole subtree, not only the extension, survives only in Record.Tags: a
-	// 5.x citation's TEXT and a 5.5 media record's BLOB.
-	{
-		check: checkExtension, version: "5.5.1", issue: "#1105",
-		paths: []string{
-			"FAM.SOUR.TEXT",
-		},
-	},
-	{
-		check: checkExtension, version: "5.5", issue: "#1105",
-		paths: []string{
-			"FAM.SOUR.TEXT", "OBJE.BLOB",
-		},
+		check: checkExtension, version: "5.5", issue: "#1110",
+		paths: []string{"INDI.ASSO.NOTE"},
 	},
 	// Converted output fails the target grammar with no report entry. The
 	// messages are fragments of each validator error, values left out.

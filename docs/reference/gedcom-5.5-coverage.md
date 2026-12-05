@@ -181,11 +181,11 @@ specification PDFs, which is described in
 
 | Status | 5.5 | Share | 5.5.1 | Share | Meaning |
 |--------|------:|------:|------:|------:|---------|
-| typed | 945 | 94.7% | 1260 | 95.7% | Decoded into the typed model; reachable without walking `Record.Tags`. |
+| typed | 949 | 95.1% | 1263 | 96.0% | Decoded into the typed model; reachable without walking `Record.Tags`. |
 | partial | 0 | 0.0% | 0 | 0.0% | Reaches the typed model but is still reported as an unknown tag. |
-| raw (accepted) | 48 | 4.8% | 54 | 4.1% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
+| raw (accepted) | 47 | 4.7% | 53 | 4.0% | Raw tags only. The decoder reads this context and knows the tag, but has no typed field for it. |
 | raw (flagged) | 0 | 0.0% | 0 | 0.0% | Raw tags only. The decoder reads this context and reports the tag as unknown. |
-| raw (undiagnosed) | 5 | 0.5% | 2 | 0.2% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
+| raw (undiagnosed) | 2 | 0.2% | 0 | 0.0% | Raw tags only, and no unknown-tag diagnostic is emitted anywhere in this context, so the silence says nothing. |
 | **total** | **998** | 100.0% | **1316** | 100.0% | |
 
 ### By top-level structure
@@ -195,11 +195,11 @@ pairs under it reach the typed model.
 
 | Level 0 | 5.5 typed / total | 5.5.1 typed / total |
 |---------|----------------:|----------------:|
-| `FAM` | 223 / 254 | 295 / 324 |
+| `FAM` | 226 / 254 | 298 / 324 |
 | `HEAD` | 20 / 28 | 25 / 33 |
 | `INDI` | 621 / 625 | 843 / 855 |
 | `NOTE` | 8 / 9 | 8 / 9 |
-| `OBJE` | 8 / 12 | 12 / 13 |
+| `OBJE` | 9 / 12 | 12 / 13 |
 | `REPO` | 16 / 17 | 20 / 21 |
 | `SOUR` | 33 / 34 | 33 / 34 |
 | `SUBM` | 8 / 10 | 13 / 15 |
@@ -2126,7 +2126,7 @@ Measured at `OBJE.BLOB` in 5.5.
 
 | Tag | Structure | 5.5 | 5.5.1 | Cardinality |
 |-----|-----------|--------|--------|-------------|
-| `CONT` | `MULTIMEDIA_RECORD.OBJE.BLOB.CONT` | raw (undiagnosed) | — | `{1:M}` |
+| `CONT` | `MULTIMEDIA_RECORD.OBJE.BLOB.CONT` | typed | — | `{1:M}` |
 
 ### `MULTIMEDIA_RECORD.OBJE.FILE`
 
@@ -2351,7 +2351,7 @@ Measured at `FAM.SOUR` in 5.5, 5.5.1.
 | `OBJE` | `MULTIMEDIA_LINK.OBJE` | — | typed | `{0:M}` |
 | `OBJE` | `MULTIMEDIA_LINK.OBJE#2` | — | typed | `{0:M}` |
 | `QUAY` | `SOURCE_CITATION.SOUR#2.QUAY` | — | typed | `{0:1}` |
-| `TEXT` | `SOURCE_CITATION.SOUR#2.TEXT` | raw (accepted) | raw (accepted) | `{0:M}` |
+| `TEXT` | `SOURCE_CITATION.SOUR#2.TEXT` | typed | typed | `{0:M}` |
 
 ### `SOURCE_CITATION.SOUR#2.TEXT`
 
@@ -2359,8 +2359,8 @@ Measured at `FAM.SOUR.TEXT` in 5.5, 5.5.1.
 
 | Tag | Structure | 5.5 | 5.5.1 | Cardinality |
 |-----|-----------|--------|--------|-------------|
-| `CONC` | `SOURCE_CITATION.SOUR#2.TEXT.CONC` | raw (undiagnosed) | raw (undiagnosed) | `{0:M}` |
-| `CONT` | `SOURCE_CITATION.SOUR#2.TEXT.CONT` | raw (undiagnosed) | raw (undiagnosed) | `{0:M}` |
+| `CONC` | `SOURCE_CITATION.SOUR#2.TEXT.CONC` | typed | typed | `{0:M}` |
+| `CONT` | `SOURCE_CITATION.SOUR#2.TEXT.CONT` | typed | typed | `{0:M}` |
 
 ### `SOURCE_CITATION.SOUR.DATA`
 

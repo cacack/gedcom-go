@@ -3458,7 +3458,7 @@ func TestExternalIDsToTags(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tags := externalIDsToTags(tt.exids, tt.level, nil)
+			tags := externalIDsToTags(tt.exids, nil, tt.level, nil)
 
 			if len(tags) != tt.count {
 				t.Errorf("externalIDsToTags() returned %d tags, want %d", len(tags), tt.count)

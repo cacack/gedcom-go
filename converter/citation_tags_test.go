@@ -156,3 +156,30 @@ func TestConvertDropsVoidSpouseTags(t *testing.T) {
 		t.Errorf("converted @F1@ = %+v; want no husband or HusbandTags, and WifeTags kept", fam)
 	}
 }
+
+// TestConvertDropsVoidEventFamilyTags checks that a 7.0 to 5.5.1 conversion
+// that drops an event's @VOID@ FAMC drops its extension subtags and its
+// ADOP's with it, as it drops the raw line's subordinates. Record.Tags is
+// cleared, so the typed entity is what is pruned.
+// Ref: Issue #1110
+func TestConvertDropsVoidEventFamilyTags(t *testing.T) {
+	in := "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 ADOP\n2 FAMC @VOID@\n3 ADOP BOTH\n4 _XAB b\n3 _XFC f\n0 TRLR\n"
+	doc, err := decoder.Decode(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("Decode() error = %v", err)
+	}
+	for _, rec := range doc.Records {
+		rec.Tags = nil
+	}
+	got, _, err := converter.Convert(doc, gedcom.Version551)
+	if err != nil {
+		t.Fatalf("Convert() error = %v", err)
+	}
+	indi := got.GetIndividual("@I1@")
+	if indi == nil || len(indi.Events) != 1 {
+		t.Fatalf("converted @I1@ = %+v", indi)
+	}
+	if adop := indi.Events[0]; adop.FamilyXRef != "" || adop.FamilyXRefTags != nil || adop.AdoptedByTags != nil {
+		t.Errorf("converted ADOP = %+v; want no FamilyXRef, FamilyXRefTags or AdoptedByTags", adop)
+	}
+}
