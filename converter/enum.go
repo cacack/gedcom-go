@@ -250,13 +250,7 @@ func transformEnumerations(doc *gedcom.Document, target gedcom.Version, report *
 			AffectedRecords: t.dropped,
 		})
 	}
-	if len(t.unmapped) > 0 {
-		report.AddDataLoss(gedcom.DataLossItem{
-			Feature:         "Enumerated values",
-			Reason:          "No GEDCOM " + target.String() + " equivalent; value left unchanged and not valid " + target.String(),
-			AffectedRecords: t.unmapped,
-		})
-	}
+	t.reportUnmappedLoss()
 }
 
 // enumTranslator carries one transformEnumerations pass.
@@ -477,6 +471,59 @@ func (t *enumTranslator) addUnmapped(where, value, xref, reason string, invalid 
 		t.unmappedSeen[xref] = true
 		t.unmapped = append(t.unmapped, xref)
 	}
+}
+
+// reportUnmappedLoss reports the records holding a value with no target
+// equivalent, if any, as one data loss item.
+func (t *enumTranslator) reportUnmappedLoss() {
+	if len(t.unmapped) > 0 {
+		t.report.AddDataLoss(gedcom.DataLossItem{
+			Feature:         "Enumerated values",
+			Reason:          "No GEDCOM " + t.target.String() + " equivalent; value left unchanged and not valid " + t.target.String(),
+			AffectedRecords: t.unmapped,
+		})
+	}
+}
+
+// reportOrdinanceStatuses55To551 reports, on a 5.5 -> 5.5.1 upgrade, each LDS
+// ordinance STAT value that 5.5.1 does not define for its ordinance (#1091):
+// 5.5's CLEARED and QUALIFIED, which 5.5.1 removed, and INFANT under CONL.
+// The two versions spell their statuses alike, so nothing is translated; as
+// transformEnumerations does for a value with no target equivalent, each is
+// kept, a Preserved note and, once per conversion, data loss naming its
+// records. A value 5.5 does not define for the ordinance either is a
+// Preserved note only. A record with no Tags has its entity's ordinances
+// read instead.
+func reportOrdinanceStatuses55To551(doc *gedcom.Document, report *gedcom.ConversionReport) {
+	t := &enumTranslator{target: gedcom.Version551, report: report}
+	check := func(record *gedcom.Record, ordinance, value string) {
+		statuses := v5OrdinanceStatuses[gedcom.Version551][ordinance]
+		if statuses == nil || value == "" || statuses[value] {
+			return
+		}
+		t.reportUnmapped(BuildNestedPath(string(record.Type), record.XRef, ordinance, "STAT"), "STAT", value, record.XRef,
+			!v5OrdinanceStatuses[gedcom.Version55][ordinance][value])
+	}
+	for _, record := range doc.Records {
+		if record == nil || isExtension(string(record.Type)) {
+			continue
+		}
+		if len(record.Tags) == 0 {
+			_, _, ordinances := entityFacts(record.Entity)
+			for _, o := range ordinances {
+				if o != nil {
+					check(record, string(o.Type), o.Status)
+				}
+			}
+			continue
+		}
+		for i, tag := range record.Tags {
+			if tag != nil && tag.Level == 2 && tag.Tag == "STAT" {
+				check(record, ordinanceAbove(record.Tags, i), tag.Value)
+			}
+		}
+	}
+	t.reportUnmappedLoss()
 }
 
 // subordinatePhrase returns the PHRASE directly beneath tags[i], or nil.

@@ -231,11 +231,22 @@ func convert55To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 	return opts.runSteps(
 		func() { transformHeader(doc, gedcom.Version551, report) },
 		func() { synthesizePedigrees(doc, report, gedcom.Version551) },
+		// Before dropForeignStructures, which would drop the 5.5 FORM and
+		// TITL these move under a FILE.
+		func() { nestInlineMediaForms(doc, report) },
+		func() { nestMediaRecordForms(doc, report, gedcom.Version551) },
+		// After the nesting, so each FORM is mapped where it ends up.
+		func() { transformMediaTypes(doc, gedcom.Version551, report) },
+		func() { reportOrdinanceStatuses55To551(doc, report) },
+		// Last, so only what no pass above mapped into a 5.5.1 form is dropped.
+		func() { dropForeignStructures(doc, foreign55To551, report, gedcom.Version551) },
+		// After it, so a structure it removed is not reported as incomplete.
+		func() { reportMissingRequired(doc, report, gedcom.Version551) },
 		func() { opts.reportPreservedTags(doc, report) },
 		func() {
 			report.AddTransformation(gedcom.Transformation{
 				Type:        "VERSION_UPGRADE",
-				Description: "Upgraded from GEDCOM 5.5 to 5.5.1 (backward compatible)",
+				Description: "Upgraded from GEDCOM 5.5 to 5.5.1",
 				Count:       1,
 			})
 		},
@@ -262,7 +273,7 @@ func convert55To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		// against final ones, and before the media type translation, so its FORM
 		// is translated with every other record's.
 		func() { promoteInlineMediaLinks(doc, report) },
-		func() { nestMediaRecordForms(doc, report) },
+		func() { nestMediaRecordForms(doc, report, gedcom.Version70) },
 		// After text consolidation and XRef normalization, like the media
 		// promotion, and before dropForeignStructures, which would otherwise
 		// drop the citation's TEXT.
@@ -288,6 +299,7 @@ func convert55To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		func() { dropForeignStructures(doc, foreign55To70, report, gedcom.Version70) },
 		// After it, so a structure it removed is not reported as missing a TYPE.
 		func() { reportMissingTypes(doc, report) },
+		func() { reportMissingRequired(doc, report, gedcom.Version70) },
 		func() { opts.reportPreservedTags(doc, report) },
 		func() {
 			report.AddTransformation(gedcom.Transformation{
@@ -336,7 +348,7 @@ func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		// is translated with every other record's.
 		func() { promoteInlineMediaLinks(doc, report) },
 		// A 5.5.1 file can carry the 5.5 OBJE record layout too (#1045).
-		func() { nestMediaRecordForms(doc, report) },
+		func() { nestMediaRecordForms(doc, report, gedcom.Version70) },
 		// After text consolidation and XRef normalization, like the media
 		// promotion, and before dropForeignStructures, which would otherwise
 		// drop the citation's TEXT.

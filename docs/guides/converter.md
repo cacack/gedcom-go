@@ -120,9 +120,14 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 
 | Transformation | Type | Description |
 |---------------|------|-------------|
-| Header update | `VERSION_UPGRADE` | Backward compatible upgrade |
+| Header update | `VERSION_UPGRADE` | Header version updated to 5.5.1 |
 | Vendor `_FREL`/`_MREL` | `PEDIGREE_FROM_VENDOR_TAG` | As for the upgrade to 7.0, with the `PEDI` value in lower case (`adopted`) |
 | GEDC.FORM | `GEDC_FORM_ADDED` | `2 FORM LINEAGE-LINKED` added under `GEDC` when missing |
+| Inline multimedia links | -- | 5.5 gives a link's `FORM` beside its `FILE`, 5.5.1 beneath it: the `FORM` moves under the link's first `FILE`, a `Normalized` note per link; the link's `TITL` stays |
+| 5.5 `OBJE` records | -- | As for the upgrade to 7.0: a record's level-1 `FORM` and `TITL` move under its first `FILE`, and a record with no `FILE` is left to the version-foreign row |
+| Media types | `MEDIA_TYPE_MAPPED` | The 5.5 formats 5.5.1 respells become its spelling (`jpeg` -> `jpg`, `tiff` -> `tif`), a `Normalized` note each |
+| LDS ordinance `STAT` | -- | 5.5.1 removed 5.5's `CLEARED` and `QUALIFIED` and `CONL`'s `INFANT`; such a value is kept, a `Preserved` note and `Enumerated values` data loss |
+| Version-foreign structures | `FOREIGN_STRUCTURES_DROPPED` | See [Version-foreign structures](#version-foreign-structures) |
 
 ### Downgrade from GEDCOM 7.0
 
@@ -153,7 +158,7 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 
 ### Version-foreign structures
 
-Between 7.0 and either 5.x version, after every mapping above, the converter removes each
+Between 7.0 and either 5.x version, and from 5.5 to 5.5.1, after every mapping above, the converter removes each
 structure the source version defines and the target does not, with its
 subordinate lines, from the header and every record's `Tags`: 7.0's `SDATE`,
 `INIL`, `CROP`, `FAM.FACT`, `ASSO` under an event or a family, `TIME` on an
@@ -164,7 +169,12 @@ family record's `RESN` (5.5 has `RESN` on the individual record only), event
 `EMAIL`/`FAX`/`WWW`/`RELI`, and `PLAC.MAP`; to 5.5.1 also a multimedia
 pointer's `TITL`, since 5.5.1 gives `TITL` to an inline link only. On an upgrade, 5.5.1's and 5.5's
 `HEAD.FILE`; from 5.5 also a family event's `AGE`, `PLAC.SOUR`, `ASSO.TYPE`
-and an `OBJE` record's `BLOB`, `FORM` and `TITL`.
+and an `OBJE` record's `BLOB`, `FORM` and `TITL`, and to 7.0 the `SOUR`
+beneath a note pointer, which becomes an `SNOTE` that has no substructures.
+From 5.5 to 5.5.1, the same family event `AGE`, `PLAC.SOUR`, `ASSO.TYPE`
+and `OBJE` record `BLOB`, `FORM` and `TITL`, plus a record's chained `OBJE`,
+an inline link's `NOTE` and every note's `SOUR`
+([#1091](https://github.com/cacack/gedcom-go/issues/1091)).
 Each is a `Dropped` note at its full path (`Family @F1@ > MARR > SDATE`), and
 each parent.tag pair one data loss entry (`MARR.SDATE structures`) naming the
 records it was dropped from.
@@ -174,6 +184,10 @@ and a family's `EVEN` and `FACT`; 5.x does not. On an upgrade, each one
 with no `TYPE` is kept as written, since nothing in the source says what the
 `TYPE` would be, and is a `Preserved` note at the path its `TYPE` belongs
 (`Individual @I1@ > IDNO > TYPE`): the output is not valid 7.0 there.
+Likewise, from 5.5 to 5.5.1 or 7.0, a `REPO` record with no `NAME`, an
+`OBJE` record with no `FILE` (a 5.5 record embeds a `BLOB` instead) and an
+LDS ordinance's `STAT` with no `DATE` are kept and each is a `Preserved` note
+at the missing structure's path (`Repository @R1@ > NAME`).
 
 What counts as foreign is generated from the vendored specification files
 (`testdata/spec/*/substructures.tsv`) into `converter/structures_gen.go` by

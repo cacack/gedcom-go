@@ -1366,3 +1366,33 @@ var foreignStructuresIn70To55 = map[structureTriple]bool{
 // foreignStructuresIn55To70 are the 5.5 structures with no GEDCOM 7.0 form under
 // some parents of their superstructure only, by superstructure and parent.
 var foreignStructuresIn55To70 = map[structureTriple]bool{}
+
+// foreignStructures55To551 are the 5.5 structures with no GEDCOM 5.5.1 form, by the 5.5
+// superstructure they appear under.
+var foreignStructures55To551 = map[structurePair]bool{
+	{"ASSOCIATION_STRUCTURE.ASSO", "TYPE"}: true,
+	{"FAMILY_EVENT_STRUCTURE.ANUL", "AGE"}: true,
+	{"FAMILY_EVENT_STRUCTURE.CENS", "AGE"}: true,
+	{"FAMILY_EVENT_STRUCTURE.DIV", "AGE"}:  true,
+	{"FAMILY_EVENT_STRUCTURE.DIVF", "AGE"}: true,
+	{"FAMILY_EVENT_STRUCTURE.ENGA", "AGE"}: true,
+	{"FAMILY_EVENT_STRUCTURE.EVEN", "AGE"}: true,
+	{"FAMILY_EVENT_STRUCTURE.MARB", "AGE"}: true,
+	{"FAMILY_EVENT_STRUCTURE.MARC", "AGE"}: true,
+	{"FAMILY_EVENT_STRUCTURE.MARL", "AGE"}: true,
+	{"FAMILY_EVENT_STRUCTURE.MARR", "AGE"}: true,
+	{"FAMILY_EVENT_STRUCTURE.MARS", "AGE"}: true,
+	{"MULTIMEDIA_LINK.OBJE#2", "FORM"}:     true,
+	{"MULTIMEDIA_LINK.OBJE#2", "NOTE"}:     true,
+	{"MULTIMEDIA_RECORD.OBJE", "BLOB"}:     true,
+	{"MULTIMEDIA_RECORD.OBJE", "FORM"}:     true,
+	{"MULTIMEDIA_RECORD.OBJE", "OBJE"}:     true,
+	{"MULTIMEDIA_RECORD.OBJE", "TITL"}:     true,
+	{"NOTE_STRUCTURE.NOTE", "SOUR"}:        true,
+	{"NOTE_STRUCTURE.NOTE#2", "SOUR"}:      true,
+	{"PLACE_STRUCTURE.PLAC", "SOUR"}:       true,
+}
+
+// foreignStructuresIn55To551 are the 5.5 structures with no GEDCOM 5.5.1 form under
+// some parents of their superstructure only, by superstructure and parent.
+var foreignStructuresIn55To551 = map[structureTriple]bool{}

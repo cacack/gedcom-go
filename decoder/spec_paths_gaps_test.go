@@ -35,23 +35,6 @@ var specKnownGaps = []specKnownGap{
 	// Converted output fails the target grammar with no report entry. The
 	// messages are fragments of each validator error, values left out.
 	{
-		check: checkConvert, version: "5.5", target: "5.5.1", issue: "#1091",
-		messages: []string{
-			"AGE is not permitted under", "BLOB is a GEDCOM 5.5", "FILE requires a FORM",
-			"FORM is not permitted under", "NOTE is not permitted under", "OBJE is not permitted under",
-			"OBJE requires a FILE", "REPO requires a NAME", "SOUR is not permitted under",
-			"STAT requires a DATE", `STAT value "`, "TITL is not permitted under",
-			"TYPE is not permitted under",
-		},
-	},
-	{
-		check: checkConvert, version: "5.5", target: "7.0", issue: "#1091",
-		messages: []string{
-			"OBJE requires a FILE", "REPO requires a NAME", "SOUR is not permitted under",
-			"STAT requires a DATE",
-		},
-	},
-	{
 		check: checkConvert, version: "5.5.1", target: "5.5", issue: "#1092",
 		messages: []string{
 			"ADR3 is a GEDCOM 5.5.1", "ASSO requires a TYPE", "CHAN is not permitted under",
