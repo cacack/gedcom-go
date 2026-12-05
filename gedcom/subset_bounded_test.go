@@ -462,3 +462,102 @@ func TestBoundedSubset_ExtensionPointerDropsBlock(t *testing.T) {
 		t.Errorf("child extensions = %+v, want only _XYZ", fam.ChildExtensions)
 	}
 }
+
+// TestBoundedSubset_SubstructurePointerDropsBlock checks that an extension
+// block naming an individual outside the result is removed, with its
+// subordinates, from the Tags of each substructure that holds one, as from
+// Record.Tags, that the blocks beside it stay, and that a dropped spouse's
+// extension subtags go with it.
+// Ref: Issue #1105
+func TestBoundedSubset_SubstructurePointerDropsBlock(t *testing.T) {
+	const src = `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Ann /Example/
+2 _SHAR @I9@
+3 ROLE Witness
+2 _XYZ keep
+1 BIRT
+2 PLAC Town
+3 _SHAR @I9@
+3 _XYZ keep
+1 FAMS @F1@
+2 _SHAR @I9@
+2 _XYZ keep
+1 NOTE Inline
+2 _SHAR @I9@
+2 _XYZ keep
+1 OBJE
+2 FILE a.jpg
+3 FORM jpg
+3 _SHAR @I9@
+3 _XYZ keep
+2 _SHAR @I9@
+2 _XYZ keep
+1 BAPL
+2 _SHAR @I9@
+2 _XYZ keep
+1 CHAN
+2 DATE 1 JAN 2020
+2 _SHAR @I9@
+2 _XYZ keep
+1 SOUR @S1@
+0 @I9@ INDI
+0 @S1@ SOUR
+1 DATA
+2 _SHAR @I9@
+2 _XYZ keep
+1 REPO @R1@
+2 _SHAR @I9@
+2 _XYZ keep
+0 @R1@ REPO
+1 NAME Archive
+0 @F1@ FAM
+1 HUSB @I1@
+2 _PREF Y
+1 WIFE @I9@
+2 _PREF N
+0 TRLR
+`
+	doc, err := decoder.Decode(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, _, err := doc.BoundedSubset([]string{"@I1@"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSelfContained(t, sub)
+	onlyXYZ := func(tags []*gedcom.Tag) bool {
+		return len(tags) == 1 && tags[0].Level == 1 && tags[0].Tag == "_XYZ" && tags[0].Value == "keep"
+	}
+	indi := sub.GetIndividual("@I1@")
+	source := sub.GetSource("@S1@")
+	for _, c := range []struct {
+		name string
+		tags []*gedcom.Tag
+	}{
+		{"name", indi.Names[0].Tags},
+		{"place", indi.Events[0].PlaceDetail.Tags},
+		{"spouse link", indi.SpouseInFamilies[0].Tags},
+		{"inline note", indi.InlineNoteDetails[0].Tags},
+		{"media link", indi.Media[0].Tags},
+		{"media file", indi.Media[0].Files[0].Tags},
+		{"ordinance", indi.LDSOrdinances[0].Tags},
+		{"CHAN", indi.ChangeDate.Tags},
+		{"source DATA", source.Data.Tags},
+		{"REPO link", source.RepositoryLinks[0].Tags},
+	} {
+		if !onlyXYZ(c.tags) {
+			t.Errorf("%s Tags = %+v, want only _XYZ", c.name, c.tags)
+		}
+	}
+	// The dropped WIFE goes with its _PREF; the kept HUSB keeps its own.
+	fam := sub.GetFamily("@F1@")
+	if fam.Wife != "" || fam.WifeTags != nil || len(fam.HusbandTags) != 1 {
+		t.Errorf("family Wife = %q, WifeTags = %+v, HusbandTags = %+v; want the wife's gone and the husband's kept",
+			fam.Wife, fam.WifeTags, fam.HusbandTags)
+	}
+}

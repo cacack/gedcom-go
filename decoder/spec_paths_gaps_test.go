@@ -7,49 +7,89 @@ package decoder_test
 
 var specKnownGaps = []specKnownGap{
 	// An extension child of a typed structure is lost when the record is
-	// written from its entity: each structure listed has no field that holds
-	// its extension subtags yet, so they survive only in Record.Tags. #1081
-	// gave one to a citation's EVEN (SourceCitation.EventTags), TEXT
-	// (SourceCitationData.TextTags, Source.TextTags) and ADDR (the owner's
-	// AddressTags); the rest stay listed here under it.
+	// written from its entity (Record.Tags cleared) where the structure has no
+	// field for its extension subtags, so they survive only in Record.Tags.
+	// #1081 gave a citation's EVEN, a TEXT and an ADDR one, and #1105 gave
+	// every substructure type that is not comparable its own Tags (a name, a
+	// family link, an association, a place, an inline note, a media link and
+	// its file, an ordinance, CHAN and CREA, a source's DATA and REPO), plus
+	// a family's HUSB and WIFE and a file's FORM, which real exports fill
+	// (Legacy's and webtrees' _PREF, Ancestry's _MTYPE and _SIZE). The
+	// structures still listed fall in three groups, one entry per version
+	// each, and no file in testdata/ but the synthetic
+	// vendor-customtags-torture.ged writes an extension under any of them in
+	// a standard record.
+	//
+	// First, a structure whose payload its parent holds in a string field:
+	// a DATE, AGE, SDATE, TYPE, PEDI, STAT, ROLE or MEDI, a family event's
+	// spouse ages, an event's FAMC with its ADOP, a 5.x source's AUTH, PUBL
+	// and TITL, and a 5.5 NOTE pointer (NoteXRefs). A holder for each means
+	// a Tags field beside each such string.
 	{
-		check: checkExtension, version: "7.0", issue: "#1081",
+		check: checkExtension, version: "7.0", issue: "#1105",
 		paths: []string{
-			"FAM.ANUL.HUSB", "FAM.ANUL.PLAC.EXID", "FAM.ANUL.PLAC.MAP", "FAM.ANUL.PLAC.TRAN",
-			"FAM.ANUL.WIFE", "FAM.ASSO.ROLE", "FAM.CHAN", "FAM.CHAN.DATE", "FAM.CREA", "FAM.HUSB",
-			"FAM.NO.DATE", "FAM.NOTE.TRAN", "FAM.OBJE.CROP", "FAM.REFN", "FAM.SLGS", "FAM.WIFE",
-			"INDI.ADOP.AGE", "INDI.ADOP.ASSO", "INDI.ADOP.DATE", "INDI.ADOP.FAMC",
-			"INDI.ADOP.FAMC.ADOP", "INDI.ADOP.NOTE", "INDI.ADOP.OBJE", "INDI.ADOP.PLAC",
-			"INDI.ADOP.SDATE", "INDI.ALIA", "INDI.BAPL", "INDI.BAPL.STAT", "INDI.CONL", "INDI.ENDL",
-			"INDI.FAMC", "INDI.FAMC.PEDI", "INDI.FAMC.STAT", "INDI.FAMS", "INDI.INIL", "INDI.NAME",
-			"INDI.NAME.TRAN", "INDI.NAME.TYPE", "INDI.SLGC", "OBJE.FILE", "OBJE.FILE.FORM",
-			"OBJE.FILE.TRAN", "SOUR.DATA", "SOUR.DATA.EVEN", "SOUR.DATA.EVEN.DATE", "SOUR.REPO",
-			"SOUR.REPO.CALN", "SOUR.REPO.CALN.MEDI",
+			"FAM.ANUL.HUSB", "FAM.ANUL.WIFE", "FAM.ASSO.ROLE", "FAM.CHAN.DATE", "FAM.NO.DATE",
+			"INDI.ADOP.AGE", "INDI.ADOP.DATE", "INDI.ADOP.FAMC", "INDI.ADOP.FAMC.ADOP", "INDI.ADOP.SDATE",
+			"INDI.BAPL.STAT", "INDI.FAMC.PEDI", "INDI.FAMC.STAT", "INDI.NAME.TYPE", "SOUR.DATA.EVEN.DATE",
+			"SOUR.REPO.CALN.MEDI",
 		},
 	},
 	{
-		check: checkExtension, version: "5.5.1", issue: "#1081",
+		check: checkExtension, version: "5.5.1", issue: "#1105",
 		paths: []string{
-			"FAM.ANUL.HUSB", "FAM.ANUL.OBJE", "FAM.ANUL.PLAC", "FAM.ANUL.PLAC.FONE",
-			"FAM.ANUL.PLAC.MAP", "FAM.ANUL.PLAC.ROMN", "FAM.ANUL.WIFE", "FAM.CHAN", "FAM.CHAN.DATE",
-			"FAM.OBJE.FILE", "FAM.OBJE.FILE.FORM", "FAM.REFN", "FAM.SLGS", "FAM.SLGS.STAT",
-			"FAM.SOUR.TEXT", "INDI.ADOP.FAMC", "INDI.ASSO", "INDI.ASSO.NOTE", "INDI.BAPL",
-			"INDI.BAPL.STAT", "INDI.CONL", "INDI.ENDL", "INDI.ENDL.STAT", "INDI.FAMC", "INDI.FAMS",
-			"INDI.NAME", "INDI.NAME.FONE", "INDI.NAME.ROMN", "INDI.REFN", "INDI.SLGC", "INDI.SLGC.STAT",
-			"NOTE.REFN", "OBJE.FILE", "OBJE.FILE.FORM", "OBJE.REFN", "REPO.REFN", "SOUR.AUTH",
-			"SOUR.DATA", "SOUR.DATA.EVEN", "SOUR.PUBL", "SOUR.REFN", "SOUR.REPO", "SOUR.REPO.CALN",
-			"SOUR.TITL",
+			"FAM.ANUL.HUSB", "FAM.ANUL.WIFE", "FAM.CHAN.DATE", "FAM.SLGS.STAT", "INDI.ADOP.FAMC",
+			"INDI.BAPL.STAT", "INDI.ENDL.STAT", "INDI.SLGC.STAT", "SOUR.AUTH", "SOUR.PUBL", "SOUR.TITL",
 		},
 	},
 	{
-		check: checkExtension, version: "5.5", issue: "#1081",
+		check: checkExtension, version: "5.5", issue: "#1105",
 		paths: []string{
-			"FAM.ANUL.HUSB", "FAM.ANUL.OBJE", "FAM.ANUL.PLAC", "FAM.ANUL.WIFE", "FAM.CHAN",
-			"FAM.CHAN.DATE", "FAM.REFN", "FAM.SLGS", "FAM.SOUR.TEXT", "INDI.ADOP.FAMC", "INDI.ASSO",
-			"INDI.ASSO.NOTE", "INDI.BAPL", "INDI.CONL", "INDI.ENDL", "INDI.FAMC", "INDI.FAMS",
-			"INDI.NAME", "INDI.REFN", "INDI.SLGC", "NOTE.REFN", "OBJE.BLOB", "OBJE.REFN", "REPO.REFN",
-			"SOUR.AUTH", "SOUR.DATA", "SOUR.DATA.EVEN", "SOUR.PUBL", "SOUR.REFN", "SOUR.REPO",
-			"SOUR.REPO.CALN", "SOUR.TITL",
+			"FAM.ANUL.HUSB", "FAM.ANUL.WIFE", "FAM.CHAN.DATE", "INDI.ADOP.FAMC", "INDI.ASSO.NOTE",
+			"SOUR.AUTH", "SOUR.PUBL", "SOUR.TITL",
+		},
+	},
+	// Second, a structure whose type is comparable with ==: Transliteration,
+	// NameVariation, PlaceTranslation, PlaceVariation, Coordinates,
+	// ExternalID, SharedNoteTranslation, CropRegion, Alias, RefNumber,
+	// MediaTranslation, SourceDataEvent and CallNumber. A slice field would
+	// end that, a breaking change (api-stability.md), so each holder must
+	// live on the owner, index-aligned as SourceCitationData.TextTags is.
+	{
+		check: checkExtension, version: "7.0", issue: "#1105",
+		paths: []string{
+			"FAM.ANUL.PLAC.EXID", "FAM.ANUL.PLAC.MAP", "FAM.ANUL.PLAC.TRAN", "FAM.NOTE.TRAN",
+			"FAM.OBJE.CROP", "FAM.REFN", "INDI.ALIA", "INDI.NAME.TRAN", "OBJE.FILE.TRAN", "SOUR.DATA.EVEN",
+			"SOUR.REPO.CALN",
+		},
+	},
+	{
+		check: checkExtension, version: "5.5.1", issue: "#1105",
+		paths: []string{
+			"FAM.ANUL.PLAC.FONE", "FAM.ANUL.PLAC.MAP", "FAM.ANUL.PLAC.ROMN", "FAM.REFN", "INDI.NAME.FONE",
+			"INDI.NAME.ROMN", "INDI.REFN", "NOTE.REFN", "OBJE.REFN", "REPO.REFN", "SOUR.DATA.EVEN",
+			"SOUR.REFN", "SOUR.REPO.CALN",
+		},
+	},
+	{
+		check: checkExtension, version: "5.5", issue: "#1105",
+		paths: []string{
+			"FAM.REFN", "INDI.REFN", "NOTE.REFN", "OBJE.REFN", "REPO.REFN", "SOUR.DATA.EVEN", "SOUR.REFN",
+			"SOUR.REPO.CALN",
+		},
+	},
+	// Third, a structure the typed model does not hold at all, so its
+	// whole subtree, not only the extension, survives only in Record.Tags: a
+	// 5.x citation's TEXT and a 5.5 media record's BLOB.
+	{
+		check: checkExtension, version: "5.5.1", issue: "#1105",
+		paths: []string{
+			"FAM.SOUR.TEXT",
+		},
+	},
+	{
+		check: checkExtension, version: "5.5", issue: "#1105",
+		paths: []string{
+			"FAM.SOUR.TEXT", "OBJE.BLOB",
 		},
 	},
 	// Converted output fails the target grammar with no report entry. The

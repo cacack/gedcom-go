@@ -21,4 +21,13 @@ type ChangeDate struct {
 	// describes InlineNotes[i]. Keep the two slices in step when adding or
 	// removing a note.
 	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
+	// Tags are the extension subtags (a leading underscore) of the CHAN or
+	// CREA line, each with its subordinate lines, at levels relative to that
+	// line: it is level 0, so a direct subtag is level 1. The decoder fills it
+	// with copies of the raw lines, values as written, and the encoder writes
+	// it after the typed lines, only when the record is written from its
+	// entity. Only level-1 extension tags and their subordinates are written
+	// from it.
+	Tags []*Tag `json:",omitempty"`
 }

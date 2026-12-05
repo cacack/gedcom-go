@@ -1,6 +1,11 @@
 package gedcom
 
 // Source represents a source of genealogical information.
+//
+// Title, Author, Publication, Abbreviation, Text and each UIDs entry are
+// free text and may contain "\n", where the file continued the value on a
+// CONT line; see "Multi-line Text" in the package documentation and
+// FEATURES.md.
 type Source struct {
 	// XRef is the cross-reference identifier for this source
 	XRef string `json:",omitempty"`
@@ -107,6 +112,10 @@ func (s *Source) AllNotes(doc *Document) []string {
 // source records, the agency responsible for the original data, and notes
 // about the data. It has the same shape in GEDCOM 5.5, 5.5.1 and 7.0 (7.0 adds
 // SNOTE, which lands in NoteXRefs like a NOTE pointer).
+//
+// Agency is free text and may contain "\n", where the file continued the
+// value on a CONT line; see "Multi-line Text" in the package documentation
+// and FEATURES.md.
 type SourceData struct {
 	// Events are the kinds of events the source records, one per DATA.EVEN
 	// substructure, in source order.
@@ -127,10 +136,22 @@ type SourceData struct {
 	// describes InlineNotes[i]. Keep the two slices in step when adding or
 	// removing a note.
 	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
+	// Tags are DATA's extension subtags (a leading underscore), each with its
+	// subordinate lines, at levels relative to the DATA line: it is level 0, so
+	// a direct subtag is level 1. The decoder fills it with copies of the raw
+	// lines, values as written, and the encoder writes it after DATA's typed
+	// lines, only when the record is written from its entity. Only level-1
+	// extension tags and their subordinates are written from it.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // SourceDataEvent is one DATA.EVEN substructure of a source record: a set of
 // event types the source records, with the period and place it covers.
+//
+// DatePhrase is free text and may contain "\n", where the file continued the
+// value on a CONT line; see "Multi-line Text" in the package documentation
+// and FEATURES.md.
 type SourceDataEvent struct {
 	// Types is the EVEN payload as written: a comma-separated list of event
 	// tags such as "BIRT, DEAT, MARR".
@@ -152,6 +173,10 @@ type SourceDataEvent struct {
 // SourceCitationEvent is the EVEN substructure of a source citation: the type
 // of event the cited source records, and the role the citing record's subject
 // played in it.
+//
+// Phrase and RolePhrase are free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type SourceCitationEvent struct {
 	// Type is the EVEN payload: the event type cited from, e.g. "BIRT".
 	Type string `json:",omitempty"`
@@ -173,6 +198,10 @@ type SourceCitationEvent struct {
 var _ = map[SourceCitationEvent]struct{}{}
 
 // SourceCitationData represents extracted text and date from a source citation.
+//
+// DatePhrase is free text and may contain "\n", where the file continued the
+// value on a CONT line; see "Multi-line Text" in the package documentation
+// and FEATURES.md.
 type SourceCitationData struct {
 	// Date is the date extracted from the source
 	Date string `json:",omitempty"`
@@ -211,8 +240,10 @@ type SourceCitationData struct {
 	// 1. It is nil when no TEXT has any; otherwise an entry is nil, or absent
 	// past the end, for a TEXT without them, and an entry past the end of
 	// Text is not written. Keep the two slices in step when adding or
-	// removing a passage. They are kept here, not on SourceText, so that
-	// SourceText stays comparable. The encoder writes them after the TEXT's
+	// removing a passage; the validator reports TextTags longer than Text as
+	// UNPAIRED_TEXT_TAGS, but cannot see a reorder, or an edit that keeps the
+	// lengths equal, that pairs them wrongly. They are kept here, not on
+	// SourceText, so that SourceText stays comparable. The encoder writes them after the TEXT's
 	// MIME and LANG, only when the record is written from its entity.
 	TextTags [][]*Tag `json:",omitempty"`
 }
@@ -220,6 +251,10 @@ type SourceCitationData struct {
 // SourceText is one TEXT substructure of a source citation's DATA block: a
 // verbatim passage copied from the source, with the optional GEDCOM 7.0 MIME
 // and LANG qualifiers that describe it.
+//
+// Value is free text and may contain "\n", where the file continued the
+// value on a CONT line; see "Multi-line Text" in the package documentation
+// and FEATURES.md.
 type SourceText struct {
 	// Value is the passage (the TEXT tag payload). Multi-line text carried by
 	// CONT continuation lines is folded in on decode, joined with "\n"; CONC
@@ -240,6 +275,10 @@ type SourceText struct {
 var _ = map[SourceText]struct{}{}
 
 // SourceCitation represents a citation of a source with location and quality information.
+//
+// InlineText and Page are free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type SourceCitation struct {
 	// SourceXRef is the cross-reference to the source record (e.g., "@S1@").
 	// It is empty for an inline citation (see InlineText).

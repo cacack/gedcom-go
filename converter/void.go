@@ -180,6 +180,7 @@ func (p *voidPruner) individual(i *gedcom.Individual) {
 			n.NoteXRefs = p.strings(n.NoteXRefs)
 			p.inlineNoteDetails(n.InlineNoteDetails)
 			n.SourceCitations = p.citations(n.SourceCitations)
+			n.Tags = p.tags(n.Tags)
 		}
 	}
 	i.NoteXRefs = p.strings(i.NoteXRefs)
@@ -211,8 +212,18 @@ func (p *voidPruner) family(f *gedcom.Family) {
 	if f == nil {
 		return
 	}
+	// A void spouse goes with its extension subtags, as its raw line goes
+	// with its subordinates.
+	if isVoid(f.Husband) {
+		f.HusbandTags = nil
+	}
+	if isVoid(f.Wife) {
+		f.WifeTags = nil
+	}
 	p.clear(&f.Husband)
 	p.clear(&f.Wife)
+	f.HusbandTags = p.tags(f.HusbandTags)
+	f.WifeTags = p.tags(f.WifeTags)
 	f.Children = p.strings(f.Children)
 	f.ChildLinks = deleteVoid(p, f.ChildLinks, func(l gedcom.ChildLink) string { return l.XRef })
 	f.ChildExtensions = deleteVoid(p, f.ChildExtensions, func(c gedcom.ChildExtension) string { return c.XRef })
@@ -246,6 +257,7 @@ func (p *voidPruner) source(s *gedcom.Source) {
 		if l != nil {
 			l.NoteXRefs = p.strings(l.NoteXRefs)
 			p.inlineNoteDetails(l.InlineNoteDetails)
+			l.Tags = p.tags(l.Tags)
 		}
 	}
 	s.NoteXRefs = p.strings(s.NoteXRefs)
@@ -259,6 +271,7 @@ func (p *voidPruner) source(s *gedcom.Source) {
 				p.place(e.PlaceDetail)
 			}
 		}
+		s.Data.Tags = p.tags(s.Data.Tags)
 	}
 	p.changeDate(s.ChangeDate)
 	p.changeDate(s.CreationDate)
@@ -286,6 +299,7 @@ func (p *voidPruner) media(m *gedcom.MediaObject) {
 	m.SourceCitations = p.citations(m.SourceCitations)
 	p.changeDate(m.ChangeDate)
 	p.changeDate(m.CreationDate)
+	p.mediaFiles(m.Files)
 	m.Tags = p.tags(m.Tags)
 }
 
@@ -294,6 +308,7 @@ func (p *voidPruner) familyLinks(links []gedcom.FamilyLink) []gedcom.FamilyLink 
 	for k := range links {
 		links[k].NoteXRefs = p.strings(links[k].NoteXRefs)
 		p.inlineNoteDetails(links[k].InlineNoteDetails)
+		links[k].Tags = p.tags(links[k].Tags)
 	}
 	return links
 }
@@ -302,6 +317,7 @@ func (p *voidPruner) inlineNoteDetails(details []*gedcom.InlineNoteDetail) {
 	for _, d := range details {
 		if d != nil {
 			d.SourceCitations = p.citations(d.SourceCitations)
+			d.Tags = p.tags(d.Tags)
 		}
 	}
 }
@@ -318,6 +334,7 @@ func (p *voidPruner) associations(assocs []*gedcom.Association) []*gedcom.Associ
 			a.NoteXRefs = p.strings(a.NoteXRefs)
 			p.inlineNoteDetails(a.InlineNoteDetails)
 			a.SourceCitations = p.citations(a.SourceCitations)
+			a.Tags = p.tags(a.Tags)
 		}
 	}
 	return assocs
@@ -358,9 +375,20 @@ func (p *voidPruner) mediaLinks(links []*gedcom.MediaLink) []*gedcom.MediaLink {
 		if l != nil {
 			l.NoteXRefs = p.strings(l.NoteXRefs)
 			p.inlineNoteDetails(l.InlineNoteDetails)
+			p.mediaFiles(l.Files)
+			l.Tags = p.tags(l.Tags)
 		}
 	}
 	return links
+}
+
+func (p *voidPruner) mediaFiles(files []*gedcom.MediaFile) {
+	for _, f := range files {
+		if f != nil {
+			f.FormTags = p.tags(f.FormTags)
+			f.Tags = p.tags(f.Tags)
+		}
+	}
 }
 
 func (p *voidPruner) events(events []*gedcom.Event) {
@@ -400,6 +428,7 @@ func (p *voidPruner) place(pd *gedcom.PlaceDetail) {
 	if pd != nil {
 		pd.NoteXRefs = p.strings(pd.NoteXRefs)
 		p.inlineNoteDetails(pd.InlineNoteDetails)
+		pd.Tags = p.tags(pd.Tags)
 	}
 }
 
@@ -413,6 +442,7 @@ func (p *voidPruner) ordinances(ords []*gedcom.LDSOrdinance) {
 		p.inlineNoteDetails(o.InlineNoteDetails)
 		p.place(o.PlaceDetail)
 		o.SourceCitations = p.citations(o.SourceCitations)
+		o.Tags = p.tags(o.Tags)
 	}
 }
 
@@ -420,5 +450,6 @@ func (p *voidPruner) changeDate(cd *gedcom.ChangeDate) {
 	if cd != nil {
 		cd.NoteXRefs = p.strings(cd.NoteXRefs)
 		p.inlineNoteDetails(cd.InlineNoteDetails)
+		cd.Tags = p.tags(cd.Tags)
 	}
 }

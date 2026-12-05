@@ -1,6 +1,11 @@
 package gedcom
 
 // Header contains metadata about the GEDCOM file.
+//
+// SourceSystem, SourceVersion, SourceName, Destination, Copyright and
+// PlaceForm are free text and may contain "\n", where the file continued the
+// value on a CONT line; see "Multi-line Text" in the package documentation
+// and FEATURES.md.
 type Header struct {
 	// Version is the GEDCOM specification version. The decoder guesses it
 	// from the file's tags when the header declares none, so do not use it
@@ -163,6 +168,10 @@ type Header struct {
 // source the file was taken from, such as a published CD. Each field is
 // verbatim and empty when its tag is absent. Like the Header fields that hold
 // it, it is a read view: Header.Tags governs encoding.
+//
+// Name and Copyright are free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type HeaderSourceData struct {
 	// Name is the name of the source data (the DATA value).
 	Name string `json:",omitempty"`
@@ -181,6 +190,10 @@ type HeaderSourceData struct {
 // the software that produced the file, with its address and contact details.
 // Like the Header fields that hold it, it is a read view: Header.Tags governs
 // encoding.
+//
+// Name and each Phone, Email, Fax and Website entry are free text and may
+// contain "\n", where the file continued the value on a CONT line; see
+// "Multi-line Text" in the package documentation and FEATURES.md.
 type Corporation struct {
 	// Name is the corporation's name (the CORP value).
 	Name string `json:",omitempty"`

@@ -3,6 +3,10 @@ package gedcom
 import "strings"
 
 // Repository represents a physical or digital location where sources are stored.
+//
+// Name and each Phone, Email, Fax, Website and UIDs entry are free text and
+// may contain "\n", where the file continued the value on a CONT line; see
+// "Multi-line Text" in the package documentation and FEATURES.md.
 type Repository struct {
 	// XRef is the cross-reference identifier for this repository
 	XRef string `json:",omitempty"`
@@ -87,6 +91,10 @@ func (r *Repository) AllNotes(doc *Document) []string {
 
 // InlineRepository represents an inline repository definition within a Source.
 // Used when a Source references a repository by name rather than by XRef.
+//
+// Name is free text and may contain "\n", where the file continued the value
+// on a CONT line; see "Multi-line Text" in the package documentation and
+// FEATURES.md.
 type InlineRepository struct {
 	// Name is the repository name
 	Name string `json:",omitempty"`
@@ -127,6 +135,14 @@ type SourceRepositoryLink struct {
 	// describes InlineNotes[i]. Keep the two slices in step when adding or
 	// removing a note.
 	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
+	// Tags are REPO's extension subtags (a leading underscore), each with its
+	// subordinate lines, at levels relative to the REPO line: it is level 0, so
+	// a direct subtag is level 1. The decoder fills it with copies of the raw
+	// lines, values as written, and the encoder writes it after REPO's typed
+	// lines, only when the record is written from its entity. Only level-1
+	// extension tags and their subordinates are written from it.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // CallNumber is one CALN entry of a source's repository link, together with
@@ -138,6 +154,10 @@ type SourceRepositoryLink struct {
 //
 // MEDI and PHRASE are the only substructures GEDCOM 5.5, 5.5.1 and 7.0 define
 // under CALN.
+//
+// Value and MediaPhrase are free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type CallNumber struct {
 	// Value is the call number text (the CALN line value). It may be empty:
 	// a CALN line with no value can still carry a MEDI.
@@ -168,6 +188,10 @@ type CallNumber struct {
 //
 // Address is comparable with ==; a compile-time assertion in this package
 // keeps it that way.
+//
+// Every field is free text and may contain "\n", where the file continued
+// the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type Address struct {
 	// Full is the ADDR payload: the value on the ADDR line with its CONT lines
 	// joined by "\n" and its CONC lines concatenated. It may span several

@@ -162,6 +162,9 @@ type Date struct {
 	DualYear int `json:",omitempty"`
 
 	// Phrase contains the text for date phrases (e.g., "unknown" from "(unknown)")
+	// or the GEDCOM 7.0 PHRASE under the DATE. A PHRASE is free text and may
+	// contain "\n", where the file continued it on a CONT line; see
+	// "Multi-line Text" in the package documentation and FEATURES.md.
 	Phrase string `json:",omitempty"`
 
 	// IsPhrase is true when the date is a phrase, not a parseable date. The
@@ -1053,9 +1056,12 @@ func indexFoldASCII(s, substr string) int {
 // day or year of 0, so a 0 here always means absent.
 // The dual-year check runs on every date, partial or not, on any calendar: a
 // DualYear that is not the year following Year (e.g. "1750/53") is an error.
-// The day check is skipped for partial dates (day, month, or year is 0); the
-// validator package relies on this, clearing Day to check only a dual year,
-// so keep partial dates skipped.
+// The day check is skipped for partial dates (day, month, or year is 0),
+// except that a Julian, Hebrew or French Republican month-only date is checked
+// for a month its year does not have (@#DHEBREW@ ADS 5785, Adar II in a common
+// year), as Bounds does. The validator package relies on Gregorian partial
+// dates being skipped, clearing Day to check only a dual year, so keep them
+// skipped.
 // Julian, Hebrew and French Republican dates are checked with the bound
 // Bounds uses, so a day or month the calendar does not have that year
 // (@#DJULIAN@ 30 FEB 1700, @#DHEBREW@ 1 ADS 5785, @#DFRENCH R@ 6 COMP 5) is
@@ -1181,7 +1187,8 @@ func (d *Date) validateDualYear() error {
 	return nil
 }
 
-// validateDay checks a single date (ignoring EndDate) for day overflow.
+// validateDay checks a single date (ignoring EndDate) for day overflow, and a
+// non-Gregorian month-only date for a month its year does not have.
 // ToTime also relies on it to reject dates that time.Date would roll over
 // (e.g. 31 FEB 1900 becoming 3 MAR 1900), and ToGregorian to reject
 // non-Gregorian days that the calendar arithmetic would roll over (30 FEB
@@ -1190,13 +1197,16 @@ func (d *Date) validateDualYear() error {
 // A dual date's day is checked in its New Style year when known, the year
 // Bounds and ToTime place it in, so 29 FEB 1731/32 is 29 February 1732.
 func (d *Date) validateDay() error {
-	// Skip validation for partial dates
-	if d.Day == 0 || d.Month == 0 || d.Year == 0 {
+	// Skip validation for partial dates, except that a non-Gregorian
+	// month-only date is checked for a month the year lacks (ADS 5785)
+	if d.Month == 0 || d.Year == 0 {
 		return nil
 	}
-
 	if d.Calendar != CalendarGregorian {
 		return d.validateCalendarDay()
+	}
+	if d.Day == 0 {
+		return nil
 	}
 	d = d.inNewStyle()
 
@@ -1832,7 +1842,7 @@ func calendarToJDN(cal Calendar, year, month, day int) (int, error) {
 // Returns error if year is 0 (date too incomplete to convert), or if a
 // non-Gregorian date names a day or month its calendar does not have that
 // year (@#DJULIAN@ 30 FEB 1700, @#DHEBREW@ 30 ADR 5785, and the month-only
-// @#DHEBREW@ ADS 5785, which Validate skips as partial); such a date is never
+// @#DHEBREW@ ADS 5785, which Validate also rejects); such a date is never
 // rolled over into the following month. Until #720, the leap day 6 COMP of
 // French Republican years III, VII and XI is accepted and converted with the
 // Romme leap rule.
@@ -1899,13 +1909,8 @@ func (d *Date) toGregorianComponents() (*Date, error) {
 		return nil, fmt.Errorf("cannot convert date to Gregorian: year is missing")
 	}
 	// A day the calendar does not have would roll over into the next month,
-	// and so would a month-only date naming a month the year lacks
-	// (ADS 5785), which validateDay skips as partial
-	check := d.validateDay
-	if d.Day == 0 && d.Month != 0 {
-		check = d.validateCalendarDay
-	}
-	if err := check(); err != nil {
+	// and so would a month-only date naming a month the year lacks (ADS 5785)
+	if err := d.validateDay(); err != nil {
 		return nil, fmt.Errorf("cannot convert date to Gregorian: %w", err)
 	}
 

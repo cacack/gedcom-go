@@ -1,6 +1,10 @@
 package gedcom
 
 // Note represents a textual note or annotation.
+//
+// Text and each UIDs entry are free text and may contain "\n", where the
+// file continued the value on a CONT line; see "Multi-line Text" in the
+// package documentation and FEATURES.md.
 type Note struct {
 	// XRef is the cross-reference identifier for this note
 	XRef string `json:",omitempty"`
@@ -63,4 +67,12 @@ type InlineNoteDetail struct {
 	// GEDCOM 5.5 and 7.0 define them and 5.5.1 does not, so 5.5.1 output
 	// drops them.
 	SourceCitations []*SourceCitation `json:",omitempty"`
+
+	// Tags are NOTE's extension subtags (a leading underscore), each with its
+	// subordinate lines, at levels relative to the NOTE line: it is level 0, so
+	// a direct subtag is level 1. The decoder fills it with copies of the raw
+	// lines, values as written, and the encoder writes it after NOTE's typed
+	// lines, only when the record is written from its entity. Only level-1
+	// extension tags and their subordinates are written from it.
+	Tags []*Tag `json:",omitempty"`
 }

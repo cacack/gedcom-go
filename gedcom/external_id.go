@@ -12,6 +12,10 @@ package gedcom
 //
 //	1 EXID 9876543210
 //	  2 TYPE http://www.familysearch.org/ark
+//
+// Value is free text and may contain "\n", where the file continued the
+// value on a CONT line; see "Multi-line Text" in the package documentation
+// and FEATURES.md.
 type ExternalID struct {
 	// Value is the external identifier string
 	Value string `json:",omitempty"`

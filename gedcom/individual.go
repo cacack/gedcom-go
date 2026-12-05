@@ -1,6 +1,10 @@
 package gedcom
 
 // Individual represents a person in the GEDCOM file.
+//
+// Each UIDs entry is free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type Individual struct {
 	// XRef is the cross-reference identifier for this individual
 	XRef string `json:",omitempty"`
@@ -135,6 +139,10 @@ func (i *Individual) AllNotes(doc *Document) []string {
 // write source citations and notes there (issue #1008), and the typed model
 // keeps them so a record written from its entity does not lose them. The
 // validator's opt-in grammar check still reports them as nonconforming.
+//
+// Phrase is free text and may contain "\n", where the file continued the
+// value on a CONT line; see "Multi-line Text" in the package documentation
+// and FEATURES.md.
 type SexDetail struct {
 	// Phrase is a human-readable rendering of the value (PHRASE).
 	Phrase string `json:",omitempty"`
@@ -151,6 +159,12 @@ type SexDetail struct {
 }
 
 // PersonalName represents a person's name with optional components.
+//
+// Given, Surname, Prefix, Suffix, Nickname, SurnamePrefix, each of their
+// Additional entries, MarriedName and TypePhrase (but not Full, read from
+// the NAME line alone) are free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type PersonalName struct {
 	// Full is the full name (e.g., "John /Doe/")
 	Full string `json:",omitempty"`
@@ -245,12 +259,25 @@ type PersonalName struct {
 	// describes InlineNotes[i]. Keep the two slices in step when adding or
 	// removing a note.
 	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
+	// Tags are NAME's extension subtags (a leading underscore), each with its
+	// subordinate lines, at levels relative to the NAME line: it is level 0, so
+	// a direct subtag is level 1. The decoder fills it with copies of the raw
+	// lines, values as written, and the encoder writes it after NAME's typed
+	// lines, only when the record is written from its entity. Only level-1
+	// extension tags and their subordinates are written from it.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // Transliteration represents an alternative representation of a name in a different
 // writing system, script, or language (GEDCOM 7.0 TRAN tag under NAME).
 // Each transliteration can include the full transliterated name value plus
 // individual name components in that writing system.
+//
+// Given, Surname, Prefix, Suffix, Nickname and SurnamePrefix (but not Value,
+// read from the TRAN line alone) are free text and may contain "\n", where
+// the file continued the value on a CONT line; see "Multi-line Text" in the
+// package documentation and FEATURES.md.
 type Transliteration struct {
 	// Value is the full transliterated name in GEDCOM format (e.g., "John /Doe/").
 	// This is the value from the TRAN tag itself.
@@ -285,6 +312,10 @@ type Transliteration struct {
 // names a language with LANG, while FONE and ROMN name the method used with a
 // required TYPE. NOTE and SOUR beneath a variation are kept only in the raw
 // tags (ADR 0003).
+//
+// Every string field is free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type NameVariation struct {
 	// Value is the full name variation in GEDCOM format (e.g., "Yamada /Taro/").
 	// This is the value from the FONE or ROMN tag itself.
@@ -316,6 +347,10 @@ type NameVariation struct {
 }
 
 // FamilyLink represents a link to a family with optional pedigree type.
+//
+// PedigreePhrase and StatusPhrase are free text and may contain "\n", where
+// the file continued the value on a CONT line; see "Multi-line Text" in the
+// package documentation and FEATURES.md.
 type FamilyLink struct {
 	// FamilyXRef is the cross-reference to the family record
 	FamilyXRef string `json:",omitempty"`
@@ -352,10 +387,23 @@ type FamilyLink struct {
 	// describes InlineNotes[i]. Keep the two slices in step when adding or
 	// removing a note.
 	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
+	// Tags are the extension subtags (a leading underscore) of the FAMC or
+	// FAMS line, each with its subordinate lines, at levels relative to that
+	// line: it is level 0, so a direct subtag is level 1. The decoder fills it
+	// with copies of the raw lines, values as written, and the encoder writes
+	// it after the typed lines, only when the record is written from its
+	// entity. Only level-1 extension tags and their subordinates are written
+	// from it.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // Association represents a link to an associated individual with a role.
 // Used for relationships like godparents (GODP), witnesses (WITN), etc.
+//
+// Role (the 5.5.1 RELA), RolePhrase and Phrase is free text and may contain
+// "\n", where the file continued the value on a CONT line; see "Multi-line
+// Text" in the package documentation and FEATURES.md.
 type Association struct {
 	// IndividualXRef is the cross-reference to the associated individual
 	IndividualXRef string `json:",omitempty"`
@@ -397,10 +445,22 @@ type Association struct {
 	// describes InlineNotes[i]. Keep the two slices in step when adding or
 	// removing a note.
 	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
+	// Tags are ASSO's extension subtags (a leading underscore), each with its
+	// subordinate lines, at levels relative to the ASSO line: it is level 0, so
+	// a direct subtag is level 1. The decoder fills it with copies of the raw
+	// lines, values as written, and the encoder writes it after ASSO's typed
+	// lines, only when the record is written from its entity. Only level-1
+	// extension tags and their subordinates are written from it.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // Alias is a link from an individual to another individual record that may
 // describe the same person (ALIA).
+//
+// Phrase is free text and may contain "\n", where the file continued the
+// value on a CONT line; see "Multi-line Text" in the package documentation
+// and FEATURES.md.
 type Alias struct {
 	// IndividualXRef is the pointer to the other individual record, kept as
 	// written. Some producers write a name here instead of a pointer; it is
@@ -449,6 +509,12 @@ const (
 )
 
 // Attribute represents a personal attribute.
+//
+// Value, TypeDetail, Cause, AgePhrase, HusbandAgePhrase, WifeAgePhrase,
+// Agency, ReligiousAffiliation, SortDatePhrase and each Phone, Email, Fax,
+// Website and UIDs entry are free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type Attribute struct {
 	// Type is the attribute type (e.g., AttributeOccupation, AttributeEducation).
 	// See the AttributeType constants.

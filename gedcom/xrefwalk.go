@@ -505,11 +505,13 @@ func walkIndividual(i *Individual, cb refCallback) {
 		cb(&i.ChildInFamilies[k].FamilyXRef)
 		walkStrings(i.ChildInFamilies[k].NoteXRefs, cb)
 		walkInlineNoteDetails(i.ChildInFamilies[k].InlineNoteDetails, cb)
+		walkTags(i.ChildInFamilies[k].Tags, cb)
 	}
 	for k := range i.SpouseInFamilies {
 		cb(&i.SpouseInFamilies[k].FamilyXRef)
 		walkStrings(i.SpouseInFamilies[k].NoteXRefs, cb)
 		walkInlineNoteDetails(i.SpouseInFamilies[k].InlineNoteDetails, cb)
+		walkTags(i.SpouseInFamilies[k].Tags, cb)
 	}
 	for _, n := range i.Names {
 		walkPersonalName(n, cb)
@@ -550,6 +552,8 @@ func walkFamily(f *Family, cb refCallback) {
 	}
 	cb(&f.Husband)
 	cb(&f.Wife)
+	walkTags(f.HusbandTags, cb)
+	walkTags(f.WifeTags, cb)
 	for k := range f.Children {
 		cb(&f.Children[k])
 	}
@@ -596,6 +600,7 @@ func walkSource(s *Source, cb refCallback) {
 		if link != nil {
 			walkNotes(link.NoteXRefs, cb)
 			walkInlineNoteDetails(link.InlineNoteDetails, cb)
+			walkTags(link.Tags, cb)
 		}
 	}
 	walkMediaLinks(s.Media, cb)
@@ -607,6 +612,7 @@ func walkSource(s *Source, cb refCallback) {
 				walkPlaceDetail(ev.PlaceDetail, cb)
 			}
 		}
+		walkTags(s.Data.Tags, cb)
 	}
 	walkChangeDate(s.ChangeDate, cb)
 	walkChangeDate(s.CreationDate, cb)
@@ -651,6 +657,7 @@ func walkMediaObject(m *MediaObject, cb refCallback) {
 	walkCitations(m.SourceCitations, cb)
 	walkChangeDate(m.ChangeDate, cb)
 	walkChangeDate(m.CreationDate, cb)
+	walkMediaFiles(m.Files, cb)
 	for _, t := range m.Tags {
 		walkTag(t, cb)
 	}
@@ -702,6 +709,7 @@ func walkPersonalName(n *PersonalName, cb refCallback) {
 	walkNotes(n.NoteXRefs, cb)
 	walkInlineNoteDetails(n.InlineNoteDetails, cb)
 	walkCitations(n.SourceCitations, cb)
+	walkTags(n.Tags, cb)
 }
 
 func walkEvent(e *Event, cb refCallback) {
@@ -797,6 +805,7 @@ func walkInlineNoteDetails(details []*InlineNoteDetail, cb refCallback) {
 	for _, d := range details {
 		if d != nil {
 			walkCitations(d.SourceCitations, cb)
+			walkTags(d.Tags, cb)
 		}
 	}
 }
@@ -812,6 +821,7 @@ func walkAssociations(assocs []*Association, cb refCallback) {
 		walkNotes(a.NoteXRefs, cb)
 		walkInlineNoteDetails(a.InlineNoteDetails, cb)
 		walkCitations(a.SourceCitations, cb)
+		walkTags(a.Tags, cb)
 	}
 }
 
@@ -827,6 +837,7 @@ func walkLDSOrdinances(ords []*LDSOrdinance, cb refCallback) {
 		walkInlineNoteDetails(ord.InlineNoteDetails, cb)
 		walkPlaceDetail(ord.PlaceDetail, cb)
 		walkCitations(ord.SourceCitations, cb)
+		walkTags(ord.Tags, cb)
 	}
 }
 
@@ -838,6 +849,7 @@ func walkChangeDate(cd *ChangeDate, cb refCallback) {
 	}
 	walkNotes(cd.NoteXRefs, cb)
 	walkInlineNoteDetails(cd.InlineNoteDetails, cb)
+	walkTags(cd.Tags, cb)
 }
 
 func walkMediaLinks(links []*MediaLink, cb refCallback) {
@@ -848,15 +860,30 @@ func walkMediaLinks(links []*MediaLink, cb refCallback) {
 		cb(&ml.MediaXRef)
 		walkStrings(ml.NoteXRefs, cb)
 		walkInlineNoteDetails(ml.InlineNoteDetails, cb)
+		walkMediaFiles(ml.Files, cb)
+		walkTags(ml.Tags, cb)
 	}
 }
 
-// walkPlaceDetail visits the note pointers on a PLAC structure and the
-// citations beneath its inline notes. A place holds no other reference.
+// walkMediaFiles visits the extension subtags of each FILE and its FORM, the
+// only places a file can hold a reference.
+func walkMediaFiles(files []*MediaFile, cb refCallback) {
+	for _, f := range files {
+		if f != nil {
+			walkTags(f.FormTags, cb)
+			walkTags(f.Tags, cb)
+		}
+	}
+}
+
+// walkPlaceDetail visits the note pointers on a PLAC structure, the
+// citations beneath its inline notes and its extension subtags. A place holds
+// no other reference.
 func walkPlaceDetail(p *PlaceDetail, cb refCallback) {
 	if p == nil {
 		return
 	}
 	walkStrings(p.NoteXRefs, cb)
 	walkInlineNoteDetails(p.InlineNoteDetails, cb)
+	walkTags(p.Tags, cb)
 }

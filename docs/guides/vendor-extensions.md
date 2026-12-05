@@ -118,11 +118,34 @@ at levels relative to that line, on the structure that owns it, so that
 | source record `TEXT` | `Source.TextTags` |
 | `ADDR` | `AddressTags` on the `Event`, `Attribute`, `Repository` or `Submitter` |
 
-The encoder writes each after the typed lines of its parent. Other typed
-substructures (a name, a family link, `CHAN`, `REFN` and more) do not hold
-theirs yet: those survive in `Record.Tags`, but not when a record is written
-from its entity. `TestSpecPaths` lists them under
-[#1081](https://github.com/cacack/gedcom-go/issues/1081).
+The other substructures whose types are not comparable hold theirs in their
+own `Tags`, at levels relative to their line, and a family's spouse pointers
+and a file's `FORM` on their owner:
+
+| Under | Field |
+|-------|-------|
+| `NAME` | `PersonalName.Tags` (`_MARNM` is `MarriedName`, not among them) |
+| `FAMC`, `FAMS` | `FamilyLink.Tags` |
+| `ASSO` | `Association.Tags` |
+| `PLAC` | `PlaceDetail.Tags` |
+| an inline `NOTE` | `InlineNoteDetail.Tags` |
+| `OBJE` link | `MediaLink.Tags` |
+| `FILE` | `MediaFile.Tags` |
+| `FILE.FORM` (Ancestry's `_MTYPE`, `_SIZE`) | `MediaFile.FormTags` |
+| `BAPL`, `CONL`, `ENDL`, `INIL`, `SLGC`, `SLGS` | `LDSOrdinance.Tags` |
+| `CHAN`, `CREA` | `ChangeDate.Tags` |
+| source record `DATA` | `SourceData.Tags` |
+| source record `REPO` | `SourceRepositoryLink.Tags` |
+| family `HUSB`, `WIFE` (Legacy's `_PREF`) | `Family.HusbandTags`, `Family.WifeTags` |
+
+The encoder writes each after the typed lines of its parent. A few typed
+structures do not hold theirs: one whose payload its parent holds as a string
+(a `DATE`, `AGE`, `TYPE`, `PEDI`, `STAT` and the like), one whose type is
+comparable (`TRAN`, `FONE`, `ROMN`, `MAP`, `EXID`, `CROP`, `REFN`, `ALIA`,
+`CALN`, a source's `DATA.EVEN`), and one the typed model does not hold at all
+(a 5.x citation's `TEXT`, 5.5's `BLOB`). Those survive in `Record.Tags`, but
+not when a record is written from its entity. `TestSpecPaths` lists them
+under [#1105](https://github.com/cacack/gedcom-go/issues/1105).
 
 ## Vendor detection
 

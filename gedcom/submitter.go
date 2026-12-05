@@ -3,6 +3,10 @@ package gedcom
 // Submitter represents a person or organization who submitted genealogical data.
 // In GEDCOM files, submitters are identified by SUBM records and provide attribution
 // and contact information for data sources.
+//
+// Name and each Phone, Email, Fax, Website and UIDs entry are free text and
+// may contain "\n", where the file continued the value on a CONT line; see
+// "Multi-line Text" in the package documentation and FEATURES.md.
 type Submitter struct {
 	// XRef is the cross-reference identifier for this submitter
 	XRef string `json:",omitempty"`

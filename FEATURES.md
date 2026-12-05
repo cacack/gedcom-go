@@ -219,8 +219,15 @@ the event or attribute line, and a family `CHIL`'s other than `_FREL` and
 a citation's `EVEN`, a `TEXT` or an `ADDR` are in `SourceCitation.EventTags`,
 `SourceCitationData.TextTags` (one entry per `TEXT`), `Source.TextTags` and
 the owner's `AddressTags` (event, attribute, repository, submitter), at levels
-relative to that line. The encoder writes them all back when a record is
-written from its entity.
+relative to that line. Those under a name, a family link (`FAMC`, `FAMS`), an
+association, a place, an inline note, a media link and each of its files, an
+ordinance, `CHAN` and `CREA`, and a source record's `DATA` and `REPO` are in
+that structure's own `Tags` (`PersonalName.Tags`, `FamilyLink.Tags` and so
+on), and those under a family's `HUSB` and `WIFE` (Legacy's `_PREF`) and a
+file's `FORM` (Ancestry's `_MTYPE`, `_SIZE`) in `Family.HusbandTags`,
+`Family.WifeTags` and `MediaFile.FormTags`, each at levels relative to its
+line. The encoder writes them all back when a record is written from its
+entity.
 
 ### Ancestry.com Extensions
 
@@ -1692,7 +1699,7 @@ err := date.Validate()
 
 - Uses `time.Date()` normalization (no reimplemented calendar math)
 - Skips validation for partial dates (lossless representation)
-- Julian, Hebrew and French Republican dates are checked against their own calendar (`@#DJULIAN@ 30 FEB 1700`, `@#DHEBREW@ 1 ADS 5785` in a common year, `@#DFRENCH R@ 6 COMP 5` are invalid), with the bound `Bounds` uses; `ToGregorian` returns an error for them instead of rolling them over
+- Julian, Hebrew and French Republican dates are checked against their own calendar (`@#DJULIAN@ 30 FEB 1700`, `@#DHEBREW@ 1 ADS 5785` or month-only `@#DHEBREW@ ADS 5785` in a common year, `@#DFRENCH R@ 6 COMP 5` are invalid), with the bound `Bounds` uses; `ToGregorian` returns an error for them instead of rolling them over
 - Detects invalid day/month combinations (Feb 30, Jun 31)
 - Handles leap years correctly (Feb 29 2000 valid, 1900 invalid)
 - Checks both endpoints of ranges and periods (`BET 1900 AND 31 FEB 1901` is invalid)
@@ -2095,6 +2102,7 @@ holds a nil, so this rule only ever fires on hand-built input; skip it with
 | Error Code | Severity | Description |
 |------------|----------|-------------|
 | NIL_ELEMENT | Error | Nil record, nil slice element or typed-nil entity in a hand-built document |
+| UNPAIRED_TEXT_TAGS | Error | A citation's `Data.TextTags` longer than its `Data.Text`, so the extra entries have no TEXT to be written under |
 
 **Typed Edits the Encoder Would Not Write:**
 
@@ -2383,7 +2391,7 @@ header and encoding checks (`MISSING_SUBM`, `INVALID_ENCODING_FOR_VERSION`,
 `MARRIAGE_BEFORE_BIRTH`, `UNREASONABLE_PARENT_AGE`, `MARRIAGE_AFTER_DEATH`,
 `BIRTH_AFTER_PARENT_DEATH`, `ANCESTRY_CYCLE`), the `UNRECIPROCATED_*`
 codes, `MISSING_NAME`, `EMPTY_FAMILY`, `XREF_TOO_LONG`,
-`OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, duplicate detection and the opt-in
+`OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, `UNPAIRED_TEXT_TAGS`, duplicate detection and the opt-in
 checks.
 
 **Memory**: O(declared XRefs) not O(records) - keeps each declared XRef once, compactly, and only the references to XRefs not yet declared; a reference to a record already seen is checked and dropped. About 136 MB peak RSS for a 1.5 M-record file (see `docs/guides/performance.md`).

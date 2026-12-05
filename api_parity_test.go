@@ -25,6 +25,7 @@ import (
 //
 //   - Parser.Parse vs Records vs LazyParser: TestParity_LineReaders
 //   - Date.ToTime vs Date.Bounds: TestParity_DateToTimeWithinBounds
+//   - Date.Validate vs Date.Bounds: TestParity_DateValidateBounds
 //   - Date.Compare within one calendar vs across calendars:
 //     TestParity_DateCompareAcrossCalendars
 //   - converter.Convert vs EncodeOptions.TargetVersion on the GEDC header:
@@ -216,7 +217,9 @@ func TestParity_LineReaders(t *testing.T) {
 // generatedDates returns date values across the forms Bounds distinguishes:
 // partial and complete dates, invalid days, dual years, B.C., modifiers,
 // ranges and periods, in the Gregorian and Julian calendars, plus a few in
-// the Hebrew and French Republican calendars.
+// the Hebrew and French Republican calendars, among them Adar (ADR) and
+// Adar II (ADS), which exists only in a leap year, in leap year 5660 and
+// common year 5661, with and without a day.
 func generatedDates() []string {
 	var singles []string
 	for _, year := range []string{"1", "4 B.C.", "44 B.C.", "1582", "1700", "1731/32", "1899/00", "1900", "2000"} {
@@ -237,6 +240,9 @@ func generatedDates() []string {
 	}
 	return append(out,
 		"@#DHEBREW@ 5660", "@#DHEBREW@ TSH 5660", "@#DHEBREW@ 1 TSH 5660", "@#DHEBREW@ 1 TSH 5660/61",
+		"@#DHEBREW@ ADR 5660", "@#DHEBREW@ ADS 5660", "@#DHEBREW@ 1 ADS 5660",
+		"@#DHEBREW@ ADR 5661", "@#DHEBREW@ ADS 5661", "@#DHEBREW@ 1 ADS 5661",
+		"BET @#DHEBREW@ ADS 5661 AND 2001", "BET 1 JAN 1 AND @#DHEBREW@ ADS 5661",
 		"@#DFRENCH R@ 8", "@#DFRENCH R@ VEND 8", "@#DFRENCH R@ 1 VEND 8",
 	)
 }
@@ -283,6 +289,46 @@ func TestParity_DateToTimeWithinBounds(t *testing.T) {
 		t.Fatal("ToTime converted no date; the test proves nothing")
 	}
 	toTimeBoundsKnownDifferences.checkStale(t)
+}
+
+var validateBoundsKnownDifferences = newAllowlist[*gedcom.Date]()
+
+// TestParity_DateValidateBounds checks that Validate accepts exactly the
+// dates Bounds places: a date Validate accepts names days that exist, and one
+// it rejects names none. Each endpoint of a range or period is checked alone,
+// since Validate also rejects a range that ends before it starts, which
+// Bounds still places.
+func TestParity_DateValidateBounds(t *testing.T) {
+	compared := 0
+	for _, s := range generatedDates() {
+		d, err := gedcom.ParseDate(s)
+		if err != nil {
+			t.Fatalf("ParseDate(%q): %v", s, err)
+		}
+		start := *d
+		start.Modifier, start.EndDate = gedcom.ModifierNone, nil
+		endpoints := []*gedcom.Date{&start}
+		if d.EndDate != nil {
+			endpoints = append(endpoints, d.EndDate)
+		}
+		for _, e := range endpoints {
+			compared++
+			_, _, ok := e.Bounds()
+			err := e.Validate()
+			if (err == nil) == ok || validateBoundsKnownDifferences.excused(e) {
+				continue
+			}
+			if ok {
+				t.Errorf("%q: Bounds places an endpoint Validate rejects: %v", s, err)
+			} else {
+				t.Errorf("%q: Validate accepts an endpoint Bounds places no day for", s)
+			}
+		}
+	}
+	if compared == 0 {
+		t.Fatal("no date was compared")
+	}
+	validateBoundsKnownDifferences.checkStale(t)
 }
 
 // compareCase is a date x compared with one day written in the Gregorian

@@ -172,7 +172,8 @@ func typedFingerprint(t *testing.T, model any) string {
 	if m, ok := typed.(map[string]any); ok {
 		delete(m, "XRef")
 	}
-	out, err := json.Marshal(withoutRawTags(typed))
+	typed, _ = withoutRawTags(typed)
+	out, err := json.Marshal(typed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,21 +181,39 @@ func typedFingerprint(t *testing.T, model any) string {
 }
 
 // withoutRawTags returns v, a decoded JSON value, with every "Tags" and
-// "ChildExtensions" member removed.
-func withoutRawTags(v any) any {
+// "ChildExtensions" member removed, and reports whether any typed value is
+// left in it. An object or list left with none is left out, so a line kept
+// only as raw lines changes no fingerprint even where it creates the object
+// that holds them, as an extension under a NOTE creates an InlineNoteDetail
+// (#1105).
+func withoutRawTags(v any) (any, bool) {
 	switch v := v.(type) {
 	case map[string]any:
 		delete(v, "Tags")
 		delete(v, "ChildExtensions")
 		for k, member := range v {
-			v[k] = withoutRawTags(member)
+			if kept, ok := withoutRawTags(member); ok {
+				v[k] = kept
+			} else {
+				delete(v, k)
+			}
 		}
+		return v, len(v) > 0
 	case []any:
+		left := false
 		for i, member := range v {
-			v[i] = withoutRawTags(member)
+			kept, ok := withoutRawTags(member)
+			if ok {
+				v[i], left = kept, true
+			} else {
+				v[i] = nil
+			}
 		}
+		return v, left
+	case nil:
+		return nil, false
 	}
-	return v
+	return v, true
 }
 
 // decoderTagLiterals returns every tag-shaped string literal ("NOTE",

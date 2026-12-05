@@ -20,11 +20,17 @@
 // are planned once per walk. The plan leaves out what the types alone show
 // can never hold a nil element, so a value such as a Tag, which has no slice
 // and no interface below it, is nil-checked and not entered.
+//
+// The same walk reports the one parallel slice a document holds that can fall
+// out of step with its partner: SourceCitationData.TextTags longer than Text
+// (CodeUnpairedTextTags, #1106). It is a construction bug of the same kind, the
+// encoder drops it as silently, and the walk already reaches every citation.
 
 package validator
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
@@ -47,6 +53,9 @@ import (
 // A nil pointer that is not a slice element -- an unset optional field such as
 // Event.ParsedDate, a nil Header, a Record with no Entity at all -- is not
 // reported: it is how a document says "absent", not a lost element.
+//
+// The walk also reports, as CodeUnpairedTextTags, each SourceCitationData
+// whose TextTags is longer than its Text.
 func validateNilElements(ctx context.Context, doc *gedcom.Document) []Issue {
 	w := &nilWalker{}
 	xrefCount := make(map[string]int, len(doc.Records))
@@ -93,7 +102,8 @@ type nilField struct {
 	name  string
 }
 
-// nilWalker collects CodeNilElement issues for one document.
+// nilWalker collects CodeNilElement and CodeUnpairedTextTags issues for one
+// document.
 type nilWalker struct {
 	issues []Issue
 
@@ -187,8 +197,15 @@ func (w *nilWalker) walkPointer(v reflect.Value) {
 	delete(w.onPath, p)
 }
 
-// walkStruct walks every exported field that can hold a nil element.
+// sourceCitationDataType is the type whose TextTags the walk checks.
+var sourceCitationDataType = reflect.TypeOf(gedcom.SourceCitationData{})
+
+// walkStruct walks every exported field that can hold a nil element, and
+// checks a SourceCitationData's TextTags against its Text.
 func (w *nilWalker) walkStruct(v reflect.Value) {
+	if v.Type() == sourceCitationDataType {
+		w.checkTextTags(v)
+	}
 	last := len(w.steps)
 	w.steps = append(w.steps, nilStep{})
 	for _, f := range w.fieldsOf(v.Type()) {
@@ -196,6 +213,30 @@ func (w *nilWalker) walkStruct(v reflect.Value) {
 		w.walk(v.Field(f.index))
 	}
 	w.steps = w.steps[:last]
+}
+
+// checkTextTags reports a SourceCitationData, v, holding more TextTags
+// entries than Text entries. TextTags[i] belongs to Text[i], so an entry past
+// the end of Text has no TEXT to be written under, and the encoder drops it:
+// a passage was removed from Text without its TextTags entry, which may also
+// have moved the extension subtags of a later passage onto an earlier one.
+func (w *nilWalker) checkTextTags(v reflect.Value) {
+	texts := v.FieldByName("Text").Len()
+	textTags := v.FieldByName("TextTags").Len()
+	if textTags <= texts {
+		return
+	}
+	w.steps = append(w.steps, nilStep{name: "TextTags"})
+	path := w.path()
+	w.steps = w.steps[:len(w.steps)-1]
+	w.issues = append(w.issues, NewIssue(
+		SeverityError,
+		CodeUnpairedTextTags,
+		fmt.Sprintf("%s has %d entries but Text has %d; TextTags[i] belongs to Text[i], and entries past Text are not written", path, textTags, texts),
+		w.xref,
+	).WithDetail("field", path).
+		WithDetail("text", strconv.Itoa(texts)).
+		WithDetail("textTags", strconv.Itoa(textTags)))
 }
 
 // fieldsOf returns the exported fields of struct type t that can hold a nil

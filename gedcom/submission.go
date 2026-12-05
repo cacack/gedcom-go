@@ -6,6 +6,11 @@ package gedcom
 //
 // Every value is stored as written: ANCE, DESC and ORDI are not parsed into
 // numbers or booleans, so a malformed value is kept rather than lost.
+//
+// FamilyFileName, TempleCode, AncestorGenerations, DescendantGenerations and
+// AutomatedRecordID are free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type Submission struct {
 	// XRef is the cross-reference identifier for this submission
 	XRef string `json:",omitempty"`

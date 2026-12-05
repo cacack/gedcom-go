@@ -64,7 +64,9 @@ const droppedMarker = "\x00dropped"
 // matching entry (Family.Children, ChildLinks and ChildExtensions,
 // Individual.ChildInFamilies and SpouseInFamilies, an Association) is removed,
 // an extension block holding it in Event.Tags, Attribute.Tags, their
-// AddressTags or a ChildExtension's Tags is removed with its subordinate
+// AddressTags, a ChildExtension's Tags or the Tags of a substructure outside
+// a citation (a name, family link, association, place, media link or file,
+// ordinance, CHAN, NOTE, REPO link or DATA) is removed with its subordinate
 // lines, and a single
 // pointer field (Family.Husband, Event.FamilyXRef) is cleared. Each removed
 // raw line is reported as a DroppedPointer, in record and line order; a record
@@ -415,9 +417,10 @@ func entityTags(entity interface{}) *[]*Tag {
 // with droppedMarker: a family's children, child links and child extensions,
 // an individual's family links, and associations. It also removes each
 // extension block holding one from the typed copies of record-level extension
-// lines (event and ADDR tags, a source's TEXT tags), as pruneTags removes it
-// from Record.Tags.
+// lines (event and ADDR tags, a source's TEXT tags, and the Tags of a
+// substructure, #1105), as pruneTags removes it from Record.Tags.
 func compactEntity(entity interface{}) {
+	compactSubstructureTags(entity)
 	isDropped := func(s string) bool { return s == droppedMarker }
 	assoDropped := func(a *Association) bool { return a != nil && isDropped(a.IndividualXRef) }
 	switch e := entity.(type) {
@@ -430,10 +433,13 @@ func compactEntity(entity interface{}) {
 		e.SpouseInFamilies = deleteFunc(e.SpouseInFamilies, linkDropped)
 		e.Associations = deleteFunc(e.Associations, assoDropped)
 		compactEvents(e.Events, e.Attributes, assoDropped)
+		compactFamilyLinkTags(e.ChildInFamilies)
+		compactFamilyLinkTags(e.SpouseInFamilies)
 	case *Family:
 		if e == nil {
 			return
 		}
+		compactSpouseTags(e)
 		e.Children = deleteFunc(e.Children, isDropped)
 		e.ChildLinks = deleteFunc(e.ChildLinks, func(l ChildLink) bool { return isDropped(l.XRef) })
 		e.ChildExtensions = deleteFunc(e.ChildExtensions, func(c ChildExtension) bool { return isDropped(c.XRef) })
@@ -461,17 +467,210 @@ func compactEntity(entity interface{}) {
 // pruneTags removes it from Record.Tags.
 func compactEvents(events []*Event, attrs []*Attribute, dropped func(*Association) bool) {
 	for _, ev := range events {
-		if ev != nil {
-			ev.Associations = deleteFunc(ev.Associations, dropped)
-			ev.AddressTags = compactTags(ev.AddressTags)
-			ev.Tags = compactTags(ev.Tags)
+		if ev == nil {
+			continue
 		}
+		ev.Associations = deleteFunc(ev.Associations, dropped)
+		compactAssociationTags(ev.Associations)
+		compactPlaceTags(ev.PlaceDetail)
+		compactMediaTags(ev.Media)
+		compactNoteTags(ev.InlineNoteDetails)
+		ev.AddressTags = compactTags(ev.AddressTags)
+		ev.Tags = compactTags(ev.Tags)
 	}
 	for _, at := range attrs {
-		if at != nil {
-			at.Associations = deleteFunc(at.Associations, dropped)
-			at.AddressTags = compactTags(at.AddressTags)
-			at.Tags = compactTags(at.Tags)
+		if at == nil {
+			continue
+		}
+		at.Associations = deleteFunc(at.Associations, dropped)
+		compactAssociationTags(at.Associations)
+		compactPlaceTags(at.PlaceDetail)
+		compactMediaTags(at.Media)
+		compactNoteTags(at.InlineNoteDetails)
+		at.AddressTags = compactTags(at.AddressTags)
+		at.Tags = compactTags(at.Tags)
+	}
+}
+
+// compactSpouseTags compacts a family's HusbandTags and WifeTags, and clears
+// those of a dropped spouse, as its raw line goes with its subordinates.
+func compactSpouseTags(f *Family) {
+	if f.Husband == droppedMarker {
+		f.HusbandTags = nil
+	}
+	if f.Wife == droppedMarker {
+		f.WifeTags = nil
+	}
+	f.HusbandTags = compactTags(f.HusbandTags)
+	f.WifeTags = compactTags(f.WifeTags)
+}
+
+// compactFamilyLinkTags compacts the Tags of each family link and of its
+// inline notes.
+func compactFamilyLinkTags(links []FamilyLink) {
+	for k := range links {
+		links[k].Tags = compactTags(links[k].Tags)
+		compactNoteTags(links[k].InlineNoteDetails)
+	}
+}
+
+// compactSubstructureTags compacts the Tags of the substructures a record
+// holds directly (#1105), other than those in events, attributes and family
+// links, which compactEvents and compactEntity reach after removing dropped
+// entries. Like the rest of the compaction it does not descend into
+// citations, whose raw lines keep their markers until pruneRecord clears
+// them.
+//
+//nolint:gocyclo // One case per entity type, each naming its substructures.
+func compactSubstructureTags(entity interface{}) {
+	switch e := entity.(type) {
+	case *Individual:
+		if e == nil {
+			return
+		}
+		for _, n := range e.Names {
+			if n != nil {
+				n.Tags = compactTags(n.Tags)
+				compactNoteTags(n.InlineNoteDetails)
+			}
+		}
+		compactAssociationTags(e.Associations)
+		compactNoteTags(e.InlineNoteDetails)
+		compactMediaTags(e.Media)
+		compactOrdinanceTags(e.LDSOrdinances)
+		compactChangeDateTags(e.ChangeDate, e.CreationDate)
+	case *Family:
+		if e == nil {
+			return
+		}
+		compactAssociationTags(e.Associations)
+		compactNoteTags(e.InlineNoteDetails)
+		compactMediaTags(e.Media)
+		compactOrdinanceTags(e.LDSOrdinances)
+		compactChangeDateTags(e.ChangeDate, e.CreationDate)
+	case *Source:
+		if e == nil {
+			return
+		}
+		for _, l := range e.RepositoryLinks {
+			if l != nil {
+				l.Tags = compactTags(l.Tags)
+				compactNoteTags(l.InlineNoteDetails)
+			}
+		}
+		if e.Data != nil {
+			e.Data.Tags = compactTags(e.Data.Tags)
+			compactNoteTags(e.Data.InlineNoteDetails)
+			for _, ev := range e.Data.Events {
+				if ev != nil {
+					compactPlaceTags(ev.PlaceDetail)
+				}
+			}
+		}
+		compactNoteTags(e.InlineNoteDetails)
+		compactMediaTags(e.Media)
+		compactChangeDateTags(e.ChangeDate, e.CreationDate)
+	case *Repository:
+		if e != nil {
+			compactNoteTags(e.InlineNoteDetails)
+			compactChangeDateTags(e.ChangeDate, e.CreationDate)
+		}
+	case *Submitter:
+		if e != nil {
+			compactNoteTags(e.InlineNoteDetails)
+			compactMediaTags(e.Media)
+			compactChangeDateTags(e.ChangeDate, e.CreationDate)
+		}
+	case *MediaObject:
+		if e != nil {
+			compactFileTags(e.Files)
+			compactNoteTags(e.InlineNoteDetails)
+			compactChangeDateTags(e.ChangeDate, e.CreationDate)
+		}
+	case *Note:
+		if e != nil {
+			compactChangeDateTags(e.ChangeDate)
+		}
+	case *SharedNote:
+		if e != nil {
+			compactChangeDateTags(e.ChangeDate, e.CreationDate)
+		}
+	case *Submission:
+		if e != nil {
+			compactChangeDateTags(e.ChangeDate)
+		}
+	}
+}
+
+// compactNoteTags compacts the Tags of each inline note's details.
+func compactNoteTags(details []*InlineNoteDetail) {
+	for _, d := range details {
+		if d != nil {
+			d.Tags = compactTags(d.Tags)
+		}
+	}
+}
+
+// compactAssociationTags compacts the Tags of each association and of its
+// inline notes.
+func compactAssociationTags(assocs []*Association) {
+	for _, a := range assocs {
+		if a != nil {
+			a.Tags = compactTags(a.Tags)
+			compactNoteTags(a.InlineNoteDetails)
+		}
+	}
+}
+
+// compactPlaceTags compacts the Tags of a place and of its inline notes.
+func compactPlaceTags(p *PlaceDetail) {
+	if p != nil {
+		p.Tags = compactTags(p.Tags)
+		compactNoteTags(p.InlineNoteDetails)
+	}
+}
+
+// compactMediaTags compacts the Tags of each media link, its files and its
+// inline notes.
+func compactMediaTags(links []*MediaLink) {
+	for _, l := range links {
+		if l != nil {
+			l.Tags = compactTags(l.Tags)
+			compactFileTags(l.Files)
+			compactNoteTags(l.InlineNoteDetails)
+		}
+	}
+}
+
+// compactFileTags compacts the Tags and FormTags of each file.
+func compactFileTags(files []*MediaFile) {
+	for _, f := range files {
+		if f != nil {
+			f.FormTags = compactTags(f.FormTags)
+			f.Tags = compactTags(f.Tags)
+		}
+	}
+}
+
+// compactOrdinanceTags compacts the Tags of each ordinance, its place and its
+// inline notes.
+func compactOrdinanceTags(ords []*LDSOrdinance) {
+	for _, o := range ords {
+		if o != nil {
+			o.Tags = compactTags(o.Tags)
+			compactPlaceTags(o.PlaceDetail)
+			compactNoteTags(o.InlineNoteDetails)
+		}
+	}
+}
+
+// compactChangeDateTags compacts the Tags of each CHAN or CREA and of its
+// inline notes.
+func compactChangeDateTags(dates ...*ChangeDate) {
+	for _, cd := range dates {
+		if cd != nil {
+			cd.Tags = compactTags(cd.Tags)
+			compactNoteTags(cd.InlineNoteDetails)
 		}
 	}
 }

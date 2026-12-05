@@ -104,3 +104,55 @@ func TestConvertKeepsSubstructureExtensionTags(t *testing.T) {
 		}
 	}
 }
+
+// TestConvertKeepsSubstructureTags checks that a 5.5.1 to 7.0 conversion
+// keeps the extension subtags under a name, a place and a family link in
+// their re-derived Tags.
+// Ref: Issue #1105
+func TestConvertKeepsSubstructureTags(t *testing.T) {
+	in := "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Ann /Example/\n2 _XNM n\n" +
+		"1 BIRT\n2 PLAC Town\n3 _XPL p\n1 FAMC @F1@\n2 _XFC c\n0 @F1@ FAM\n1 CHIL @I1@\n0 TRLR\n"
+	doc, err := decoder.Decode(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("Decode() error = %v", err)
+	}
+	got, _, err := converter.Convert(doc, gedcom.Version70)
+	if err != nil {
+		t.Fatalf("Convert() error = %v", err)
+	}
+	indi := got.GetIndividual("@I1@")
+	if indi == nil || len(indi.Names) != 1 || len(indi.Events) != 1 || indi.Events[0].PlaceDetail == nil ||
+		len(indi.ChildInFamilies) != 1 {
+		t.Fatalf("converted @I1@ = %+v", indi)
+	}
+	for name, tags := range map[string][]*gedcom.Tag{
+		"_XNM": indi.Names[0].Tags,
+		"_XPL": indi.Events[0].PlaceDetail.Tags,
+		"_XFC": indi.ChildInFamilies[0].Tags,
+	} {
+		if len(tags) != 1 || tags[0].Tag != name || tags[0].Level != 1 {
+			t.Errorf("converted %s holder = %+v", name, tags)
+		}
+	}
+}
+
+// TestConvertDropsVoidSpouseTags checks that a 7.0 to 5.5.1 conversion that
+// drops a @VOID@ HUSB drops its extension subtags with it, as it drops the
+// raw line's subordinates, and keeps those of a real WIFE.
+// Ref: Issue #1105
+func TestConvertDropsVoidSpouseTags(t *testing.T) {
+	in := "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n0 @F1@ FAM\n1 HUSB @VOID@\n2 _PREF Y\n" +
+		"1 WIFE @I1@\n2 _PREF N\n0 TRLR\n"
+	doc, err := decoder.Decode(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("Decode() error = %v", err)
+	}
+	got, _, err := converter.Convert(doc, gedcom.Version551)
+	if err != nil {
+		t.Fatalf("Convert() error = %v", err)
+	}
+	fam := got.GetFamily("@F1@")
+	if fam == nil || fam.Husband != "" || fam.HusbandTags != nil || len(fam.WifeTags) != 1 {
+		t.Errorf("converted @F1@ = %+v; want no husband or HusbandTags, and WifeTags kept", fam)
+	}
+}

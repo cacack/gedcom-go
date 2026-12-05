@@ -26,6 +26,10 @@ const (
 
 // LDSOrdinance represents an LDS (Latter-Day Saints) ordinance.
 // Used by FamilySearch and other LDS genealogy software.
+//
+// Temple and Place are free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type LDSOrdinance struct {
 	// Type is the ordinance type (BAPL, CONL, ENDL, INIL, SLGC, SLGS)
 	Type LDSOrdinanceType `json:",omitempty"`
@@ -92,4 +96,13 @@ type LDSOrdinance struct {
 	// SourceCitations are the citations of the ordinance (SOUR), in file
 	// order.
 	SourceCitations []*SourceCitation `json:",omitempty"`
+
+	// Tags are the ordinance's extension subtags (a leading underscore), each
+	// with its subordinate lines, at levels relative to the ordinance line: it
+	// is level 0, so a direct subtag is level 1. The decoder fills it with
+	// copies of the raw lines, values as written, and the encoder writes it
+	// after the ordinance's typed lines, only when the record is written from
+	// its entity. Only level-1 extension tags and their subordinates are written
+	// from it.
+	Tags []*Tag `json:",omitempty"`
 }

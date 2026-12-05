@@ -40,15 +40,17 @@ func wholeFile(vers, char, records string) string {
 }
 
 // zeroLineNumbers clears the line numbers DecodeRecords clears, so records
-// from a whole file can be compared with records from a fragment.
-func zeroLineNumbers(records []*gedcom.Record) {
-	for _, r := range records {
+// from a whole file can be compared with records from a fragment: those of
+// the records and their tags, then those of the entities, rebuilt from the
+// zeroed tags as DecodeRecords rebuilds them.
+func zeroLineNumbers(doc *gedcom.Document) {
+	for _, r := range doc.Records {
 		r.LineNumber = 0
 		for _, tag := range r.Tags {
 			tag.LineNumber = 0
 		}
-		clearEntityLineNumbers(r.Entity)
 	}
+	SyncEntities(doc)
 }
 
 // TestDecodeRecords_MatchesWholeFile pins that a fragment decodes, under its
@@ -66,7 +68,7 @@ func TestDecodeRecords_MatchesWholeFile(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			zeroLineNumbers(want.Records)
+			zeroLineNumbers(want)
 
 			got, _, err := DecodeRecords(strings.NewReader(recordsFragment), target, nil)
 			if err != nil {

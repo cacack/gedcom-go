@@ -3,6 +3,10 @@ package gedcom
 // SharedNote represents a GEDCOM 7.0 shared note record (SNOTE).
 // Unlike regular NOTE records, shared notes support MIME types, language tags,
 // and translations for internationalization.
+//
+// Text and each UIDs entry are free text and may contain "\n", where the
+// file continued the value on a CONT line; see "Multi-line Text" in the
+// package documentation and FEATURES.md.
 type SharedNote struct {
 	// XRef is the cross-reference identifier for this shared note
 	XRef string `json:",omitempty"`

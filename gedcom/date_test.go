@@ -1524,14 +1524,15 @@ func TestDate_Validate_NonGregorian(t *testing.T) {
 		}
 	}
 
-	// A month-only date is partial, so Validate skips it, but ToGregorian
-	// must not roll a month the year lacks into the next one.
+	// A month-only date naming a month the year lacks is invalid, as Bounds
+	// places no day for it (#1107), and ToGregorian must not roll it into the
+	// next month. Adar II exists only in a leap year: 5785 is common, 5784 leap.
 	adarII, err := ParseDate("@#DHEBREW@ ADS 5785")
 	if err != nil {
 		t.Fatalf("ParseDate error = %v", err)
 	}
-	if err := adarII.Validate(); err != nil {
-		t.Errorf("Validate() = %v, want nil for a partial date", err)
+	if err := adarII.Validate(); err == nil || !strings.Contains(err.Error(), "invalid date: ADS 5785 does not exist on the Hebrew calendar") {
+		t.Errorf("Validate() = %v, want error naming ADS 5785 on the Hebrew calendar", err)
 	}
 	if greg, err := adarII.ToGregorian(); err == nil || !strings.Contains(err.Error(), "ADS 5785 does not exist on the Hebrew calendar") {
 		t.Errorf("ToGregorian() = %+v, %v, want error naming ADS 5785 on the Hebrew calendar", greg, err)
@@ -1539,6 +1540,9 @@ func TestDate_Validate_NonGregorian(t *testing.T) {
 	adarII5784, err := ParseDate("@#DHEBREW@ ADS 5784")
 	if err != nil {
 		t.Fatalf("ParseDate error = %v", err)
+	}
+	if err := adarII5784.Validate(); err != nil {
+		t.Errorf("Validate(ADS 5784) = %v, want nil", err)
 	}
 	if greg, err := adarII5784.ToGregorian(); err != nil || greg.Year != 2024 || greg.Month != 3 || greg.Day != 0 {
 		t.Errorf("ToGregorian(ADS 5784) = %+v, %v, want MAR 2024", greg, err)

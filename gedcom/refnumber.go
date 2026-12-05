@@ -14,6 +14,10 @@ package gedcom
 //
 //	1 REFN 1234
 //	  2 TYPE Ancestral File
+//
+// Value and Type are free text and may contain "\n", where the file
+// continued the value on a CONT line; see "Multi-line Text" in the package
+// documentation and FEATURES.md.
 type RefNumber struct {
 	// Value is the user reference number string.
 	Value string `json:",omitempty"`
