@@ -234,8 +234,16 @@ family event's `HUSB` and `WIFE` and their `AGE` (`HusbandTags`,
 (`FamilyXRefTags`, `AdoptedByTags`), a name's `TYPE`, a family link's `PEDI`
 and `STAT`, an association's `ROLE` or `RELA`, a citation's `EVEN.ROLE`, an
 ordinance's `STAT` and `STAT.DATE`, a file's `MEDI`, and a source's `TITL`,
-`AUTH` and `PUBL`. The encoder writes them all back when a record is written
-from its entity.
+`AUTH` and `PUBL`. Those under a structure whose type is comparable are in an
+index-aligned holder on its owner, entry `i` for element `i`: an `ALIA`, `REFN`
+or `EXID` (`AliasTags`, `RefNumberTags`, `ExternalIDTags`), a name's or a
+place's `TRAN`, `FONE` and `ROMN` (`TransliterationTags` or `TranslationTags`,
+`PhoneticTags`, `RomanizedTags`), a note's or a file's `TRAN`
+(`TranslationTags`), a source's `DATA.EVEN` and its `DATE` (`EventTags`,
+`EventDateTags`) and a `REPO` link's `CALN` and its `MEDI` (`CallNumberTags`,
+`CallNumberMediaTypeTags`), and a place's `MAP` and a media link's `CROP` in
+`PlaceDetail.CoordinatesTags` and `MediaLink.CropTags`. The encoder writes
+them all back when a record is written from its entity.
 
 ### Ancestry.com Extensions
 
@@ -2111,6 +2119,7 @@ holds a nil, so this rule only ever fires on hand-built input; skip it with
 |------------|----------|-------------|
 | NIL_ELEMENT | Error | Nil record, nil slice element or typed-nil entity in a hand-built document |
 | UNPAIRED_TEXT_TAGS | Error | A citation's `Data.TextTags` longer than its `Data.Text`, so the extra entries have no TEXT to be written under |
+| UNPAIRED_TAGS | Error | Any other index-aligned holder of extension subtags (`RefNumberTags`, `ExternalIDTags`, `TranslationTags` and the like) longer than the slice it is aligned with, so the extra entries have no line to be written under |
 
 **Typed Edits the Encoder Would Not Write:**
 
@@ -2399,8 +2408,8 @@ header and encoding checks (`MISSING_SUBM`, `INVALID_ENCODING_FOR_VERSION`,
 `MARRIAGE_BEFORE_BIRTH`, `UNREASONABLE_PARENT_AGE`, `MARRIAGE_AFTER_DEATH`,
 `BIRTH_AFTER_PARENT_DEATH`, `ANCESTRY_CYCLE`), the `UNRECIPROCATED_*`
 codes, `MISSING_NAME`, `EMPTY_FAMILY`, `XREF_TOO_LONG`,
-`OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, `UNPAIRED_TEXT_TAGS`, duplicate detection and the opt-in
-checks.
+`OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, `UNPAIRED_TEXT_TAGS`, `UNPAIRED_TAGS`, duplicate detection
+and the opt-in checks.
 
 **Memory**: O(declared XRefs) not O(records) - keeps each declared XRef once, compactly, and only the references to XRefs not yet declared; a reference to a record already seen is checked and dropped. About 136 MB peak RSS for a 1.5 M-record file (see `docs/guides/performance.md`).
 

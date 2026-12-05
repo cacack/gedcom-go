@@ -150,10 +150,13 @@ func (i *Individual) Clone() *Individual {
 		InlineNotes:       cloneStringSlice(i.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(i.InlineNoteDetails),
 		Aliases:           clonePointerSlice(i.Aliases),
+		AliasTags:         cloneTagLists(i.AliasTags),
 		RefNumbers:        cloneRefNumbers(i.RefNumbers),
+		RefNumberTags:     cloneTagLists(i.RefNumberTags),
 		UIDs:              cloneStringSlice(i.UIDs),
 		FamilySearchID:    i.FamilySearchID,
 		ExternalIDs:       cloneExternalIDs(i.ExternalIDs),
+		ExternalIDTags:    cloneTagLists(i.ExternalIDTags),
 
 		AncestorInterestXRefs:   cloneStringSlice(i.AncestorInterestXRefs),
 		DescendantInterestXRefs: cloneStringSlice(i.DescendantInterestXRefs),
@@ -237,8 +240,10 @@ func (f *Family) Clone() *Family {
 		InlineNotes:       cloneStringSlice(f.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(f.InlineNoteDetails),
 		RefNumbers:        cloneRefNumbers(f.RefNumbers),
+		RefNumberTags:     cloneTagLists(f.RefNumberTags),
 		UIDs:              cloneStringSlice(f.UIDs),
 		ExternalIDs:       cloneExternalIDs(f.ExternalIDs),
+		ExternalIDTags:    cloneTagLists(f.ExternalIDTags),
 	}
 
 	if f.Events != nil {
@@ -314,8 +319,10 @@ func (s *Source) Clone() *Source {
 		InlineNotes:       cloneStringSlice(s.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(s.InlineNoteDetails),
 		RefNumbers:        cloneRefNumbers(s.RefNumbers),
+		RefNumberTags:     cloneTagLists(s.RefNumberTags),
 		UIDs:              cloneStringSlice(s.UIDs),
 		ExternalIDs:       cloneExternalIDs(s.ExternalIDs),
+		ExternalIDTags:    cloneTagLists(s.ExternalIDTags),
 	}
 
 	if s.RepositoryLinks != nil {
@@ -360,8 +367,10 @@ func (r *Repository) Clone() *Repository {
 		ChangeDate:        cloneChangeDate(r.ChangeDate),
 		CreationDate:      cloneChangeDate(r.CreationDate),
 		RefNumbers:        cloneRefNumbers(r.RefNumbers),
+		RefNumberTags:     cloneTagLists(r.RefNumberTags),
 		UIDs:              cloneStringSlice(r.UIDs),
 		ExternalIDs:       cloneExternalIDs(r.ExternalIDs),
+		ExternalIDTags:    cloneTagLists(r.ExternalIDTags),
 		Tags:              CloneTags(r.Tags),
 	}
 }
@@ -378,6 +387,8 @@ func cloneSourceData(d *SourceData) *SourceData {
 		NoteXRefs:         cloneStringSlice(d.NoteXRefs),
 		InlineNotes:       cloneStringSlice(d.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(d.InlineNoteDetails),
+		EventTags:         cloneTagLists(d.EventTags),
+		EventDateTags:     cloneTagLists(d.EventDateTags),
 		Tags:              CloneTags(d.Tags),
 	}
 
@@ -411,7 +422,10 @@ func cloneSourceRepositoryLink(link *SourceRepositoryLink) *SourceRepositoryLink
 		NoteXRefs:         cloneStringSlice(link.NoteXRefs),
 		InlineNotes:       cloneStringSlice(link.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(link.InlineNoteDetails),
+		CallNumberTags:    cloneTagLists(link.CallNumberTags),
 		Tags:              CloneTags(link.Tags),
+
+		CallNumberMediaTypeTags: cloneTagLists(link.CallNumberMediaTypeTags),
 	}
 
 	if link.Inline != nil {
@@ -438,13 +452,15 @@ func (n *Note) Clone() *Note {
 	}
 
 	copied := &Note{
-		XRef:        n.XRef,
-		Text:        n.Text,
-		ChangeDate:  cloneChangeDate(n.ChangeDate),
-		RefNumbers:  cloneRefNumbers(n.RefNumbers),
-		UIDs:        cloneStringSlice(n.UIDs),
-		ExternalIDs: cloneExternalIDs(n.ExternalIDs),
-		Tags:        CloneTags(n.Tags),
+		XRef:           n.XRef,
+		Text:           n.Text,
+		ChangeDate:     cloneChangeDate(n.ChangeDate),
+		RefNumbers:     cloneRefNumbers(n.RefNumbers),
+		RefNumberTags:  cloneTagLists(n.RefNumberTags),
+		UIDs:           cloneStringSlice(n.UIDs),
+		ExternalIDs:    cloneExternalIDs(n.ExternalIDs),
+		ExternalIDTags: cloneTagLists(n.ExternalIDTags),
+		Tags:           CloneTags(n.Tags),
 	}
 
 	if n.SourceCitations != nil {
@@ -472,9 +488,11 @@ func (m *MediaObject) Clone() *MediaObject {
 		InlineNoteDetails: cloneInlineNoteDetails(m.InlineNoteDetails),
 		SharedNoteXRefs:   cloneStringSlice(m.SharedNoteXRefs),
 		RefNumbers:        cloneRefNumbers(m.RefNumbers),
+		RefNumberTags:     cloneTagLists(m.RefNumberTags),
 		Restriction:       m.Restriction,
 		UIDs:              cloneStringSlice(m.UIDs),
 		ExternalIDs:       cloneExternalIDs(m.ExternalIDs),
+		ExternalIDTags:    cloneTagLists(m.ExternalIDTags),
 	}
 
 	if m.Files != nil {
@@ -520,8 +538,10 @@ func (s *Submitter) Clone() *Submitter {
 		ChangeDate:        cloneChangeDate(s.ChangeDate),
 		CreationDate:      cloneChangeDate(s.CreationDate),
 		RefNumbers:        cloneRefNumbers(s.RefNumbers),
+		RefNumberTags:     cloneTagLists(s.RefNumberTags),
 		UIDs:              cloneStringSlice(s.UIDs),
 		ExternalIDs:       cloneExternalIDs(s.ExternalIDs),
+		ExternalIDTags:    cloneTagLists(s.ExternalIDTags),
 		Tags:              CloneTags(s.Tags),
 	}
 	if s.Media != nil {
@@ -569,6 +589,7 @@ func (s *SharedNote) Clone() *SharedNote {
 	}
 
 	copied.Translations = cloneSharedNoteTranslations(s.Translations)
+	copied.TranslationTags = cloneTagLists(s.TranslationTags)
 
 	if s.SourceCitations != nil {
 		copied.SourceCitations = make([]*SourceCitation, len(s.SourceCitations))
@@ -578,9 +599,11 @@ func (s *SharedNote) Clone() *SharedNote {
 	}
 
 	copied.ExternalIDs = cloneExternalIDs(s.ExternalIDs)
+	copied.ExternalIDTags = cloneTagLists(s.ExternalIDTags)
 	copied.ChangeDate = cloneChangeDate(s.ChangeDate)
 	copied.CreationDate = cloneChangeDate(s.CreationDate)
 	copied.RefNumbers = cloneRefNumbers(s.RefNumbers)
+	copied.RefNumberTags = cloneTagLists(s.RefNumberTags)
 	copied.UIDs = cloneStringSlice(s.UIDs)
 	copied.Tags = CloneTags(s.Tags)
 
@@ -628,6 +651,20 @@ func CloneTags(tags []*Tag) []*Tag {
 	copied := make([]*Tag, len(tags))
 	for i, tag := range tags {
 		copied[i] = tag.Clone()
+	}
+	return copied
+}
+
+// cloneTagLists returns a deep copy of an index-aligned holder of extension
+// subtags, such as RefNumberTags, keeping each entry's index, nil ones too.
+// Returns nil if lists is nil.
+func cloneTagLists(lists [][]*Tag) [][]*Tag {
+	if lists == nil {
+		return nil
+	}
+	copied := make([][]*Tag, len(lists))
+	for i, tags := range lists {
+		copied[i] = CloneTags(tags)
 	}
 	return copied
 }
@@ -683,8 +720,11 @@ func clonePersonalName(n *PersonalName) *PersonalName {
 		}
 	}
 
+	copied.TransliterationTags = cloneTagLists(n.TransliterationTags)
 	copied.Phonetic = cloneNameVariations(n.Phonetic)
+	copied.PhoneticTags = cloneTagLists(n.PhoneticTags)
 	copied.Romanized = cloneNameVariations(n.Romanized)
+	copied.RomanizedTags = cloneTagLists(n.RomanizedTags)
 
 	if n.SourceCitations != nil {
 		copied.SourceCitations = make([]*SourceCitation, len(n.SourceCitations))
@@ -959,9 +999,14 @@ func clonePlaceDetail(p *PlaceDetail) *PlaceDetail {
 		Form:              p.Form,
 		Language:          p.Language,
 		Translations:      clonePointerSlice(p.Translations),
+		TranslationTags:   cloneTagLists(p.TranslationTags),
 		Phonetic:          clonePointerSlice(p.Phonetic),
+		PhoneticTags:      cloneTagLists(p.PhoneticTags),
 		Romanized:         clonePointerSlice(p.Romanized),
+		RomanizedTags:     cloneTagLists(p.RomanizedTags),
+		CoordinatesTags:   CloneTags(p.CoordinatesTags),
 		ExternalIDs:       cloneExternalIDs(p.ExternalIDs),
+		ExternalIDTags:    cloneTagLists(p.ExternalIDTags),
 		NoteXRefs:         cloneStringSlice(p.NoteXRefs),
 		InlineNotes:       cloneStringSlice(p.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(p.InlineNoteDetails),
@@ -1045,12 +1090,7 @@ func cloneSourceCitation(sc *SourceCitation) *SourceCitation {
 				copied.Data.Text[k] = &text
 			}
 		}
-		if sc.Data.TextTags != nil {
-			copied.Data.TextTags = make([][]*Tag, len(sc.Data.TextTags))
-			for k, tags := range sc.Data.TextTags {
-				copied.Data.TextTags[k] = CloneTags(tags)
-			}
-		}
+		copied.Data.TextTags = cloneTagLists(sc.Data.TextTags)
 	}
 
 	if sc.Event != nil {
@@ -1094,6 +1134,7 @@ func cloneMediaLink(ml *MediaLink) *MediaLink {
 		InlineNotes:       cloneStringSlice(ml.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(ml.InlineNoteDetails),
 		Title:             ml.Title,
+		CropTags:          CloneTags(ml.CropTags),
 		Tags:              CloneTags(ml.Tags),
 	}
 
@@ -1122,14 +1163,15 @@ func cloneMediaFile(mf *MediaFile) *MediaFile {
 	}
 
 	copied := &MediaFile{
-		FileRef:       mf.FileRef,
-		Form:          mf.Form,
-		FormTags:      CloneTags(mf.FormTags),
-		MediaType:     mf.MediaType,
-		MediaPhrase:   mf.MediaPhrase,
-		MediaTypeTags: CloneTags(mf.MediaTypeTags),
-		Title:         mf.Title,
-		Tags:          CloneTags(mf.Tags),
+		FileRef:         mf.FileRef,
+		Form:            mf.Form,
+		FormTags:        CloneTags(mf.FormTags),
+		MediaType:       mf.MediaType,
+		MediaPhrase:     mf.MediaPhrase,
+		MediaTypeTags:   CloneTags(mf.MediaTypeTags),
+		Title:           mf.Title,
+		TranslationTags: cloneTagLists(mf.TranslationTags),
+		Tags:            CloneTags(mf.Tags),
 	}
 
 	if mf.Translations != nil {
@@ -1326,6 +1368,7 @@ func cloneInlineNoteDetails(details []*InlineNoteDetail) []*InlineNoteDetail {
 			MIME:            d.MIME,
 			Language:        d.Language,
 			Translations:    cloneSharedNoteTranslations(d.Translations),
+			TranslationTags: cloneTagLists(d.TranslationTags),
 			SourceCitations: cloneSourceCitations(d.SourceCitations),
 			Tags:            CloneTags(d.Tags),
 		}

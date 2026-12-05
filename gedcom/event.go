@@ -110,11 +110,21 @@ type PlaceDetail struct {
 	// whose Type names a language.
 	Translations []*PlaceTranslation `json:",omitempty"`
 
+	// TranslationTags are the extension subtags of each TRAN, index-aligned
+	// with Translations: TranslationTags[i] belongs to Translations[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	TranslationTags [][]*Tag `json:",omitempty"`
+
 	// Phonetic are phonetic variations of the place name (FONE, GEDCOM
 	// 5.5.1), in file order. Written only for 5.5.1 output;
 	// converter.Convert to 7.0 or 5.5 clears them (to 7.0, moving each whose
 	// Type names a language to Translations).
 	Phonetic []*PlaceVariation `json:",omitempty"`
+
+	// PhoneticTags are the extension subtags of each FONE, index-aligned
+	// with Phonetic: PhoneticTags[i] belongs to Phonetic[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	PhoneticTags [][]*Tag `json:",omitempty"`
 
 	// Romanized are romanized variations of the place name (ROMN, GEDCOM
 	// 5.5.1), in file order. Written only for 5.5.1 output;
@@ -122,12 +132,32 @@ type PlaceDetail struct {
 	// Type names a language to Translations).
 	Romanized []*PlaceVariation `json:",omitempty"`
 
+	// RomanizedTags are the extension subtags of each ROMN, index-aligned
+	// with Romanized: RomanizedTags[i] belongs to Romanized[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	RomanizedTags [][]*Tag `json:",omitempty"`
+
 	// Coordinates are optional geographic coordinates (MAP/LATI/LONG)
 	Coordinates *Coordinates `json:",omitempty"`
+
+	// CoordinatesTags are MAP's extension subtags (a leading underscore),
+	// each with its subordinate lines, at levels relative to the MAP line: it
+	// is level 0, so a direct subtag is level 1. Coordinates stays
+	// comparable, so they live here (#1111). The decoder fills it with
+	// copies of the raw lines, values as written, and the encoder writes it
+	// beneath a written MAP, after LATI and LONG, only when the record is
+	// written from its entity. Only level-1 extension tags and their
+	// subordinates are written from it.
+	CoordinatesTags []*Tag `json:",omitempty"`
 
 	// ExternalIDs are external identifiers of the place (EXID tags, GEDCOM
 	// 7.0), such as a gazetteer entry.
 	ExternalIDs []*ExternalID `json:",omitempty"`
+
+	// ExternalIDTags are the extension subtags of each EXID, index-aligned
+	// with ExternalIDs: ExternalIDTags[i] belongs to ExternalIDs[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	ExternalIDTags [][]*Tag `json:",omitempty"`
 
 	// NoteXRefs are XRef pointers to shared NOTE/SNOTE records (e.g. "@N1@").
 	NoteXRefs []string `json:",omitempty"`

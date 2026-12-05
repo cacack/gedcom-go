@@ -68,8 +68,10 @@ const droppedMarker = "\x00dropped"
 // a citation (a name, family link, association, place, media link or file,
 // ordinance, CHAN, NOTE, REPO link or DATA, and a DATE, AGE, SDATE, TYPE,
 // PEDI, STAT, ROLE, MEDI, TITL, AUTH, PUBL or an event's HUSB, WIFE, FAMC or
-// ADOP beneath one) is removed with its subordinate lines, and a single
-// pointer field (Family.Husband, Event.FamilyXRef) is cleared, with the
+// ADOP beneath one, and an ALIA, REFN, EXID, TRAN, FONE, ROMN, MAP, CROP,
+// CALN or DATA.EVEN held in an index-aligned holder on its owner) is removed
+// with its subordinate lines, and a single pointer field (Family.Husband,
+// Event.FamilyXRef, an Alias's IndividualXRef) is cleared, with the
 // extension subtags of its line. Each removed
 // raw line is reported as a DroppedPointer, in record and line order; a record
 // that has no raw Tags reports each pointer removed from its Entity instead.
@@ -430,6 +432,7 @@ func compactEntity(entity interface{}) {
 		if e == nil {
 			return
 		}
+		compactAliasTags(e)
 		linkDropped := func(l FamilyLink) bool { return isDropped(l.FamilyXRef) }
 		e.ChildInFamilies = deleteFunc(e.ChildInFamilies, linkDropped)
 		e.SpouseInFamilies = deleteFunc(e.SpouseInFamilies, linkDropped)
@@ -465,6 +468,18 @@ func compactEntity(entity interface{}) {
 			e.AddressTags = compactTags(e.AddressTags)
 		}
 	}
+}
+
+// compactAliasTags clears the extension subtags of each dropped ALIA, as its
+// raw line goes with its subordinates, and compacts the rest. The Alias stays,
+// its pointer cleared later, so AliasTags stays aligned with Aliases.
+func compactAliasTags(i *Individual) {
+	for k, a := range i.Aliases {
+		if a != nil && a.IndividualXRef == droppedMarker && k < len(i.AliasTags) {
+			i.AliasTags[k] = nil
+		}
+	}
+	i.AliasTags = compactTagLists(i.AliasTags)
 }
 
 // compactEvents removes the dropped associations of events and attributes,
@@ -556,12 +571,17 @@ func compactSubstructureTags(entity interface{}) {
 		if e == nil {
 			return
 		}
+		compactIdentifierTags(&e.RefNumberTags, &e.ExternalIDTags)
 		for _, n := range e.Names {
-			if n != nil {
-				n.TypeTags = compactTags(n.TypeTags)
-				n.Tags = compactTags(n.Tags)
-				compactNoteTags(n.InlineNoteDetails)
+			if n == nil {
+				continue
 			}
+			n.TypeTags = compactTags(n.TypeTags)
+			n.TransliterationTags = compactTagLists(n.TransliterationTags)
+			n.PhoneticTags = compactTagLists(n.PhoneticTags)
+			n.RomanizedTags = compactTagLists(n.RomanizedTags)
+			n.Tags = compactTags(n.Tags)
+			compactNoteTags(n.InlineNoteDetails)
 		}
 		compactAssociationTags(e.Associations)
 		compactNoteTags(e.InlineNoteDetails)
@@ -572,6 +592,7 @@ func compactSubstructureTags(entity interface{}) {
 		if e == nil {
 			return
 		}
+		compactIdentifierTags(&e.RefNumberTags, &e.ExternalIDTags)
 		compactAssociationTags(e.Associations)
 		compactNoteTags(e.InlineNoteDetails)
 		compactMediaTags(e.Media)
@@ -581,13 +602,18 @@ func compactSubstructureTags(entity interface{}) {
 		if e == nil {
 			return
 		}
+		compactIdentifierTags(&e.RefNumberTags, &e.ExternalIDTags)
 		for _, l := range e.RepositoryLinks {
 			if l != nil {
+				l.CallNumberTags = compactTagLists(l.CallNumberTags)
+				l.CallNumberMediaTypeTags = compactTagLists(l.CallNumberMediaTypeTags)
 				l.Tags = compactTags(l.Tags)
 				compactNoteTags(l.InlineNoteDetails)
 			}
 		}
 		if e.Data != nil {
+			e.Data.EventTags = compactTagLists(e.Data.EventTags)
+			e.Data.EventDateTags = compactTagLists(e.Data.EventDateTags)
 			e.Data.Tags = compactTags(e.Data.Tags)
 			compactNoteTags(e.Data.InlineNoteDetails)
 			for _, ev := range e.Data.Events {
@@ -601,27 +627,33 @@ func compactSubstructureTags(entity interface{}) {
 		compactChangeDateTags(e.ChangeDate, e.CreationDate)
 	case *Repository:
 		if e != nil {
+			compactIdentifierTags(&e.RefNumberTags, &e.ExternalIDTags)
 			compactNoteTags(e.InlineNoteDetails)
 			compactChangeDateTags(e.ChangeDate, e.CreationDate)
 		}
 	case *Submitter:
 		if e != nil {
+			compactIdentifierTags(&e.RefNumberTags, &e.ExternalIDTags)
 			compactNoteTags(e.InlineNoteDetails)
 			compactMediaTags(e.Media)
 			compactChangeDateTags(e.ChangeDate, e.CreationDate)
 		}
 	case *MediaObject:
 		if e != nil {
+			compactIdentifierTags(&e.RefNumberTags, &e.ExternalIDTags)
 			compactFileTags(e.Files)
 			compactNoteTags(e.InlineNoteDetails)
 			compactChangeDateTags(e.ChangeDate, e.CreationDate)
 		}
 	case *Note:
 		if e != nil {
+			compactIdentifierTags(&e.RefNumberTags, &e.ExternalIDTags)
 			compactChangeDateTags(e.ChangeDate)
 		}
 	case *SharedNote:
 		if e != nil {
+			compactIdentifierTags(&e.RefNumberTags, &e.ExternalIDTags)
+			e.TranslationTags = compactTagLists(e.TranslationTags)
 			compactChangeDateTags(e.ChangeDate, e.CreationDate)
 		}
 	case *Submission:
@@ -631,10 +663,11 @@ func compactSubstructureTags(entity interface{}) {
 	}
 }
 
-// compactNoteTags compacts the Tags of each inline note's details.
+// compactNoteTags compacts the extension subtags of each inline note's details.
 func compactNoteTags(details []*InlineNoteDetail) {
 	for _, d := range details {
 		if d != nil {
+			d.TranslationTags = compactTagLists(d.TranslationTags)
 			d.Tags = compactTags(d.Tags)
 		}
 	}
@@ -652,9 +685,15 @@ func compactAssociationTags(assocs []*Association) {
 	}
 }
 
-// compactPlaceTags compacts the Tags of a place and of its inline notes.
+// compactPlaceTags compacts the extension subtags a place holds and those of
+// its inline notes.
 func compactPlaceTags(p *PlaceDetail) {
 	if p != nil {
+		p.TranslationTags = compactTagLists(p.TranslationTags)
+		p.PhoneticTags = compactTagLists(p.PhoneticTags)
+		p.RomanizedTags = compactTagLists(p.RomanizedTags)
+		p.ExternalIDTags = compactTagLists(p.ExternalIDTags)
+		p.CoordinatesTags = compactTags(p.CoordinatesTags)
 		p.Tags = compactTags(p.Tags)
 		compactNoteTags(p.InlineNoteDetails)
 	}
@@ -665,6 +704,7 @@ func compactPlaceTags(p *PlaceDetail) {
 func compactMediaTags(links []*MediaLink) {
 	for _, l := range links {
 		if l != nil {
+			l.CropTags = compactTags(l.CropTags)
 			l.Tags = compactTags(l.Tags)
 			compactFileTags(l.Files)
 			compactNoteTags(l.InlineNoteDetails)
@@ -672,12 +712,13 @@ func compactMediaTags(links []*MediaLink) {
 	}
 }
 
-// compactFileTags compacts the Tags and FormTags of each file.
+// compactFileTags compacts the extension subtags each file holds.
 func compactFileTags(files []*MediaFile) {
 	for _, f := range files {
 		if f != nil {
 			f.FormTags = compactTags(f.FormTags)
 			f.MediaTypeTags = compactTags(f.MediaTypeTags)
+			f.TranslationTags = compactTagLists(f.TranslationTags)
 			f.Tags = compactTags(f.Tags)
 		}
 	}
@@ -719,6 +760,27 @@ func compactTags(tags []*Tag) []*Tag {
 		return nil
 	}
 	return kept
+}
+
+// compactTagLists compacts each entry of an index-aligned holder of extension
+// subtags (#1111), keeping every entry at its index, and returns nil when no
+// entry is left with tags.
+func compactTagLists(lists [][]*Tag) [][]*Tag {
+	empty := true
+	for k := range lists {
+		lists[k] = compactTags(lists[k])
+		empty = empty && lists[k] == nil
+	}
+	if empty {
+		return nil
+	}
+	return lists
+}
+
+// compactIdentifierTags compacts a record's RefNumberTags and ExternalIDTags.
+func compactIdentifierTags(refNumberTags, externalIDTags *[][]*Tag) {
+	*refNumberTags = compactTagLists(*refNumberTags)
+	*externalIDTags = compactTagLists(*externalIDTags)
 }
 
 // deleteFunc is slices.DeleteFunc, returning nil rather than an empty slice

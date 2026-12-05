@@ -44,13 +44,17 @@ func fullyPopulatedRecords() []*Record {
 	ext := func(name string) []*Tag {
 		return []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + name + "_EXT_X@", Value: "@" + name + "_EXT@"}}
 	}
+	// exts is an index-aligned holder (#1111) whose second entry holds a
+	// pointer, so the walk must reach past a nil entry.
+	exts := func(name string) [][]*Tag { return [][]*Tag{nil, ext(name)} }
 	var citeAt func(x string, nesting int) *SourceCitation
 	noteSourAt := func(x string, nesting int) []*InlineNoteDetail {
 		if nesting == 0 {
 			return nil
 		}
 		return []*InlineNoteDetail{{SourceCitations: []*SourceCitation{citeAt(x, nesting-1)},
-			Tags: ext(strings.Trim(x, "@") + fmt.Sprint(nesting))}}
+			TranslationTags: exts(strings.Trim(x, "@") + "_TRAN" + fmt.Sprint(nesting)),
+			Tags:            ext(strings.Trim(x, "@") + fmt.Sprint(nesting))}}
 	}
 	citeAt = func(x string, nesting int) *SourceCitation {
 		return &SourceCitation{
@@ -60,9 +64,11 @@ func fullyPopulatedRecords() []*Record {
 			Media: []*MediaLink{{MediaXRef: "@CITE_OBJE@", NoteXRefs: []string{"@CITE_OBJE_NX@"},
 				InlineNoteDetails: noteSourAt("@CITE_OBJE_NOTE_SOUR@", nesting),
 				Files: []*MediaFile{{Tags: ext("CITE_OBJE_FILE" + fmt.Sprint(nesting)),
-					FormTags:      ext("CITE_OBJE_FORM" + fmt.Sprint(nesting)),
-					MediaTypeTags: ext("CITE_OBJE_MEDI" + fmt.Sprint(nesting))}},
-				Tags: ext("CITE_OBJE" + fmt.Sprint(nesting))}},
+					FormTags:        ext("CITE_OBJE_FORM" + fmt.Sprint(nesting)),
+					MediaTypeTags:   ext("CITE_OBJE_MEDI" + fmt.Sprint(nesting)),
+					TranslationTags: exts("CITE_OBJE_TRAN" + fmt.Sprint(nesting))}},
+				CropTags: ext("CITE_OBJE_CROP" + fmt.Sprint(nesting)),
+				Tags:     ext("CITE_OBJE" + fmt.Sprint(nesting))}},
 			Tags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@CITE_TAG_X@", Value: "@CITE_TAG@"}},
 			Data: &SourceCitationData{Tags: []*Tag{{Level: 1, Tag: "_LINK", Value: "@CITE_DATA_TAG@"}},
 				TextTags: [][]*Tag{nil, {{Level: 1, Tag: "_LINK", XRef: "@CITE_TEXT_TAG_X@", Value: "@CITE_TEXT_TAG@"}}},
@@ -90,12 +96,16 @@ func fullyPopulatedRecords() []*Record {
 	medialink := func(x, nx string) *MediaLink {
 		return &MediaLink{MediaXRef: x, NoteXRefs: []string{nx}, InlineNoteDetails: noteSour(nx + "_NOTE_SOUR"),
 			Files: []*MediaFile{{Tags: ext(strings.Trim(x, "@") + "_FILE"), FormTags: ext(strings.Trim(x, "@") + "_FORM"),
-				MediaTypeTags: ext(strings.Trim(x, "@") + "_MEDI")}},
-			Tags: ext(strings.Trim(x, "@"))}
+				MediaTypeTags: ext(strings.Trim(x, "@") + "_MEDI"), TranslationTags: exts(strings.Trim(x, "@") + "_TRAN")}},
+			CropTags: ext(strings.Trim(x, "@") + "_CROP"),
+			Tags:     ext(strings.Trim(x, "@"))}
 	}
 	place := func(prefix string) *PlaceDetail {
 		return &PlaceDetail{Name: "Anytown", NoteXRefs: []string{"@" + prefix + "_PLAC_NX@"},
-			InlineNoteDetails: noteSour("@" + prefix + "_PLAC_NOTE_SOUR@"), Tags: ext(prefix + "_PLAC")}
+			InlineNoteDetails: noteSour("@" + prefix + "_PLAC_NOTE_SOUR@"), Tags: ext(prefix + "_PLAC"),
+			TranslationTags: exts(prefix + "_PLAC_TRAN"), PhoneticTags: exts(prefix + "_PLAC_FONE"),
+			RomanizedTags: exts(prefix + "_PLAC_ROMN"), ExternalIDTags: exts(prefix + "_PLAC_EXID"),
+			CoordinatesTags: ext(prefix + "_PLAC_MAP")}
 	}
 	// rawTags stands in for the Record.Tags backstop. walkTag visits both
 	// Tag.XRef and Tag.Value, and this is the path that keeps Subset's
@@ -182,6 +192,10 @@ func fullyPopulatedRecords() []*Record {
 			SourceCitations:   []*SourceCitation{cite("@I_NAME_SOUR@")},
 			TypeTags:          ext("I_NAME_TYPE"),
 			Tags:              ext("I_NAME"),
+
+			TransliterationTags: exts("I_NAME_TRAN"),
+			PhoneticTags:        exts("I_NAME_FONE"),
+			RomanizedTags:       exts("I_NAME_ROMN"),
 		}},
 		ChildInFamilies: []FamilyLink{{FamilyXRef: "@I_FAMC@", NoteXRefs: []string{"@I_FAMC_NX@"},
 			InlineNoteDetails: noteSour("@I_FAMC_NOTE_SOUR@"), Tags: ext("I_FAMC"),
@@ -197,9 +211,11 @@ func fullyPopulatedRecords() []*Record {
 		},
 		Associations: []*Association{assoc("@I_ASSO@")},
 		Aliases:      []*Alias{{IndividualXRef: "@I_ALIA@"}},
+		AliasTags:    exts("I_ALIA"),
 		InlineNotes:  []string{"An inline note"},
 		InlineNoteDetails: []*InlineNoteDetail{{
 			SourceCitations: []*SourceCitation{cite("@I_NOTE_SOUR@")},
+			TranslationTags: exts("I_NOTE_TRAN"),
 			Tags:            ext("I_NOTE"),
 		}},
 		SourceCitations: []*SourceCitation{cite("@I_SOUR@")},
@@ -209,6 +225,8 @@ func fullyPopulatedRecords() []*Record {
 		LDSOrdinances:   []*LDSOrdinance{ord("I")},
 		ChangeDate:      chg("I"),
 		CreationDate:    chg("ICREA"),
+		RefNumberTags:   exts("I_REFN"),
+		ExternalIDTags:  exts("I_EXID"),
 		Tags:            rawTags("I"),
 
 		AncestorInterestXRefs:   []string{"@I_ANCI@"},
@@ -232,6 +250,7 @@ func fullyPopulatedRecords() []*Record {
 		InlineNotes:  []string{"An inline note"},
 		InlineNoteDetails: []*InlineNoteDetail{{
 			SourceCitations: []*SourceCitation{cite("@F_NOTE_SOUR@")},
+			TranslationTags: exts("F_NOTE_TRAN"),
 			Tags:            ext("F_NOTE"),
 		}},
 		SourceCitations: []*SourceCitation{cite("@F_SOUR@")},
@@ -241,6 +260,8 @@ func fullyPopulatedRecords() []*Record {
 		LDSOrdinances:   []*LDSOrdinance{ord("F")},
 		ChangeDate:      chg("F"),
 		CreationDate:    chg("FCREA"),
+		RefNumberTags:   exts("F_REFN"),
+		ExternalIDTags:  exts("F_EXID"),
 		Tags:            rawTags("F"),
 	}
 
@@ -248,10 +269,10 @@ func fullyPopulatedRecords() []*Record {
 		XRef: "@S1@",
 		RepositoryLinks: []*SourceRepositoryLink{
 			{XRef: "@S_REPO@", NoteXRefs: []string{"@S_REPO_NX@"}, InlineNoteDetails: noteSour("@S_REPO_NOTE_SOUR@"),
-				Tags: ext("S_REPO")},
+				CallNumberTags: exts("S_REPO_CALN"), CallNumberMediaTypeTags: exts("S_REPO_CALN_MEDI"), Tags: ext("S_REPO")},
 			// A second link: every REPO link must be walked, not only the first.
 			{XRef: "@S_REPO2@", NoteXRefs: []string{"@S_REPO2_NX@"}, InlineNoteDetails: noteSour("@S_REPO2_NOTE_SOUR@"),
-				Tags: ext("S_REPO2")},
+				CallNumberTags: exts("S_REPO2_CALN"), CallNumberMediaTypeTags: exts("S_REPO2_CALN_MEDI"), Tags: ext("S_REPO2")},
 		},
 		NoteXRefs:         []string{"@S_NX@"},
 		InlineNoteDetails: noteSour("@S_NOTE_SOUR@"),
@@ -260,6 +281,8 @@ func fullyPopulatedRecords() []*Record {
 			Events:            []*SourceDataEvent{{Types: "BIRT", PlaceDetail: place("S_DATA_EVEN")}},
 			NoteXRefs:         []string{"@S_DATA_NX@"},
 			InlineNoteDetails: noteSour("@S_DATA_NOTE_SOUR@"),
+			EventTags:         exts("S_DATA_EVEN"),
+			EventDateTags:     exts("S_DATA_EVEN_DATE"),
 			Tags:              ext("S_DATA"),
 		},
 		ChangeDate:      chg("S"),
@@ -268,6 +291,8 @@ func fullyPopulatedRecords() []*Record {
 		TitleTags:       ext("S_TITL"),
 		AuthorTags:      ext("S_AUTH"),
 		PublicationTags: ext("S_PUBL"),
+		RefNumberTags:   exts("S_REFN"),
+		ExternalIDTags:  exts("S_EXID"),
 		Tags:            rawTags("S"),
 	}
 
@@ -280,21 +305,27 @@ func fullyPopulatedRecords() []*Record {
 		CreationDate:      chg("MCREA"),
 		SharedNoteXRefs:   []string{"@M_SNOTE@"},
 		Files: []*MediaFile{{FileRef: "a.jpg", Tags: ext("M_FILE"), FormTags: ext("M_FILE_FORM"),
-			MediaTypeTags: ext("M_FILE_MEDI")}},
-		Tags: rawTags("M"),
+			MediaTypeTags: ext("M_FILE_MEDI"), TranslationTags: exts("M_FILE_TRAN")}},
+		RefNumberTags:  exts("M_REFN"),
+		ExternalIDTags: exts("M_EXID"),
+		Tags:           rawTags("M"),
 	}
 
 	repo := &Repository{XRef: "@R1@", NoteXRefs: []string{"@R_NX@"}, InlineNoteDetails: noteSour("@R_NOTE_SOUR@"),
 		ChangeDate: chg("R"), CreationDate: chg("RCREA"), Tags: rawTags("R"),
+		RefNumberTags: exts("R_REFN"), ExternalIDTags: exts("R_EXID"),
 		AddressTags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@R_ADDR_TAG_X@", Value: "@R_ADDR_TAG@"}}}
 	subm := &Submitter{XRef: "@U1@", NoteXRefs: []string{"@U_NX@"}, InlineNoteDetails: noteSour("@U_NOTE_SOUR@"),
 		Media:      []*MediaLink{medialink("@U_OBJE@", "@U_OBJE_NX@")},
 		ChangeDate: chg("U"), CreationDate: chg("UCREA"), Tags: rawTags("U"),
+		RefNumberTags: exts("U_REFN"), ExternalIDTags: exts("U_EXID"),
 		AddressTags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@U_ADDR_TAG_X@", Value: "@U_ADDR_TAG@"}}}
 	note := &Note{
 		XRef:            "@T1@",
 		SourceCitations: []*SourceCitation{cite("@T_SOUR@")},
 		ChangeDate:      chg("T"),
+		RefNumberTags:   exts("T_REFN"),
+		ExternalIDTags:  exts("T_EXID"),
 		Tags:            rawTags("T"),
 	}
 	subn := &Submission{XRef: "@B1@", SubmitterXRef: "@B_SUBM@",
@@ -304,6 +335,9 @@ func fullyPopulatedRecords() []*Record {
 		SourceCitations: []*SourceCitation{cite("@N_SOUR@")},
 		ChangeDate:      chg("N"),
 		CreationDate:    chg("NCREA"),
+		TranslationTags: exts("N_TRAN"),
+		RefNumberTags:   exts("N_REFN"),
+		ExternalIDTags:  exts("N_EXID"),
 		Tags:            rawTags("N"),
 	}
 

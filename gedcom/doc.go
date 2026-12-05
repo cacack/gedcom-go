@@ -38,4 +38,25 @@
 // times, enumerations, languages, media types and pointers) are read from
 // their own line. FEATURES.md, under "Multi-line Text", lists every tag this
 // covers.
+//
+// # Index-aligned Tags
+//
+// A structure whose Go type is comparable with == ([RefNumber],
+// [ExternalID], [Transliteration], [CallNumber] and the like) has no field for
+// the extension subtags (a leading underscore) beneath its line, since a
+// slice there would end its comparability. Its owner holds them instead, in a
+// [][]*Tag field named after the slice and index-aligned with it:
+// [Individual].RefNumberTags[i] belongs to RefNumbers[i]. Each entry holds
+// that element's extension subtags with their subordinate lines, at levels
+// relative to the element's line (level 0), so a direct subtag is level 1,
+// and is nil when the element has none. The holder may be shorter than its
+// slice, or nil, when the later elements have none. The decoder fills it with
+// copies of the raw lines, values as written; the encoder writes entry i after
+// element i's typed lines, only when the record is written from its entity,
+// and never writes an entry past the end of the slice.
+//
+// Keep the two in step when removing, inserting or reordering elements. The
+// validator reports a holder longer than its slice as UNPAIRED_TAGS
+// ([SourceCitationData].TextTags as UNPAIRED_TEXT_TAGS), but cannot see a
+// misalignment that keeps the lengths equal.
 package gedcom

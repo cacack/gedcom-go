@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
+	"github.com/cacack/gedcom-go/v3/internal/alignedtags"
 )
 
 // nameVariationTags are the GEDCOM 5.5.1 phonetic and romanized variations
@@ -363,16 +364,17 @@ func takeNameVariationFields(entity any, toTRAN bool) nameVariations {
 	return found
 }
 
-// takeNameFields clears name's Phonetic and Romanized, passing each
-// variation to classify and appending it to Transliterations when classify
-// gives it a language.
+// takeNameFields clears name's Phonetic and Romanized, with their extension
+// subtags, passing each variation to classify and appending it to
+// Transliterations, its extension subtags to TransliterationTags, when
+// classify gives it a language.
 func takeNameFields(name *gedcom.PersonalName, classify func(tag, typ string) (string, bool)) {
 	for _, tag := range nameVariationTags {
-		variations := name.Phonetic
+		variations, extensions := name.Phonetic, name.PhoneticTags
 		if tag == "ROMN" {
-			variations = name.Romanized
+			variations, extensions = name.Romanized, name.RomanizedTags
 		}
-		for _, nv := range variations {
+		for k, nv := range variations {
 			if nv == nil {
 				continue
 			}
@@ -382,31 +384,38 @@ func takeNameFields(name *gedcom.PersonalName, classify func(tag, typ string) (s
 					Given: nv.Given, Surname: nv.Surname, Prefix: nv.Prefix, Suffix: nv.Suffix,
 					Nickname: nv.Nickname, SurnamePrefix: nv.SurnamePrefix,
 				})
+				name.TransliterationTags = alignedtags.Append(name.TransliterationTags, len(name.Transliterations),
+					alignedtags.At(extensions, k))
 			}
 		}
 	}
 	name.Phonetic, name.Romanized = nil, nil
+	name.PhoneticTags, name.RomanizedTags = nil, nil
 }
 
-// takePlaceFields clears place's Phonetic and Romanized, passing each
-// variation to classify and appending it to Translations when classify gives
+// takePlaceFields clears place's Phonetic and Romanized, with their extension
+// subtags, passing each variation to classify and appending it to
+// Translations, its extension subtags to TranslationTags, when classify gives
 // it a language.
 func takePlaceFields(place *gedcom.PlaceDetail, classify func(tag, typ string) (string, bool)) {
 	for _, tag := range nameVariationTags {
-		variations := place.Phonetic
+		variations, extensions := place.Phonetic, place.PhoneticTags
 		if tag == "ROMN" {
-			variations = place.Romanized
+			variations, extensions = place.Romanized, place.RomanizedTags
 		}
-		for _, pv := range variations {
+		for k, pv := range variations {
 			if pv == nil {
 				continue
 			}
 			if lang, ok := classify(tag, pv.Type); ok {
 				place.Translations = append(place.Translations, &gedcom.PlaceTranslation{Value: pv.Value, Language: lang})
+				place.TranslationTags = alignedtags.Append(place.TranslationTags, len(place.Translations),
+					alignedtags.At(extensions, k))
 			}
 		}
 	}
 	place.Phonetic, place.Romanized = nil, nil
+	place.PhoneticTags, place.RomanizedTags = nil, nil
 }
 
 // entityPlaces returns the non-nil places of an individual or family

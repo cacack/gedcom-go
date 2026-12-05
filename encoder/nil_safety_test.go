@@ -628,7 +628,7 @@ func TestToTagsWriters_NilArgument(t *testing.T) {
 		{"mediaFileToTags", func() []*gedcom.Tag { return mediaFileToTags(nil, 1, "MEDI", nil) }},
 		{"mediaTranslationToTags", func() []*gedcom.Tag { return mediaTranslationToTags(nil, 2, nil) }},
 		{"sharedNoteTranslationToTags", func() []*gedcom.Tag { return sharedNoteTranslationToTags(nil, 1, opts) }},
-		{"externalIDsToTags", func() []*gedcom.Tag { return externalIDsToTags([]*gedcom.ExternalID{nil}, 1, nil) }},
+		{"externalIDsToTags", func() []*gedcom.Tag { return externalIDsToTags([]*gedcom.ExternalID{nil}, nil, 1, nil) }},
 	}
 
 	for _, tt := range tests {

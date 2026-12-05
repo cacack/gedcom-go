@@ -155,15 +155,38 @@ the payload, at levels relative to that payload's line:
 | `FILE.FORM.MEDI` (5.5.1 `FORM.TYPE`) | `MediaFile.MediaTypeTags` |
 | source record `TITL`, `AUTH`, `PUBL` | `Source.TitleTags`, `Source.AuthorTags`, `Source.PublicationTags` |
 
+A structure whose type is comparable with `==` has no `Tags` of its own,
+since a slice there would end its comparability. Its owner holds its
+extension subtags in a field named after the slice and index-aligned with it
+(`RefNumberTags[i]` belongs to `RefNumbers[i]`), each entry at levels
+relative to the element's line and nil when the element has none; a single
+`MAP` or `CROP` has a plain field:
+
+| Under | Field |
+|-------|-------|
+| `REFN`, `EXID` | `RefNumberTags`, `ExternalIDTags` on each record type that has them, and `PlaceDetail.ExternalIDTags` |
+| `ALIA` | `Individual.AliasTags` |
+| a name's `TRAN`, `FONE`, `ROMN` | `PersonalName.TransliterationTags`, `PhoneticTags`, `RomanizedTags` |
+| a place's `TRAN`, `FONE`, `ROMN` | `PlaceDetail.TranslationTags`, `PhoneticTags`, `RomanizedTags` |
+| a place's `MAP` | `PlaceDetail.CoordinatesTags` |
+| a shared or inline note's `TRAN` | `SharedNote.TranslationTags`, `InlineNoteDetail.TranslationTags` |
+| a file's `TRAN` | `MediaFile.TranslationTags` |
+| a media link's `CROP` | `MediaLink.CropTags` |
+| source record `DATA.EVEN` and its `DATE` | `SourceData.EventTags`, `SourceData.EventDateTags` |
+| source record `REPO.CALN` and its `MEDI` | `SourceRepositoryLink.CallNumberTags`, `CallNumberMediaTypeTags` |
+
+Keep a holder in step with its slice when removing or reordering elements:
+the encoder writes entry `i` beneath element `i` and never past the end of
+the slice, and the validator reports a holder longer than its slice as
+`UNPAIRED_TAGS` (a citation's `TextTags` as `UNPAIRED_TEXT_TAGS`).
+
 The encoder writes each after the typed lines of its parent, and only
-beneath a line it writes. A few typed structures do not hold theirs: one
-whose type is comparable (`TRAN`, `FONE`, `ROMN`, `MAP`, `EXID`, `CROP`,
-`REFN`, `ALIA`, `CALN` and its `MEDI`, a source's `DATA.EVEN` and its `DATE`),
-a 5.5 `NOTE` pointer, a payload that has no standard substructure (an
-event's `TYPE`, `CAUS` or `AGNC`, for instance), and one the typed model does
-not hold at all (a 5.x
-citation's `TEXT`, 5.5's `BLOB`). Those survive in `Record.Tags`, but not when
-a record is written from its entity. `TestSpecPaths` lists them under
+beneath a line it writes. A few typed structures do not hold theirs: a 5.5
+`NOTE` pointer, a payload that has no standard substructure (an event's
+`TYPE`, `CAUS` or `AGNC`, for instance), and one the typed model does not hold
+at all (a 5.x citation's `TEXT`, 5.5's `BLOB`). Those survive in
+`Record.Tags`, but not when a record is written from its entity.
+`TestSpecPaths` lists them under
 [#1105](https://github.com/cacack/gedcom-go/issues/1105) and
 [#1110](https://github.com/cacack/gedcom-go/issues/1110).
 

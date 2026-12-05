@@ -42,6 +42,7 @@ func carrierTypeNames() map[string]bool {
 		"[]*gedcom.SourceCitation":       true,
 		"[]gedcom.FamilyLink":            true,
 		"[]*gedcom.Tag":                  true,
+		"[][]*gedcom.Tag":                true,
 	}
 }
 

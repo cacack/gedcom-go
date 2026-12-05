@@ -659,3 +659,77 @@ func TestBoundedSubset_StringPayloadPointerDropsBlock(t *testing.T) {
 			adop.FamilyXRef, adop.FamilyXRefTags, adop.AdoptedByTags)
 	}
 }
+
+// TestBoundedSubset_ComparablePointerDropsBlock checks that an extension
+// block naming an individual outside the result is removed from the
+// index-aligned holders of comparable structures, as from Record.Tags, that
+// the blocks beside it stay at their index, and that a dropped ALIA's
+// extension subtags go with it while its Alias, cleared, stays aligned.
+// Ref: Issue #1111
+func TestBoundedSubset_ComparablePointerDropsBlock(t *testing.T) {
+	const src = `0 HEAD
+1 GEDC
+2 VERS 7.0
+0 @I1@ INDI
+1 NAME Ann /Example/
+2 TRAN Anne
+3 _SHAR @I9@
+3 _XYZ keep
+1 BIRT
+2 PLAC Paris
+3 MAP
+4 LATI N48.85
+4 LONG E2.35
+4 _SHAR @I9@
+4 _XYZ keep
+1 ALIA @I9@
+2 _XYZ alias
+1 ALIA @I1@
+2 _SHAR @I9@
+2 _XYZ keep
+1 REFN 1
+2 _SHAR @I9@
+2 _XYZ keep
+1 SOUR @S1@
+0 @I9@ INDI
+0 @S1@ SOUR
+1 REPO @R1@
+2 CALN 12
+3 _SHAR @I9@
+3 _XYZ keep
+0 @R1@ REPO
+1 NAME Archive
+0 TRLR
+`
+	doc, err := decoder.Decode(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, _, err := doc.BoundedSubset([]string{"@I1@"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSelfContained(t, sub)
+	onlyXYZ := func(tags []*gedcom.Tag) bool {
+		return len(tags) == 1 && tags[0].Level == 1 && tags[0].Tag == "_XYZ" && tags[0].Value == "keep"
+	}
+	indi := sub.GetIndividual("@I1@")
+	for _, c := range []struct {
+		name string
+		tags []*gedcom.Tag
+	}{
+		{"name TRAN", indi.Names[0].TransliterationTags[0]},
+		{"place MAP", indi.Events[0].PlaceDetail.CoordinatesTags},
+		{"second ALIA", indi.AliasTags[1]},
+		{"REFN", indi.RefNumberTags[0]},
+		{"CALN", sub.GetSource("@S1@").RepositoryLinks[0].CallNumberTags[0]},
+	} {
+		if !onlyXYZ(c.tags) {
+			t.Errorf("%s Tags = %+v, want only _XYZ", c.name, c.tags)
+		}
+	}
+	if len(indi.Aliases) != 2 || indi.Aliases[0].IndividualXRef != "" || indi.AliasTags[0] != nil {
+		t.Errorf("Aliases = %+v, AliasTags = %+v; want the first cleared with its tags, both kept in place",
+			indi.Aliases, indi.AliasTags)
+	}
+}

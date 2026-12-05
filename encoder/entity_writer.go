@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
+	"github.com/cacack/gedcom-go/v3/internal/alignedtags"
 	"github.com/cacack/gedcom-go/v3/internal/concsplit"
 )
 
@@ -138,8 +139,8 @@ func inlineNoteDetailToTags(detail *gedcom.InlineNoteDetail, level int, opts *En
 		return nil
 	}
 	tags := appendTextQualifiers(nil, detail.MIME, detail.Language, level, opts)
-	for _, tran := range detail.Translations {
-		tags = append(tags, sharedNoteTranslationToTags(tran, level, opts)...)
+	for k, tran := range detail.Translations {
+		tags = append(tags, withExtensionTags(sharedNoteTranslationToTags(tran, level, opts), alignedtags.At(detail.TranslationTags, k))...)
 	}
 	if !opts.outputIs(gedcom.Version551) {
 		for _, cite := range detail.SourceCitations {
@@ -283,10 +284,10 @@ func individualToTags(indi *gedcom.Individual, opts *EncodeOptions) []*gedcom.Ta
 
 	// Aliases and submitter interests (level 1) - ALIA, ANCI, DESI, in
 	// GEDCOM 7.0 order after ASSO. Each value is a pointer, written as is.
-	for _, alias := range indi.Aliases {
+	for k, alias := range indi.Aliases {
 		if alias != nil {
-			tags = append(tags, &gedcom.Tag{Level: 1, Tag: "ALIA", Value: alias.IndividualXRef})
-			tags = appendPhrase(tags, alias.Phrase, 2, opts)
+			lines := appendPhrase([]*gedcom.Tag{{Level: 1, Tag: "ALIA", Value: alias.IndividualXRef}}, alias.Phrase, 2, opts)
+			tags = append(tags, withExtensionTags(lines, alignedtags.At(indi.AliasTags, k))...)
 		}
 	}
 	tags = appendPointers(tags, "ANCI", indi.AncestorInterestXRefs, 1)
@@ -316,13 +317,13 @@ func individualToTags(indi *gedcom.Individual, opts *EncodeOptions) []*gedcom.Ta
 	}
 
 	// Reference numbers (level 1) - REFN, each with its optional TYPE
-	tags = append(tags, refNumbersToTags(indi.RefNumbers, opts)...)
+	tags = append(tags, refNumbersToTags(indi.RefNumbers, indi.RefNumberTags, opts)...)
 
 	// UIDs (level 1)
 	tags = append(tags, uidsToTags(indi.UIDs, 1, opts)...)
 
 	// External IDs (level 1) - EXID (GEDCOM 7.0)
-	tags = append(tags, externalIDsToTags(indi.ExternalIDs, 1, opts)...)
+	tags = append(tags, externalIDsToTags(indi.ExternalIDs, indi.ExternalIDTags, 1, opts)...)
 
 	// FamilySearch Family Tree ID (level 1) - _FSFTID, escaped like any other
 	// text so a pointer-shaped id is not written as an XRef pointer.
@@ -430,13 +431,13 @@ func familyToTags(fam *gedcom.Family, opts *EncodeOptions) []*gedcom.Tag {
 	}
 
 	// Reference numbers (level 1) - REFN, each with its optional TYPE
-	tags = append(tags, refNumbersToTags(fam.RefNumbers, opts)...)
+	tags = append(tags, refNumbersToTags(fam.RefNumbers, fam.RefNumberTags, opts)...)
 
 	// UIDs (level 1)
 	tags = append(tags, uidsToTags(fam.UIDs, 1, opts)...)
 
 	// External IDs (level 1) - EXID (GEDCOM 7.0)
-	tags = append(tags, externalIDsToTags(fam.ExternalIDs, 1, opts)...)
+	tags = append(tags, externalIDsToTags(fam.ExternalIDs, fam.ExternalIDTags, 1, opts)...)
 
 	return tags
 }
@@ -505,13 +506,13 @@ func sourceToTags(src *gedcom.Source, opts *EncodeOptions) []*gedcom.Tag {
 	}
 
 	// Reference numbers (level 1) - REFN, each with its optional TYPE
-	tags = append(tags, refNumbersToTags(src.RefNumbers, opts)...)
+	tags = append(tags, refNumbersToTags(src.RefNumbers, src.RefNumberTags, opts)...)
 
 	// UIDs (level 1)
 	tags = append(tags, uidsToTags(src.UIDs, 1, opts)...)
 
 	// External IDs (level 1) - EXID (GEDCOM 7.0)
-	tags = append(tags, externalIDsToTags(src.ExternalIDs, 1, opts)...)
+	tags = append(tags, externalIDsToTags(src.ExternalIDs, src.ExternalIDTags, 1, opts)...)
 
 	return tags
 }
@@ -525,18 +526,19 @@ func sourceDataToTags(data *gedcom.SourceData, opts *EncodeOptions) []*gedcom.Ta
 	}
 
 	tags := []*gedcom.Tag{{Level: 1, Tag: "DATA"}}
-	for _, event := range data.Events {
+	for k, event := range data.Events {
 		if event == nil {
 			continue
 		}
-		tags = append(tags, &gedcom.Tag{Level: 2, Tag: "EVEN", Value: opts.text(event.Types)})
+		lines := []*gedcom.Tag{{Level: 2, Tag: "EVEN", Value: opts.text(event.Types)}}
 		if event.Date != "" {
-			tags = append(tags, &gedcom.Tag{Level: 3, Tag: "DATE", Value: opts.text(event.Date)})
-			tags = appendPhrase(tags, event.DatePhrase, 4, opts)
+			date := appendPhrase([]*gedcom.Tag{{Level: 3, Tag: "DATE", Value: opts.text(event.Date)}}, event.DatePhrase, 4, opts)
+			lines = append(lines, withExtensionTags(date, alignedtags.At(data.EventDateTags, k))...)
 		}
 		if event.PlaceDetail != nil {
-			tags = append(tags, placeToTags(event.PlaceDetail, 3, opts)...)
+			lines = append(lines, placeToTags(event.PlaceDetail, 3, opts)...)
 		}
+		tags = append(tags, withExtensionTags(lines, alignedtags.At(data.EventTags, k))...)
 	}
 	if data.Agency != "" {
 		tags = append(tags, &gedcom.Tag{Level: 2, Tag: "AGNC", Value: opts.text(data.Agency)})
@@ -602,19 +604,19 @@ func sourceRepositoryLinkToTags(link *gedcom.SourceRepositoryLink, opts *EncodeO
 
 	// Call numbers (level 2) - CALN, each with an optional MEDI (level 3)
 	// and, under MEDI, an optional PHRASE (level 4, GEDCOM 7.0).
-	for _, caln := range link.CallNumbers {
+	// Each CALN's and MEDI's extension subtags (#1111) follow their lines.
+	for k, caln := range link.CallNumbers {
 		if caln == nil {
 			continue
 		}
-		tags = append(tags, &gedcom.Tag{Level: 2, Tag: "CALN", Value: opts.text(caln.Value)})
+		lines := []*gedcom.Tag{{Level: 2, Tag: "CALN", Value: opts.text(caln.Value)}}
 		// A PHRASE has no other parent than MEDI, so a phrase set without a
 		// media type still writes a valueless MEDI to carry it.
 		if caln.MediaType != "" || caln.MediaPhrase != "" {
-			tags = append(tags, &gedcom.Tag{Level: 3, Tag: "MEDI", Value: opts.text(caln.MediaType)})
+			medi := appendPhrase([]*gedcom.Tag{{Level: 3, Tag: "MEDI", Value: opts.text(caln.MediaType)}}, caln.MediaPhrase, 4, opts)
+			lines = append(lines, withExtensionTags(medi, alignedtags.At(link.CallNumberMediaTypeTags, k))...)
 		}
-		if caln.MediaPhrase != "" {
-			tags = append(tags, &gedcom.Tag{Level: 4, Tag: "PHRASE", Value: opts.text(caln.MediaPhrase)})
-		}
+		tags = append(tags, withExtensionTags(lines, alignedtags.At(link.CallNumberTags, k))...)
 	}
 
 	// Per-link notes (level 2) - NOTE (with CONT/CONC for multiline/long).
@@ -661,9 +663,9 @@ func submitterToTags(subm *gedcom.Submitter, opts *EncodeOptions) []*gedcom.Tag 
 	// Identifiers (level 1) - REFN, UID, EXID (GEDCOM 7.0)
 	// Emitted before NOTE to match GEDCOM 7 structure order (IDENTIFIER_STRUCTURE
 	// precedes NOTE_STRUCTURE) and the placement used by the other record writers.
-	tags = append(tags, refNumbersToTags(subm.RefNumbers, opts)...)
+	tags = append(tags, refNumbersToTags(subm.RefNumbers, subm.RefNumberTags, opts)...)
 	tags = append(tags, uidsToTags(subm.UIDs, 1, opts)...)
-	tags = append(tags, externalIDsToTags(subm.ExternalIDs, 1, opts)...)
+	tags = append(tags, externalIDsToTags(subm.ExternalIDs, subm.ExternalIDTags, 1, opts)...)
 
 	// Notes (level 1) - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesWithDetailsToTags(subm.NoteXRefs, subm.InlineNotes, subm.InlineNoteDetails, 1, opts)...)
@@ -732,9 +734,9 @@ func repositoryToTags(repo *gedcom.Repository, opts *EncodeOptions) []*gedcom.Ta
 	// Identifiers (level 1) - REFN, UID, EXID (GEDCOM 7.0)
 	// Emitted before NOTE to match GEDCOM 7 structure order (IDENTIFIER_STRUCTURE
 	// precedes NOTE_STRUCTURE) and the placement used by the other record writers.
-	tags = append(tags, refNumbersToTags(repo.RefNumbers, opts)...)
+	tags = append(tags, refNumbersToTags(repo.RefNumbers, repo.RefNumberTags, opts)...)
 	tags = append(tags, uidsToTags(repo.UIDs, 1, opts)...)
-	tags = append(tags, externalIDsToTags(repo.ExternalIDs, 1, opts)...)
+	tags = append(tags, externalIDsToTags(repo.ExternalIDs, repo.ExternalIDTags, 1, opts)...)
 
 	// Notes (level 1) - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesWithDetailsToTags(repo.NoteXRefs, repo.InlineNotes, repo.InlineNoteDetails, 1, opts)...)
@@ -755,7 +757,7 @@ func noteToTags(note *gedcom.Note, opts *EncodeOptions) []*gedcom.Tag {
 	}
 
 	// Reference numbers (level 1) - REFN, each with its optional TYPE
-	tags := refNumbersToTags(note.RefNumbers, opts)
+	tags := refNumbersToTags(note.RefNumbers, note.RefNumberTags, opts)
 
 	// UIDs (level 1) - _UID for 5.5/5.5.1 output
 	tags = append(tags, uidsToTags(note.UIDs, 1, opts)...)
@@ -821,13 +823,13 @@ func mediaObjectToTags(media *gedcom.MediaObject, opts *EncodeOptions) []*gedcom
 	}
 
 	// Reference numbers (level 1) - REFN, each with its optional TYPE
-	tags = append(tags, refNumbersToTags(media.RefNumbers, opts)...)
+	tags = append(tags, refNumbersToTags(media.RefNumbers, media.RefNumberTags, opts)...)
 
 	// UIDs (level 1)
 	tags = append(tags, uidsToTags(media.UIDs, 1, opts)...)
 
 	// External IDs (level 1) - EXID (GEDCOM 7.0)
-	tags = append(tags, externalIDsToTags(media.ExternalIDs, 1, opts)...)
+	tags = append(tags, externalIDsToTags(media.ExternalIDs, media.ExternalIDTags, 1, opts)...)
 
 	// Restriction (level 1) - RESN
 	if media.Restriction != "" {
@@ -953,9 +955,10 @@ func nameVariationsToTags(name *gedcom.PersonalName, level int, opts *EncodeOpti
 	var tags []*gedcom.Tag
 
 	// Transliterations (GEDCOM 7.0 TRAN tag)
+	// Each variation's extension subtags (#1111) follow its lines.
 	if !opts.outputLacks(gedcom.Version70) {
-		for _, tran := range name.Transliterations {
-			tags = append(tags, transliterationToTags(tran, level, opts)...)
+		for k, tran := range name.Transliterations {
+			tags = append(tags, withExtensionTags(transliterationToTags(tran, level, opts), alignedtags.At(name.TransliterationTags, k))...)
 		}
 	}
 	if opts.outputLacks(gedcom.Version551) {
@@ -963,11 +966,11 @@ func nameVariationsToTags(name *gedcom.PersonalName, level int, opts *EncodeOpti
 	}
 
 	// Phonetic and romanized variations (GEDCOM 5.5.1 FONE and ROMN tags)
-	for _, v := range name.Phonetic {
-		tags = append(tags, nameVariationToTags(v, "FONE", level, opts)...)
+	for k, v := range name.Phonetic {
+		tags = append(tags, withExtensionTags(nameVariationToTags(v, "FONE", level, opts), alignedtags.At(name.PhoneticTags, k))...)
 	}
-	for _, v := range name.Romanized {
-		tags = append(tags, nameVariationToTags(v, "ROMN", level, opts)...)
+	for k, v := range name.Romanized {
+		tags = append(tags, withExtensionTags(nameVariationToTags(v, "ROMN", level, opts), alignedtags.At(name.RomanizedTags, k))...)
 	}
 	return tags
 }
@@ -1550,13 +1553,13 @@ func placeToTags(detail *gedcom.PlaceDetail, level int, opts *EncodeOptions) []*
 
 	tags = append(tags, placeVariationsToTags(detail, level+1, opts)...)
 
-	// Coordinates via MAP
+	// Coordinates via MAP, with MAP's extension subtags (#1111)
 	if detail.Coordinates != nil {
-		tags = append(tags, coordinatesToTags(detail.Coordinates, level+1, opts)...)
+		tags = append(tags, withExtensionTags(coordinatesToTags(detail.Coordinates, level+1, opts), detail.CoordinatesTags)...)
 	}
 
 	// External IDs - EXID (GEDCOM 7.0)
-	tags = append(tags, externalIDsToTags(detail.ExternalIDs, level+1, opts)...)
+	tags = append(tags, externalIDsToTags(detail.ExternalIDs, detail.ExternalIDTags, level+1, opts)...)
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesWithDetailsToTags(detail.NoteXRefs, detail.InlineNotes, detail.InlineNoteDetails, level+1, opts)...)
@@ -1571,38 +1574,41 @@ func placeToTags(detail *gedcom.PlaceDetail, level int, opts *EncodeOptions) []*
 // level, each only for the output version that defines it, as
 // nameVariationsToTags does for a name: LANG and TRAN (with its LANG) for
 // 7.0, FONE and ROMN (with their TYPE) for 5.5.1. An unknown output version
-// drops none.
+// drops none. Each form's extension subtags (#1111) follow its lines.
 func placeVariationsToTags(detail *gedcom.PlaceDetail, level int, opts *EncodeOptions) []*gedcom.Tag {
 	var tags []*gedcom.Tag
 	if !opts.outputLacks(gedcom.Version70) {
 		if detail.Language != "" {
 			tags = append(tags, &gedcom.Tag{Level: level, Tag: "LANG", Value: opts.text(detail.Language)})
 		}
-		for _, tran := range detail.Translations {
+		for k, tran := range detail.Translations {
 			if tran != nil {
-				tags = appendQualifiedValue(tags, "TRAN", tran.Value, "LANG", tran.Language, level, opts)
+				lines := qualifiedValueToTags("TRAN", tran.Value, "LANG", tran.Language, level, opts)
+				tags = append(tags, withExtensionTags(lines, alignedtags.At(detail.TranslationTags, k))...)
 			}
 		}
 	}
 	if !opts.outputLacks(gedcom.Version551) {
-		for _, v := range detail.Phonetic {
+		for k, v := range detail.Phonetic {
 			if v != nil {
-				tags = appendQualifiedValue(tags, "FONE", v.Value, "TYPE", v.Type, level, opts)
+				lines := qualifiedValueToTags("FONE", v.Value, "TYPE", v.Type, level, opts)
+				tags = append(tags, withExtensionTags(lines, alignedtags.At(detail.PhoneticTags, k))...)
 			}
 		}
-		for _, v := range detail.Romanized {
+		for k, v := range detail.Romanized {
 			if v != nil {
-				tags = appendQualifiedValue(tags, "ROMN", v.Value, "TYPE", v.Type, level, opts)
+				lines := qualifiedValueToTags("ROMN", v.Value, "TYPE", v.Type, level, opts)
+				tags = append(tags, withExtensionTags(lines, alignedtags.At(detail.RomanizedTags, k))...)
 			}
 		}
 	}
 	return tags
 }
 
-// appendQualifiedValue appends a tag line at level with value, and beneath it
+// qualifiedValueToTags returns a tag line at level with value, and beneath it
 // a sub line carrying subValue when subValue is non-empty.
-func appendQualifiedValue(tags []*gedcom.Tag, tag, value, sub, subValue string, level int, opts *EncodeOptions) []*gedcom.Tag {
-	tags = append(tags, &gedcom.Tag{Level: level, Tag: tag, Value: opts.text(value)})
+func qualifiedValueToTags(tag, value, sub, subValue string, level int, opts *EncodeOptions) []*gedcom.Tag {
+	tags := []*gedcom.Tag{{Level: level, Tag: tag, Value: opts.text(value)}}
 	if subValue != "" {
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: sub, Value: opts.text(subValue)})
 	}
@@ -1881,9 +1887,9 @@ func mediaLinkToTags(link *gedcom.MediaLink, level int, opts *EncodeOptions) []*
 		tags = append(tags, inlineMediaFilesToTags(link.Files, level+1, opts)...)
 	}
 
-	// Subordinate tags at level+1
+	// Subordinate tags at level+1; CROP's extension subtags (#1111) follow it.
 	if link.Crop != nil {
-		tags = append(tags, cropRegionToTags(link.Crop, level+1)...)
+		tags = append(tags, withExtensionTags(cropRegionToTags(link.Crop, level+1), link.CropTags)...)
 	}
 
 	if link.Title != "" {
@@ -2002,9 +2008,9 @@ func mediaFileToTags(file *gedcom.MediaFile, level int, mediaTypeTag string, opt
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "TITL", Value: opts.text(file.Title)})
 	}
 
-	// Translations (TRAN)
-	for _, tran := range file.Translations {
-		tags = append(tags, mediaTranslationToTags(tran, level+1, opts)...)
+	// Translations (TRAN), each with its extension subtags (#1111)
+	for k, tran := range file.Translations {
+		tags = append(tags, withExtensionTags(mediaTranslationToTags(tran, level+1, opts), alignedtags.At(file.TranslationTags, k))...)
 	}
 
 	// Extension subtags (#1105), relative to FILE.
@@ -2096,9 +2102,10 @@ func sharedNoteToTags(note *gedcom.SharedNote, opts *EncodeOptions) []*gedcom.Ta
 		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "LANG", Value: opts.text(note.Language)})
 	}
 
-	// Translations (level 1) - TRAN with nested MIME/LANG at level 2
-	for _, tran := range note.Translations {
-		tags = append(tags, sharedNoteTranslationToTags(tran, 1, opts)...)
+	// Translations (level 1) - TRAN with nested MIME/LANG at level 2, and its
+	// extension subtags (#1111)
+	for k, tran := range note.Translations {
+		tags = append(tags, withExtensionTags(sharedNoteTranslationToTags(tran, 1, opts), alignedtags.At(note.TranslationTags, k))...)
 	}
 
 	// Source citations (level 1) - SOUR
@@ -2107,9 +2114,9 @@ func sharedNoteToTags(note *gedcom.SharedNote, opts *EncodeOptions) []*gedcom.Ta
 	}
 
 	// Identifiers (level 1) - REFN, UID, EXID
-	tags = append(tags, refNumbersToTags(note.RefNumbers, opts)...)
+	tags = append(tags, refNumbersToTags(note.RefNumbers, note.RefNumberTags, opts)...)
 	tags = append(tags, uidsToTags(note.UIDs, 1, opts)...)
-	tags = append(tags, externalIDsToTags(note.ExternalIDs, 1, opts)...)
+	tags = append(tags, externalIDsToTags(note.ExternalIDs, note.ExternalIDTags, 1, opts)...)
 
 	// Change and creation dates (level 1) - CHAN, CREA
 	tags = append(tags, changeDateToTags(note.ChangeDate, 1, "CHAN", opts)...)
@@ -2251,15 +2258,14 @@ func sharedNoteTranslationToTags(tran *gedcom.SharedNoteTranslation, level int, 
 }
 
 // refNumbersToTags converts record-level reference numbers to level-1 REFN
-// tags, each followed by its level-2 TYPE subordinate when set. Every entry is
-// written, in order, so repeated REFN values survive a round trip.
-func refNumbersToTags(refNumbers []gedcom.RefNumber, opts *EncodeOptions) []*gedcom.Tag {
+// tags, each followed by its level-2 TYPE subordinate when set and then by
+// its extension subtags, extensions[i] for refNumbers[i] (#1111). Every entry
+// is written, in order, so repeated REFN values survive a round trip.
+func refNumbersToTags(refNumbers []gedcom.RefNumber, extensions [][]*gedcom.Tag, opts *EncodeOptions) []*gedcom.Tag {
 	var tags []*gedcom.Tag
-	for _, refn := range refNumbers {
-		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "REFN", Value: opts.text(refn.Value)})
-		if refn.Type != "" {
-			tags = append(tags, &gedcom.Tag{Level: 2, Tag: "TYPE", Value: opts.text(refn.Type)})
-		}
+	for k, refn := range refNumbers {
+		lines := qualifiedValueToTags("REFN", refn.Value, "TYPE", refn.Type, 1, opts)
+		tags = append(tags, withExtensionTags(lines, alignedtags.At(extensions, k))...)
 	}
 	return tags
 }
@@ -2288,23 +2294,16 @@ func uidTagName(opts *EncodeOptions) string {
 	return "UID"
 }
 
-// externalIDsToTags converts a slice of ExternalIDs to GEDCOM tags at the specified level.
-func externalIDsToTags(externalIDs []*gedcom.ExternalID, level int, opts *EncodeOptions) []*gedcom.Tag {
+// externalIDsToTags converts a slice of ExternalIDs to GEDCOM tags at the
+// specified level: each EXID with its TYPE subordinate when set and then its
+// extension subtags, extensions[i] for externalIDs[i] (#1111).
+func externalIDsToTags(externalIDs []*gedcom.ExternalID, extensions [][]*gedcom.Tag, level int, opts *EncodeOptions) []*gedcom.Tag {
 	var tags []*gedcom.Tag
-
-	for _, exid := range externalIDs {
-		if exid == nil {
-			continue
-		}
-
-		// EXID tag with external identifier value
-		tags = append(tags, &gedcom.Tag{Level: level, Tag: "EXID", Value: opts.text(exid.Value)})
-
-		// TYPE subordinate at level+1
-		if exid.Type != "" {
-			tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "TYPE", Value: opts.text(exid.Type)})
+	for k, exid := range externalIDs {
+		if exid != nil {
+			lines := qualifiedValueToTags("EXID", exid.Value, "TYPE", exid.Type, level, opts)
+			tags = append(tags, withExtensionTags(lines, alignedtags.At(extensions, k))...)
 		}
 	}
-
 	return tags
 }

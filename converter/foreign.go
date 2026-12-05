@@ -259,7 +259,7 @@ func (dir *foreignStructures) clearForeignEntityFields(record *gedcom.Record, ro
 		for range entity.RefNumbers {
 			dropped = append(dropped, removedBlock{path: []string{"REFN"}})
 		}
-		entity.RefNumbers = nil
+		entity.RefNumbers, entity.RefNumberTags = nil, nil
 	case *gedcom.MediaObject:
 		if entity == nil {
 			return nil
@@ -300,7 +300,7 @@ func (dir *foreignStructures) clearForeignDateTimesAndPlaces(root string, entity
 			for range place.Translations {
 				dropped = append(dropped, removedBlock{path: []string{tag, "PLAC", "TRAN"}})
 			}
-			place.Translations = nil
+			place.Translations, place.TranslationTags = nil, nil
 		}
 	}
 	for _, ev := range events {

@@ -62,6 +62,11 @@ type Individual struct {
 	// same person (ALIA), in file order.
 	Aliases []*Alias `json:",omitempty"`
 
+	// AliasTags are the extension subtags of each ALIA, index-aligned
+	// with Aliases: AliasTags[i] belongs to Aliases[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	AliasTags [][]*Tag `json:",omitempty"`
+
 	// AncestorInterestXRefs are pointers to submitters interested in this
 	// person's ancestors (ANCI), in file order.
 	AncestorInterestXRefs []string `json:",omitempty"`
@@ -105,6 +110,11 @@ type Individual struct {
 	// with its optional TYPE, in file order.
 	RefNumbers []RefNumber `json:",omitempty"`
 
+	// RefNumberTags are the extension subtags of each REFN, index-aligned
+	// with RefNumbers: RefNumberTags[i] belongs to RefNumbers[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	RefNumberTags [][]*Tag `json:",omitempty"`
+
 	// UIDs are unique identifiers (UID tags, repeatable in GEDCOM 7.0), in
 	// file order.
 	UIDs []string `json:",omitempty"`
@@ -112,6 +122,11 @@ type Individual struct {
 	// ExternalIDs are external identifiers (EXID tags, GEDCOM 7.0).
 	// Links this record to external systems like FamilySearch, Ancestry, etc.
 	ExternalIDs []*ExternalID `json:",omitempty"`
+
+	// ExternalIDTags are the extension subtags of each EXID, index-aligned
+	// with ExternalIDs: ExternalIDTags[i] belongs to ExternalIDs[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	ExternalIDTags [][]*Tag `json:",omitempty"`
 
 	// FamilySearchID is the FamilySearch Family Tree ID (_FSFTID tag).
 	// This is a vendor extension from FamilySearch.org that uniquely identifies
@@ -239,6 +254,12 @@ type PersonalName struct {
 	// name in different languages, scripts, or romanization systems.
 	Transliterations []*Transliteration `json:",omitempty"`
 
+	// TransliterationTags are the extension subtags of each TRAN,
+	// index-aligned with Transliterations: TransliterationTags[i] belongs to
+	// Transliterations[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	TransliterationTags [][]*Tag `json:",omitempty"`
+
 	// Phonetic are phonetic variations of the name (GEDCOM 5.5.1 FONE tag),
 	// in file order. FONE is defined only in 5.5.1 (7.0 uses TRAN); the
 	// encoder writes these only for 5.5.1 output, and converter.Convert to
@@ -246,12 +267,22 @@ type PersonalName struct {
 	// language to Transliterations).
 	Phonetic []*NameVariation `json:",omitempty"`
 
+	// PhoneticTags are the extension subtags of each FONE, index-aligned
+	// with Phonetic: PhoneticTags[i] belongs to Phonetic[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	PhoneticTags [][]*Tag `json:",omitempty"`
+
 	// Romanized are romanized variations of the name (GEDCOM 5.5.1 ROMN tag),
 	// in file order. ROMN is defined only in 5.5.1 (7.0 uses TRAN); the
 	// encoder writes these only for 5.5.1 output, and converter.Convert to
 	// 7.0 or 5.5 clears them (to 7.0, moving each whose Type names a
 	// language to Transliterations).
 	Romanized []*NameVariation `json:",omitempty"`
+
+	// RomanizedTags are the extension subtags of each ROMN, index-aligned
+	// with Romanized: RomanizedTags[i] belongs to Romanized[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	RomanizedTags [][]*Tag `json:",omitempty"`
 
 	// SourceCitations are source citations documenting this name (NAME.SOUR).
 	SourceCitations []*SourceCitation `json:",omitempty"`

@@ -21,10 +21,12 @@
 // can never hold a nil element, so a value such as a Tag, which has no slice
 // and no interface below it, is nil-checked and not entered.
 //
-// The same walk reports the one parallel slice a document holds that can fall
-// out of step with its partner: SourceCitationData.TextTags longer than Text
-// (CodeUnpairedTextTags, #1106). It is a construction bug of the same kind, the
-// encoder drops it as silently, and the walk already reaches every citation.
+// The same walk reports an index-aligned holder of extension subtags that has
+// fallen out of step with the slice it is aligned with: one longer than its
+// slice, SourceCitationData.TextTags as CodeUnpairedTextTags (#1106) and every
+// other, such as RefNumberTags, as CodeUnpairedTags (#1111). It is a
+// construction bug of the same kind, the encoder drops the extra entries as
+// silently, and the walk already reaches every holder.
 
 package validator
 
@@ -54,8 +56,10 @@ import (
 // Event.ParsedDate, a nil Header, a Record with no Entity at all -- is not
 // reported: it is how a document says "absent", not a lost element.
 //
-// The walk also reports, as CodeUnpairedTextTags, each SourceCitationData
-// whose TextTags is longer than its Text.
+// The walk also reports each index-aligned holder of extension subtags longer
+// than the slice it is aligned with: a SourceCitationData's TextTags longer
+// than its Text as CodeUnpairedTextTags, and any other holder (RefNumberTags
+// longer than RefNumbers, and so on) as CodeUnpairedTags.
 func validateNilElements(ctx context.Context, doc *gedcom.Document) []Issue {
 	w := &nilWalker{}
 	xrefCount := make(map[string]int, len(doc.Records))
@@ -102,8 +106,8 @@ type nilField struct {
 	name  string
 }
 
-// nilWalker collects CodeNilElement and CodeUnpairedTextTags issues for one
-// document.
+// nilWalker collects CodeNilElement, CodeUnpairedTextTags and CodeUnpairedTags
+// issues for one document.
 type nilWalker struct {
 	issues []Issue
 
@@ -119,6 +123,9 @@ type nilWalker struct {
 
 	// holders caches canHoldElements per type.
 	holders map[reflect.Type]bool
+
+	// aligned caches, per struct type, its index-aligned holders.
+	aligned map[reflect.Type][]alignedPair
 
 	// onPath holds the pointers between the walk's root and its current
 	// position. A hand-built value can be cyclic (a Date whose EndDate is
@@ -197,14 +204,39 @@ func (w *nilWalker) walkPointer(v reflect.Value) {
 	delete(w.onPath, p)
 }
 
-// sourceCitationDataType is the type whose TextTags the walk checks.
-var sourceCitationDataType = reflect.TypeOf(gedcom.SourceCitationData{})
+// alignedPartners maps the name of each index-aligned holder of extension
+// subtags (a [][]*gedcom.Tag field) to the slice it is aligned with on the
+// same struct; see "Index-aligned Tags" in the gedcom package documentation.
+var alignedPartners = map[string]string{
+	"TextTags":                "Text",
+	"AliasTags":               "Aliases",
+	"RefNumberTags":           "RefNumbers",
+	"ExternalIDTags":          "ExternalIDs",
+	"TransliterationTags":     "Transliterations",
+	"PhoneticTags":            "Phonetic",
+	"RomanizedTags":           "Romanized",
+	"TranslationTags":         "Translations",
+	"EventTags":               "Events",
+	"EventDateTags":           "Events",
+	"CallNumberTags":          "CallNumbers",
+	"CallNumberMediaTypeTags": "CallNumbers",
+}
+
+// tagListsType is the type of an index-aligned holder of extension subtags.
+var tagListsType = reflect.TypeOf([][]*gedcom.Tag(nil))
+
+// alignedPair is an index-aligned holder and the slice it is aligned with,
+// by field index and name.
+type alignedPair struct {
+	holder, partner         int
+	holderName, partnerName string
+}
 
 // walkStruct walks every exported field that can hold a nil element, and
-// checks a SourceCitationData's TextTags against its Text.
+// checks each index-aligned holder against its slice.
 func (w *nilWalker) walkStruct(v reflect.Value) {
-	if v.Type() == sourceCitationDataType {
-		w.checkTextTags(v)
+	for _, pair := range w.alignedOf(v.Type()) {
+		w.checkAligned(v, pair)
 	}
 	last := len(w.steps)
 	w.steps = append(w.steps, nilStep{})
@@ -215,28 +247,59 @@ func (w *nilWalker) walkStruct(v reflect.Value) {
 	w.steps = w.steps[:last]
 }
 
-// checkTextTags reports a SourceCitationData, v, holding more TextTags
-// entries than Text entries. TextTags[i] belongs to Text[i], so an entry past
-// the end of Text has no TEXT to be written under, and the encoder drops it:
-// a passage was removed from Text without its TextTags entry, which may also
-// have moved the extension subtags of a later passage onto an earlier one.
-func (w *nilWalker) checkTextTags(v reflect.Value) {
-	texts := v.FieldByName("Text").Len()
-	textTags := v.FieldByName("TextTags").Len()
-	if textTags <= texts {
+// alignedOf returns the index-aligned holders of struct type t that have a
+// partner slice, planned once per type.
+func (w *nilWalker) alignedOf(t reflect.Type) []alignedPair {
+	pairs, ok := w.aligned[t]
+	if ok {
+		return pairs
+	}
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if f.Type != tagListsType {
+			continue
+		}
+		if partner, ok := t.FieldByName(alignedPartners[f.Name]); ok && partner.Type.Kind() == reflect.Slice {
+			pairs = append(pairs, alignedPair{holder: i, partner: partner.Index[0], holderName: f.Name, partnerName: partner.Name})
+		}
+	}
+	if w.aligned == nil {
+		w.aligned = make(map[reflect.Type][]alignedPair)
+	}
+	w.aligned[t] = pairs
+	return pairs
+}
+
+// checkAligned reports an index-aligned holder of struct v holding more
+// entries than the slice it is aligned with. Entry i belongs to element i, so
+// an entry past the end of the slice has no line to be written under, and the
+// encoder drops it: an element was removed without its entry, which may also
+// have moved the extension subtags of a later element onto an earlier one.
+// TextTags is reported as CodeUnpairedTextTags, with the Details #1106 gave
+// it, and every other holder as CodeUnpairedTags.
+func (w *nilWalker) checkAligned(v reflect.Value, pair alignedPair) {
+	elements := v.Field(pair.partner).Len()
+	tags := v.Field(pair.holder).Len()
+	if tags <= elements {
 		return
 	}
-	w.steps = append(w.steps, nilStep{name: "TextTags"})
+	w.steps = append(w.steps, nilStep{name: pair.holderName})
 	path := w.path()
 	w.steps = w.steps[:len(w.steps)-1]
-	w.issues = append(w.issues, NewIssue(
-		SeverityError,
-		CodeUnpairedTextTags,
-		fmt.Sprintf("%s has %d entries but Text has %d; TextTags[i] belongs to Text[i], and entries past Text are not written", path, textTags, texts),
-		w.xref,
-	).WithDetail("field", path).
-		WithDetail("text", strconv.Itoa(texts)).
-		WithDetail("textTags", strconv.Itoa(textTags)))
+	message := fmt.Sprintf("%s has %d entries but %s has %d; %s[i] belongs to %s[i], and entries past %s are not written",
+		path, tags, pair.partnerName, elements, pair.holderName, pair.partnerName, pair.partnerName)
+	if pair.holderName == "TextTags" {
+		w.issues = append(w.issues, NewIssue(SeverityError, CodeUnpairedTextTags, message, w.xref).
+			WithDetail("field", path).
+			WithDetail("text", strconv.Itoa(elements)).
+			WithDetail("textTags", strconv.Itoa(tags)))
+		return
+	}
+	w.issues = append(w.issues, NewIssue(SeverityError, CodeUnpairedTags, message, w.xref).
+		WithDetail("field", path).
+		WithDetail("partner", pair.partnerName).
+		WithDetail("elements", strconv.Itoa(elements)).
+		WithDetail("tags", strconv.Itoa(tags)))
 }
 
 // fieldsOf returns the exported fields of struct type t that can hold a nil

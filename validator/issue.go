@@ -368,6 +368,21 @@ const (
 	// length is checked: a reorder, or an insertion or removal that keeps the
 	// two lengths equal, still moves subtags to another passage unreported.
 	CodeUnpairedTextTags = "UNPAIRED_TEXT_TAGS"
+
+	// CodeUnpairedTags indicates an index-aligned holder of extension
+	// subtags holding more entries than the slice it is aligned with, such as
+	// Individual.RefNumberTags longer than RefNumbers or PlaceDetail.TranslationTags
+	// longer than Translations (see "Index-aligned Tags" in the gedcom package
+	// documentation). Entry i belongs to element i, so the entries past the
+	// slice have no line to be written under and the encoder drops them; the
+	// usual cause is an element removed without its entry, which can also have
+	// moved a later element's extension subtags onto an earlier one. Only a
+	// document built or edited in code can hold it. Details["field"] is the
+	// path to the holder, such as "Names[0].TransliterationTags",
+	// Details["partner"] the slice's field name, and Details["elements"] and
+	// Details["tags"] the two lengths. Like CodeUnpairedTextTags, which
+	// reports SourceCitationData.TextTags, only the length is checked.
+	CodeUnpairedTags = "UNPAIRED_TAGS"
 )
 
 // Error codes for the write path.

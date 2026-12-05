@@ -64,6 +64,11 @@ type MediaFile struct {
 	// Translations contains alternate versions (transcripts, thumbnails, different formats)
 	Translations []*MediaTranslation `json:",omitempty"`
 
+	// TranslationTags are the extension subtags of each TRAN, index-aligned
+	// with Translations: TranslationTags[i] belongs to Translations[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	TranslationTags [][]*Tag `json:",omitempty"`
+
 	// Tags are FILE's extension subtags (a leading underscore), each with its
 	// subordinate lines, at levels relative to the FILE line: it is level 0, so
 	// a direct subtag is level 1. The decoder fills it with copies of the raw
@@ -87,6 +92,16 @@ type MediaFile struct {
 type MediaLink struct {
 	// Crop is an optional crop region for images
 	Crop *CropRegion `json:",omitempty"`
+
+	// CropTags are CROP's extension subtags (a leading underscore), each with
+	// its subordinate lines, at levels relative to the CROP line: it is level
+	// 0, so a direct subtag is level 1. CropRegion stays comparable, so they
+	// live here (#1111). The decoder fills it with copies of the raw lines,
+	// values as written, and the encoder writes it beneath a written Crop,
+	// after its typed lines, only when the record is written from its
+	// entity. Only level-1 extension tags and their subordinates are written
+	// from it.
+	CropTags []*Tag `json:",omitempty"`
 
 	// Files are the files of an inline link (GEDCOM 5.5/5.5.1 "OBJE" with no
 	// pointer): FILE with its FORM and MEDI (or the record-style TYPE). In the
@@ -170,6 +185,11 @@ type MediaObject struct {
 	// with its optional TYPE, in file order.
 	RefNumbers []RefNumber `json:",omitempty"`
 
+	// RefNumberTags are the extension subtags of each REFN, index-aligned
+	// with RefNumbers: RefNumberTags[i] belongs to RefNumbers[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	RefNumberTags [][]*Tag `json:",omitempty"`
+
 	// SharedNoteXRefs are cross-references to shared note records (SNOTE tags,
 	// GEDCOM 7.0). Disjoint from NoteXRefs, which holds the NOTE-tag pointers.
 	SharedNoteXRefs []string `json:",omitempty"`
@@ -199,6 +219,11 @@ type MediaObject struct {
 	// ExternalIDs are external identifiers (EXID tags, GEDCOM 7.0).
 	// Links this record to external systems like FamilySearch, Ancestry, etc.
 	ExternalIDs []*ExternalID `json:",omitempty"`
+
+	// ExternalIDTags are the extension subtags of each EXID, index-aligned
+	// with ExternalIDs: ExternalIDTags[i] belongs to ExternalIDs[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	ExternalIDTags [][]*Tag `json:",omitempty"`
 
 	// XRef is the cross-reference identifier for this media object
 	XRef string `json:",omitempty"`

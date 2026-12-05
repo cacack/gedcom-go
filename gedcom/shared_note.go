@@ -25,12 +25,22 @@ type SharedNote struct {
 	// Translations contains alternative representations of this note in different languages
 	Translations []*SharedNoteTranslation `json:",omitempty"`
 
+	// TranslationTags are the extension subtags of each TRAN, index-aligned
+	// with Translations: TranslationTags[i] belongs to Translations[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	TranslationTags [][]*Tag `json:",omitempty"`
+
 	// SourceCitations are source citations with page/quality details
 	SourceCitations []*SourceCitation `json:",omitempty"`
 
 	// ExternalIDs are external identifiers (EXID tags, GEDCOM 7.0).
 	// Links this record to external systems like FamilySearch, Ancestry, etc.
 	ExternalIDs []*ExternalID `json:",omitempty"`
+
+	// ExternalIDTags are the extension subtags of each EXID, index-aligned
+	// with ExternalIDs: ExternalIDTags[i] belongs to ExternalIDs[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	ExternalIDTags [][]*Tag `json:",omitempty"`
 
 	// ChangeDate is when the record was last modified (CHAN tag)
 	ChangeDate *ChangeDate `json:",omitempty"`
@@ -41,6 +51,11 @@ type SharedNote struct {
 	// RefNumbers are user reference numbers (REFN tags, repeatable), each
 	// with its optional TYPE, in file order.
 	RefNumbers []RefNumber `json:",omitempty"`
+
+	// RefNumberTags are the extension subtags of each REFN, index-aligned
+	// with RefNumbers: RefNumberTags[i] belongs to RefNumbers[i] (#1111);
+	// see "Index-aligned Tags" in the package documentation.
+	RefNumberTags [][]*Tag `json:",omitempty"`
 
 	// UIDs are unique identifiers (UID tags, repeatable), in file order.
 	UIDs []string `json:",omitempty"`
