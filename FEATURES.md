@@ -270,6 +270,8 @@ fmt.Println(doc.Header.AncestryTreeID)  // "@T123@"
 
 `gedcom.ParseAPID(value)` parses an `_APID` value on its own (`1,7602::2771226`, or `7602::2771226` without the prefix) into an `*AncestryAPID`, and returns nil for a value in neither form.
 
+Ancestry writes one `_APID` per record a citation matched. The first is in `AncestryAPID` and the second and later in `AdditionalAncestryAPIDs`, in file order; the encoder writes them all, in that order.
+
 ### FamilySearch Extensions
 
 | Tag | Location | Description |

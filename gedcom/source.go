@@ -406,6 +406,12 @@ type SourceCitation struct {
 	// reconstruct the original Ancestry.com record URL.
 	AncestryAPID *AncestryAPID `json:",omitempty"`
 
+	// AdditionalAncestryAPIDs hold the second and later _APID values of this
+	// citation, in file order: Ancestry writes one _APID per record it
+	// matched. The first value is in AncestryAPID, and the encoder writes
+	// these after it.
+	AdditionalAncestryAPIDs []*AncestryAPID `json:",omitempty"`
+
 	// NoteXRefs are XRef pointers to shared NOTE/SNOTE records (e.g. "@N1@").
 	NoteXRefs []string `json:",omitempty"`
 
