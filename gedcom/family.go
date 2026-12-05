@@ -23,6 +23,8 @@ type Family struct {
 	// and the encoder writes it after HUSB's PHRASE, only while Husband is
 	// non-empty and only when the record is written from its entity. Only
 	// level-1 extension tags and their subordinates are written from it.
+	// The tags describe the husband as decoded: a caller that points
+	// Husband at another individual should clear or replace them.
 	HusbandTags []*Tag `json:",omitempty"`
 
 	// Wife is the XRef to the wife individual

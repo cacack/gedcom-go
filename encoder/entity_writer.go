@@ -1874,6 +1874,8 @@ func inlineMediaFilesToTags(files []*gedcom.MediaFile, level int, opts *EncodeOp
 		// above carries it, so no empty FILE is invented.
 		if file != nil && file.FileRef != "" {
 			tags = append(tags, &gedcom.Tag{Level: level, Tag: "FILE", Value: opts.text(file.FileRef)})
+			// FILE's extension subtags (#1105), relative to FILE.
+			tags = append(tags, relativeExtensionTags(file.Tags, nil, level)...)
 		}
 	}
 	return tags

@@ -130,7 +130,7 @@ func TestSyncTagsKeepsSubstructureExtensions(t *testing.T) {
 // DATA and REPO (7.0), and under a 5.5.1 inline media link and its FILE
 // beside a typed _MARNM, a family's HUSB and WIFE (Legacy's _PREF) and a
 // media record's FORM (Ancestry's _MTYPE and _SIZE), and under a 5.5 inline
-// link's FORM. Each is in the order the entity writer writes it.
+// link's FORM and FILE. Each is in the order the entity writer writes it.
 var substructureTagsInputs = []string{
 	"0 HEAD\n1 GEDC\n2 VERS 7.0\n" +
 		"0 @I1@ INDI\n" +
@@ -158,7 +158,7 @@ var substructureTagsInputs = []string{
 		"0 @O1@ OBJE\n1 FILE b.png\n2 FORM png\n3 TYPE photo\n3 _MTYPE portrait\n3 _SIZE 423904\n2 TITL B\n" +
 		"0 TRLR\n",
 	"0 HEAD\n1 GEDC\n2 VERS 5.5\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n" +
-		"0 @I1@ INDI\n1 OBJE\n2 FORM jpg\n3 _SIZE 1\n2 FILE a.jpg\n" +
+		"0 @I1@ INDI\n1 OBJE\n2 FORM jpg\n3 _SIZE 1\n2 FILE a.jpg\n3 _XFI f\n" +
 		"0 TRLR\n",
 }
 
