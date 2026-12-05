@@ -220,8 +220,9 @@ type SourceCitationData struct {
 	// past the end, for a TEXT without them, and an entry past the end of
 	// Text is not written. Keep the two slices in step when adding or
 	// removing a passage; the validator reports TextTags longer than Text as
-	// UNPAIRED_TEXT_TAGS. They are kept here, not on SourceText, so that
-	// SourceText stays comparable. The encoder writes them after the TEXT's
+	// UNPAIRED_TEXT_TAGS, but cannot see a reorder, or an edit that keeps the
+	// lengths equal, that pairs them wrongly. They are kept here, not on
+	// SourceText, so that SourceText stays comparable. The encoder writes them after the TEXT's
 	// MIME and LANG, only when the record is written from its entity.
 	TextTags [][]*Tag `json:",omitempty"`
 }

@@ -364,7 +364,9 @@ const (
 	// have moved a later passage's extension subtags onto an earlier one.
 	// Only a document built or edited in code can hold it. Details["field"]
 	// is the path to TextTags, such as "Events[0].SourceCitations[1].Data.TextTags",
-	// and Details["text"] and Details["textTags"] the two lengths.
+	// and Details["text"] and Details["textTags"] the two lengths. Only the
+	// length is checked: a reorder, or an insertion or removal that keeps the
+	// two lengths equal, still moves subtags to another passage unreported.
 	CodeUnpairedTextTags = "UNPAIRED_TEXT_TAGS"
 )
 

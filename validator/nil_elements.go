@@ -102,7 +102,8 @@ type nilField struct {
 	name  string
 }
 
-// nilWalker collects CodeNilElement issues for one document.
+// nilWalker collects CodeNilElement and CodeUnpairedTextTags issues for one
+// document.
 type nilWalker struct {
 	issues []Issue
 
