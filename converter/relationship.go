@@ -284,3 +284,43 @@ func subordinateIndex(tags []*gedcom.Tag, parent int, name string) int {
 	}
 	return -1
 }
+
+// addAssociationTypes adds TYPE INDI beneath each level-1 ASSO of an
+// individual record that has none, on a conversion from 7.0 to 5.5: 5.5's
+// ASSOCIATION_STRUCTURE requires TYPE ({1:1}), which 7.0 does not have, and a
+// 7.0 ASSO points to an individual. The TYPE is written first beneath the
+// ASSO, as 5.5 orders it, and the additions are counted in one
+// ASSO_TYPE_ADDED transformation. A record with no Tags is written from its
+// entity, for which the encoder writes TYPE INDI itself.
+func addAssociationTypes(doc *gedcom.Document, report *gedcom.ConversionReport) {
+	added := 0
+	for _, record := range doc.Records {
+		if record == nil || record.Type != gedcom.RecordTypeIndividual {
+			continue
+		}
+		var out []*gedcom.Tag
+		for i, tag := range record.Tags {
+			if out != nil {
+				out = append(out, tag)
+			}
+			if tag == nil || tag.Level != 1 || tag.Tag != "ASSO" || subordinateIndex(record.Tags, i, "TYPE") >= 0 {
+				continue
+			}
+			if out == nil {
+				out = append(make([]*gedcom.Tag, 0, len(record.Tags)+1), record.Tags[:i+1]...)
+			}
+			out = append(out, &gedcom.Tag{Level: 2, Tag: "TYPE", Value: string(gedcom.RecordTypeIndividual)})
+			added++
+		}
+		if out != nil {
+			record.Tags = out
+		}
+	}
+	if added > 0 {
+		report.AddTransformation(gedcom.Transformation{
+			Type:        "ASSO_TYPE_ADDED",
+			Description: "Added TYPE INDI beneath each ASSO (required by GEDCOM 5.5)",
+			Count:       added,
+		})
+	}
+}

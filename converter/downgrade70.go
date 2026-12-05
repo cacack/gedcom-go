@@ -409,3 +409,44 @@ func retagSharedNoteTags(tags []*gedcom.Tag) int {
 	}
 	return count
 }
+
+// taggedRecords returns the records of doc that have Tags.
+func taggedRecords(doc *gedcom.Document) map[*gedcom.Record]bool {
+	tagged := make(map[*gedcom.Record]bool, len(doc.Records))
+	for _, record := range doc.Records {
+		if record != nil && len(record.Tags) > 0 {
+			tagged[record] = true
+		}
+	}
+	return tagged
+}
+
+// clearEmptiedEntities gives each record of doc that was in tagged and has no
+// Tags left, every one removed by a pass before it, the entity a record with
+// no tags decodes to: its XRef alone. The encoder writes a record with no Tags
+// from its entity, which still holds what the removed tags held, so without
+// this a structure reported dropped (a 7.0 NO, an INDI.FACT on a conversion
+// to 5.5) was written back, and an OBJE record it pointed to was kept as
+// pointed to (keepTypedPointerMediaRecords). A note record keeps its entity:
+// its text is its own payload, not one of its Tags.
+func clearEmptiedEntities(doc *gedcom.Document, tagged map[*gedcom.Record]bool) {
+	for _, record := range doc.Records {
+		if record == nil || !tagged[record] || len(record.Tags) > 0 {
+			continue
+		}
+		switch record.Entity.(type) {
+		case *gedcom.Individual:
+			record.Entity = &gedcom.Individual{XRef: record.XRef}
+		case *gedcom.Family:
+			record.Entity = &gedcom.Family{XRef: record.XRef}
+		case *gedcom.Source:
+			record.Entity = &gedcom.Source{XRef: record.XRef}
+		case *gedcom.Repository:
+			record.Entity = &gedcom.Repository{XRef: record.XRef}
+		case *gedcom.Submitter:
+			record.Entity = &gedcom.Submitter{XRef: record.XRef}
+		case *gedcom.MediaObject:
+			record.Entity = &gedcom.MediaObject{XRef: record.XRef}
+		}
+	}
+}

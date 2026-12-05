@@ -64,15 +64,4 @@ var specKnownGaps = []specKnownGap{
 			`STAT value "`, "TYPE is not permitted under", "WWW is a GEDCOM 5.5.1",
 		},
 	},
-	{
-		check: checkConvert, version: "7.0", target: "5.5", issue: "#1094",
-		messages: []string{
-			"ASSO requires a TYPE", `EVEN value "`, "FILE is not permitted under",
-			"is not a valid exact date", "OBJE requires a BLOB",
-		},
-	},
-	{
-		check: checkConvert, version: "7.0", target: "5.5.1", issue: "#1094",
-		messages: []string{`EVEN value "`, "is not a valid exact date"},
-	},
 }

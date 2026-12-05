@@ -26,6 +26,7 @@ const (
 	enumAssociation              // ASSO.RELA (5.x) / ASSO.ROLE (7.0)
 	enumEventRole                // SOUR.EVEN.ROLE
 	enumAge                      // AGE
+	enumCitedEvent               // SOUR.EVEN (to 5.x only)
 )
 
 // ordinanceTags are the LDS ordinances whose STAT draws from the ordinance
@@ -60,6 +61,20 @@ var v7Enums = map[enumKind]map[string]string{
 		"TOMBSTONE": "TOMBSTONE", "VIDEO": "VIDEO",
 	},
 	enumAdoptedBy: {"HUSB": "HUSB", "WIFE": "WIFE", "BOTH": "BOTH"},
+	// enumset-EVENATTR, the set a citation's EVEN draws from. Every 5.x
+	// EVENT_TYPE_CITED_FROM value is in it, so it is listed for isV7Value
+	// alone: enumKindAt names it only on a conversion to 5.x.
+	enumCitedEvent: setIdentity(v7CitedEvents...),
+}
+
+// v7CitedEvents are the values of 7.0's enumset-EVENATTR: every individual
+// and family event and attribute tag.
+var v7CitedEvents = []string{
+	"ADOP", "ANUL", "BAPM", "BARM", "BASM", "BIRT", "BLES", "BURI", "CAST", "CENS",
+	"CHR", "CHRA", "CONF", "CREM", "DEAT", "DIV", "DIVF", "DSCR", "EDUC", "EMIG",
+	"ENGA", "EVEN", "FACT", "FCOM", "GRAD", "IDNO", "IMMI", "MARB", "MARC", "MARL",
+	"MARR", "MARS", "NATI", "NATU", "NCHI", "NMR", "OCCU", "ORDN", "PROB", "PROP",
+	"RELI", "RESI", "RETI", "SSN", "TITL", "WILL",
 }
 
 // v5Enums lists, for each enumerated payload, the GEDCOM 5.5/5.5.1 spelling of
@@ -86,6 +101,11 @@ var v5Enums = map[enumKind]map[string]string{
 		"VIDEO": "video",
 	},
 	enumAdoptedBy: {"HUSB": "HUSB", "WIFE": "WIFE", "BOTH": "BOTH"},
+	// 5.5.1 EVENT_TYPE_CITED_FROM: the event tags and 5.x ATTRIBUTE_TYPE,
+	// which has no DSCR, IDNO, NCHI, NMR or SSN.
+	enumCitedEvent: setIdentity(slices.DeleteFunc(slices.Clone(v7CitedEvents), func(v string) bool {
+		return v == "DSCR" || v == "IDNO" || v == "NCHI" || v == "NMR" || v == "SSN"
+	})...),
 }
 
 // v5OrdinanceStatuses lists, for each 5.x version and LDS ordinance, the
@@ -110,8 +130,9 @@ var v5OrdinanceStatuses = map[gedcom.Version]map[string]map[string]bool{
 }
 
 // v55Undefined lists the 5.x spellings in v5Enums that GEDCOM 5.5 does not
-// define (testdata/spec/gedcom-5.5/primitives.tsv): its SEX_VALUE is M or F.
-var v55Undefined = map[enumKind]map[string]bool{enumSex: {"U": true}}
+// define (testdata/spec/gedcom-5.5/primitives.tsv): its SEX_VALUE is M or F,
+// and its ATTRIBUTE_TYPE, so EVENT_TYPE_CITED_FROM, has no FACT.
+var v55Undefined = map[enumKind]map[string]bool{enumSex: {"U": true}, enumCitedEvent: {"FACT": true}}
 
 // setOf returns the set of values.
 func setOf(values ...string) map[string]bool {
@@ -120,6 +141,15 @@ func setOf(values ...string) map[string]bool {
 		set[v] = true
 	}
 	return set
+}
+
+// setIdentity returns the map of each value to itself.
+func setIdentity(values ...string) map[string]string {
+	m := make(map[string]string, len(values))
+	for _, v := range values {
+		m[v] = v
+	}
+	return m
 }
 
 // v7Values is, for each enumerated payload in v7Enums, the set of values
@@ -188,12 +218,12 @@ var v5AgeKeywords = map[string]string{"CHILD": "< 8y", "INFANT": "< 1y", "STILLB
 // removed; one that is not is left for dropV7OnlyTags to report.
 //
 // Each rewrite is a Normalized note. A value with no equivalent in the target
-// (SEX X, PEDI OTHER) is left unchanged, reported as a Preserved note and,
-// once per conversion, as DataLoss naming the affected records, so
-// StrictDataLoss rejects it. A value its source version does not define
-// either (an AGE that does not parse, an unknown value in a closed set) is
-// left unchanged and reported as a Preserved note only: the conversion loses
-// nothing that was valid. RESN is left to transformRestrictions.
+// (SEX X, PEDI OTHER, a citation's EVEN DSCR) is left unchanged, reported as
+// a Preserved note and, once per conversion, as DataLoss naming the affected
+// records, so StrictDataLoss rejects it. A value its source version does not
+// define either (an AGE that does not parse, an unknown value in a closed set)
+// is left unchanged and reported as a Preserved note only: the conversion
+// loses nothing that was valid. RESN is left to transformRestrictions.
 //
 // Only record.Tags is rewritten; a record without Tags is written from its
 // entity and is left alone. Nor is anything beneath an extension tag, whose
@@ -540,6 +570,11 @@ func enumKindAt(recordType string, path []string, toV7 bool) enumKind {
 		}
 	case "AGE":
 		return enumAge
+	case "EVEN":
+		// A citation's EVEN; a source record's level-1 EVEN is not one.
+		if !toV7 && parent == "SOUR" && len(path) >= 2 {
+			return enumCitedEvent
+		}
 	}
 	return enumNone
 }

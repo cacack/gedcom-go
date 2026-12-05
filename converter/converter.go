@@ -375,9 +375,11 @@ func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 
 // convert70To55 converts GEDCOM 7.0 to 5.5.
 func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *ConvertOptions) error {
+	var tagged map[*gedcom.Record]bool
 	return opts.runSteps(
 		// First, so every pass below sees such a record as Tags (#1069).
 		func() { materializeIdentifierRecords(doc, gedcom.Version55) },
+		func() { tagged = taggedRecords(doc) },
 		// Before dropVoidPointers, which would drop the REPO with its block.
 		func() { restoreEmptyRepositoryCitations(doc, report, gedcom.Version55) },
 		// Drop negative assertions and @VOID@ pointers first, so no later
@@ -416,6 +418,12 @@ func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		// Last of the structural passes, so only what no pass above mapped
 		// into a 5.5 form is dropped.
 		func() { dropForeignStructures(doc, foreign70To55, report, gedcom.Version55) },
+		// After every pass that removes tags, so no record they emptied is
+		// written back from its entity (#1094).
+		func() { clearEmptiedEntities(doc, tagged) },
+		// After the drop, so no ASSO it removes (under an event or a family)
+		// gets a TYPE.
+		func() { addAssociationTypes(doc, report) },
 		// After the drop, so no TIME it removes is reported here.
 		func() { stripTimeZones(doc, report, gedcom.Version55) },
 		// After the drop, which leaves each OBJE record's FILE for it and
@@ -441,9 +449,11 @@ func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 
 // convert70To551 converts GEDCOM 7.0 to 5.5.1.
 func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts *ConvertOptions) error {
+	var tagged map[*gedcom.Record]bool
 	return opts.runSteps(
 		// First, so every pass below sees such a record as Tags (#1069).
 		func() { materializeIdentifierRecords(doc, gedcom.Version551) },
+		func() { tagged = taggedRecords(doc) },
 		// Before dropVoidPointers, which would drop the REPO with its block.
 		func() { restoreEmptyRepositoryCitations(doc, report, gedcom.Version551) },
 		// Drop negative assertions and @VOID@ pointers first, so no later
@@ -480,6 +490,9 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		// Last of the structural passes, so only what no pass above mapped
 		// into a 5.5.1 form is dropped.
 		func() { dropForeignStructures(doc, foreign70To551, report, gedcom.Version551) },
+		// After every pass that removes tags, so no record they emptied is
+		// written back from its entity (#1094).
+		func() { clearEmptiedEntities(doc, tagged) },
 		// After the drop, so no TIME it removes is reported here.
 		func() { stripTimeZones(doc, report, gedcom.Version551) },
 		// After the drop, so no RESN it removes (OBJE.RESN) is reported here.
