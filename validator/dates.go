@@ -440,7 +440,8 @@ var maxDaysInMonth = [13]int{0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
 // endpointError checks one date with no EndDate. A Gregorian dual-dated date
 // has its dual year checked by Validate and its day checked against
 // maxDaysInMonth; any other date goes to Validate, which skips partial dates
-// and checks a dual Julian date's day in its New Style year.
+// (but not a month the year lacks, such as @#DHEBREW@ ADS 5785) and checks a
+// dual Julian date's day in its New Style year.
 func endpointError(d *gedcom.Date) error {
 	if d.DualYear == 0 || d.Calendar != gedcom.CalendarGregorian {
 		return d.Validate()

@@ -1699,7 +1699,7 @@ err := date.Validate()
 
 - Uses `time.Date()` normalization (no reimplemented calendar math)
 - Skips validation for partial dates (lossless representation)
-- Julian, Hebrew and French Republican dates are checked against their own calendar (`@#DJULIAN@ 30 FEB 1700`, `@#DHEBREW@ 1 ADS 5785` in a common year, `@#DFRENCH R@ 6 COMP 5` are invalid), with the bound `Bounds` uses; `ToGregorian` returns an error for them instead of rolling them over
+- Julian, Hebrew and French Republican dates are checked against their own calendar (`@#DJULIAN@ 30 FEB 1700`, `@#DHEBREW@ 1 ADS 5785` or month-only `@#DHEBREW@ ADS 5785` in a common year, `@#DFRENCH R@ 6 COMP 5` are invalid), with the bound `Bounds` uses; `ToGregorian` returns an error for them instead of rolling them over
 - Detects invalid day/month combinations (Feb 30, Jun 31)
 - Handles leap years correctly (Feb 29 2000 valid, 1900 invalid)
 - Checks both endpoints of ranges and periods (`BET 1900 AND 31 FEB 1901` is invalid)
