@@ -345,10 +345,14 @@ type SourceCitation struct {
 	// document order, each with its CONT continuations joined by "\n" and
 	// CONC continuations concatenated. GEDCOM 5.5 and 5.5.1 define this TEXT
 	// in the inline form of a citation, beside InlineText; a pointer citation
-	// quotes its passages in Data.Text instead, and GEDCOM 7.0 has only that
-	// form, so the encoder writes Text after the SOUR line for 5.x output and
-	// an unknown version, and drops it for 7.0 output (#1112). TextTags is
-	// indexed in step with it.
+	// quotes its passages in Data.Text instead. A pointer citation that
+	// carries a citation-level TEXT anyway, which does not conform, holds it
+	// here too, so it round-trips. GEDCOM 7.0 has only Data.Text, so the
+	// encoder writes Text after the SOUR line for 5.x output and an unknown
+	// version, and drops it for 7.0 output (#1112). converter.Convert moves
+	// each citation TEXT under DATA on upgrade, from Record.Tags; on a record
+	// with no Tags, as for InlineText, Text is not moved and is not written.
+	// TextTags is indexed in step with it.
 	Text []string `json:",omitempty"`
 
 	// TextTags holds the extension subtags of each TEXT in Text, index-aligned

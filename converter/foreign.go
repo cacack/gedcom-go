@@ -241,7 +241,8 @@ func (dir *foreignStructures) recordCandidates(root string) []candidate {
 // valid on the other records, so it is not in v7OnlyTags, whose fields
 // clearV7OnlyEntityFields clears earlier. And MediaObject.Form and .Title,
 // the 5.5 record layout (#879): whatever nestMediaRecordForms could not move
-// to a file is a level-1 FORM or TITL, which only 5.5 defines. The
+// to a file is a level-1 FORM or TITL, which only 5.5 defines; likewise
+// MediaObject.Blob and its BlobTags, the 5.5-only BLOB (#1112). The
 // 7.0-only TIME beneath an event, attribute or LDS ordinance DATE, and LANG
 // and TRAN beneath its PLAC, are cleared too (clearForeignDateTimesAndPlaces),
 // since RequiresGEDCOM7 reads them (#1021).
@@ -271,6 +272,10 @@ func (dir *foreignStructures) clearForeignEntityFields(record *gedcom.Record, ro
 		if entity.Title != "" && isForeign("TITL") {
 			dropped = append(dropped, removedBlock{path: []string{"TITL"}})
 			entity.Title = ""
+		}
+		if entity.Blob != "" && isForeign("BLOB") {
+			dropped = append(dropped, removedBlock{path: []string{"BLOB"}})
+			entity.Blob, entity.BlobTags = "", nil
 		}
 	}
 	return dropped
