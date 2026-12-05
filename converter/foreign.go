@@ -57,6 +57,11 @@ type foreignStructures struct {
 	// defines the tag only under a form of the superstructure the source's
 	// never takes, and the tables match structures by tag, not by payload.
 	byForm map[structurePair]bool
+	// formByPayload reads a tag with a pointer form and an inline one as the
+	// form its payload takes (byPayload). Only a direction that needs it sets
+	// it: elsewhere a child of the form not taken, such as a TEXT under a
+	// pointer SOUR, is still read as that form's, and dropped if foreign.
+	formByPayload bool
 }
 
 // sourceStructure is a source structure with the tag it is written with.
@@ -142,6 +147,7 @@ var foreign551To55 = &foreignStructures{
 		{"SOURCE_CITATION.SOUR#2", "QUAY"}: true,
 		{"SOURCE_CITATION.SOUR#2", "OBJE"}: true,
 	},
+	formByPayload: true,
 }
 
 // foreignDrop is one structure dropForeignStructures removed.
@@ -237,7 +243,9 @@ func (dir *foreignStructures) walk(tags []*gedcom.Tag, root string) (kept []*ged
 		parent := stack[len(stack)-1]
 		candidates, foreign := dir.classify(parent.candidates, tag.Tag)
 		if !foreign {
-			candidates = byPayload(candidates, tag.Value)
+			if dir.formByPayload {
+				candidates = byPayload(candidates, tag.Value)
+			}
 			if out != nil {
 				out = append(out, tag)
 			}

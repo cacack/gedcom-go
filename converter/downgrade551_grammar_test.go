@@ -1,6 +1,7 @@
 package converter
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -142,5 +143,34 @@ func TestDowngrade551AddsAssociationType(t *testing.T) {
 	}
 	for _, issue := range grammarErrors(converted) {
 		t.Errorf("grammar error: %v", issue)
+	}
+}
+
+// TestUpgradeIgnoresCitationPayloadForm: only 5.5.1 -> 5.5 reads a SOUR or
+// OBJE as the form its payload takes. On 5.5.1 -> 7.0 a TEXT under a pointer
+// SOUR, or a FILE under a pointer OBJE, is still read as the inline form's
+// and dropped as a structure 7.0 lacks.
+func TestUpgradeIgnoresCitationPayloadForm(t *testing.T) {
+	text := v551Head + `0 @I1@ INDI
+1 SOUR @S1@
+2 TEXT pointer text
+1 OBJE @O1@
+2 FILE x.jpg
+0 @S1@ SOUR
+0 @O1@ OBJE
+1 FILE a.jpg
+2 FORM jpg
+0 TRLR
+`
+	_, report, out := convertText(t, text, gedcom.Version70)
+	for _, line := range []string{"2 TEXT pointer text", "2 FILE x.jpg"} {
+		if strings.Contains(out, line+"\n") {
+			t.Errorf("%q kept:\n%s", line, out)
+		}
+	}
+	for _, path := range []string{"Individual @I1@ > SOUR > TEXT", "Individual @I1@ > OBJE > FILE"} {
+		if !slices.ContainsFunc(report.Dropped, func(n gedcom.ConversionNote) bool { return n.Path == path }) {
+			t.Errorf("no Dropped note at %s: %+v", path, report.Dropped)
+		}
 	}
 }
