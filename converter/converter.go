@@ -286,6 +286,8 @@ func convert55To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		func() { variations.report(report, gedcom.Version70) },
 		// Last, so only what no pass above mapped into a 7.0 form is dropped.
 		func() { dropForeignStructures(doc, foreign55To70, report, gedcom.Version70) },
+		// After it, so a structure it removed is not reported as missing a TYPE.
+		func() { reportMissingTypes(doc, report) },
 		func() { opts.reportPreservedTags(doc, report) },
 		func() {
 			report.AddTransformation(gedcom.Transformation{
@@ -358,6 +360,8 @@ func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		func() { variations.report(report, gedcom.Version70) },
 		// Last, so only what no pass above mapped into a 7.0 form is dropped.
 		func() { dropForeignStructures(doc, foreign551To70, report, gedcom.Version70) },
+		// After it, so a structure it removed is not reported as missing a TYPE.
+		func() { reportMissingTypes(doc, report) },
 		func() { opts.reportPreservedTags(doc, report) },
 		func() {
 			report.AddTransformation(gedcom.Transformation{

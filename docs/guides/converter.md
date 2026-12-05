@@ -167,6 +167,12 @@ Each is a `Dropped` note at its full path (`Family @F1@ > MARR > SDATE`), and
 each parent.tag pair one data loss entry (`MARR.SDATE structures`) naming the
 records it was dropped from.
 
+GEDCOM 7.0 requires a `TYPE` under an individual's `EVEN`, `FACT` and `IDNO`
+and a family's `EVEN` and `FACT`; 5.x does not. On an upgrade, each one
+with no `TYPE` is kept as written, since nothing in the source says what the
+`TYPE` would be, and is a `Preserved` note at the path its `TYPE` belongs
+(`Individual @I1@ > IDNO > TYPE`): the output is not valid 7.0 there.
+
 What counts as foreign is generated from the vendored specification files
 (`testdata/spec/*/substructures.tsv`) into `converter/structures_gen.go` by
 `go generate ./converter`: the pairs (superstructure, tag) the target has no

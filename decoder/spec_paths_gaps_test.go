@@ -47,8 +47,8 @@ var specKnownGaps = []specKnownGap{
 	{
 		check: checkConvert, version: "5.5", target: "7.0", issue: "#1091",
 		messages: []string{
-			"EVEN requires a TYPE", "IDNO requires a TYPE", "OBJE requires a FILE",
-			"REPO requires a NAME", "SOUR is not permitted under", "STAT requires a DATE",
+			"OBJE requires a FILE", "REPO requires a NAME", "SOUR is not permitted under",
+			"STAT requires a DATE",
 		},
 	},
 	{
@@ -62,12 +62,6 @@ var specKnownGaps = []specKnownGap{
 			"RESI is not permitted under", "RESN is not permitted under", `RESN value "`,
 			`SEX value "`, "SOUR is not permitted under", "STAT is not permitted under",
 			`STAT value "`, "TYPE is not permitted under", "WWW is a GEDCOM 5.5.1",
-		},
-	},
-	{
-		check: checkConvert, version: "5.5.1", target: "7.0", issue: "#1093",
-		messages: []string{
-			"EVEN requires a TYPE", "FACT requires a TYPE", "IDNO requires a TYPE",
 		},
 	},
 	{
