@@ -13,18 +13,6 @@ import (
 
 const v55Head = "0 HEAD\n1 SOUR Test\n1 GEDC\n2 VERS 5.5\n2 FORM LINEAGE-LINKED\n1 CHAR ASCII\n"
 
-// grammarErrors returns the grammar errors doc has, as "CODE tag" strings.
-func grammarErrors(doc *gedcom.Document) []string {
-	v := validator.NewWithOptions(&validator.ValidateOptions{CheckGrammar: true})
-	var errs []string
-	for _, issue := range v.ValidateAll(doc) {
-		if issue.Severity == validator.SeverityError {
-			errs = append(errs, issue.Code+" "+issue.Details["tag"])
-		}
-	}
-	return errs
-}
-
 // TestUpgrade55To551ReportsOrdinanceStatus: a STAT value 5.5 defines for its
 // ordinance and 5.5.1 does not (CLEARED, QUALIFIED, CONL INFANT) is kept, a
 // Preserved note and data loss; one 5.5 does not define either is a
@@ -177,7 +165,7 @@ func TestUpgrade55To551DropsForeignStructures(t *testing.T) {
 		}
 	}
 	// @O1@ is left with no FILE, which is reported (TestUpgradeReportsMissingRequired).
-	if errs := grammarErrors(converted); strings.Join(errs, ",") != "MISSING_REQUIRED_SUBSTRUCTURE FILE" {
+	if errs := grammarErrors(converted); len(errs) != 1 || errs[0].Code != validator.CodeMissingRequiredSubstructure || errs[0].Details["tag"] != "FILE" {
 		t.Errorf("5.5.1 grammar errors: %v", errs)
 	}
 }
@@ -253,9 +241,9 @@ func TestUpgradeReportsMissingRequired(t *testing.T) {
 0 TRLR
 `, target)
 			check(t, report)
-			var missing []string
+			var missing []validator.Issue
 			for _, e := range grammarErrors(converted) {
-				if strings.HasPrefix(e, validator.CodeMissingRequiredSubstructure) {
+				if e.Code == validator.CodeMissingRequiredSubstructure {
 					missing = append(missing, e)
 				}
 			}
