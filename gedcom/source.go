@@ -23,6 +23,18 @@ type Source struct {
 	// Publication is publication information.
 	Publication string `json:",omitempty"`
 
+	// TitleTags, AuthorTags and PublicationTags are the extension subtags (a
+	// leading underscore) of TITL, AUTH and PUBL, each with its subordinate
+	// lines, at levels relative to that line: it is level 0, so a direct
+	// subtag is level 1. The decoder fills each with copies of the raw lines,
+	// values as written, and the encoder writes it beneath its written line,
+	// after the line's CONT and CONC, only when the record is written from its
+	// entity (#1110). Only level-1 extension tags and their subordinates are
+	// written from them.
+	TitleTags       []*Tag `json:",omitempty"`
+	AuthorTags      []*Tag `json:",omitempty"`
+	PublicationTags []*Tag `json:",omitempty"`
+
 	// Abbreviation is a short title used for sorting, filing and retrieving
 	// the source (ABBR tag).
 	Abbreviation string `json:",omitempty"`
@@ -215,6 +227,15 @@ type SourceCitationData struct {
 	// phrase-only date.
 	DatePhrase string `json:",omitempty"`
 
+	// DateTags are DATE's extension subtags (a leading underscore), each with
+	// its subordinate lines, at levels relative to the DATE line: it is level
+	// 0, so a direct subtag is level 1. The decoder fills it with copies of
+	// the raw lines, values as written, and the encoder writes it beneath a
+	// written DATE, after its TIME and PHRASE, only when the record is written
+	// from its entity (#1110). Only level-1 extension tags and their
+	// subordinates are written from it.
+	DateTags []*Tag `json:",omitempty"`
+
 	// Text holds the passages quoted from the source, one entry per DATA.TEXT
 	// line in document order. TEXT is repeatable ({0:M}) under a citation's
 	// DATA in every GEDCOM version, so a citation quoting two passages carries
@@ -328,6 +349,11 @@ type SourceCitation struct {
 	// them after EVEN's PHRASE and ROLE, only while Event is non-nil and only
 	// when the record is written from its entity.
 	EventTags []*Tag `json:",omitempty"`
+
+	// EventRoleTags are the extension subtags of the ROLE beneath EVEN, under
+	// the same rules as EventTags, at levels relative to ROLE (#1110). The
+	// encoder writes them beneath a written Event.Role, after its PHRASE.
+	EventRoleTags []*Tag `json:",omitempty"`
 
 	// Media are references to media objects attached to the citation (OBJE).
 	Media []*MediaLink `json:",omitempty"`

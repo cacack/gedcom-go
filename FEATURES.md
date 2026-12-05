@@ -226,8 +226,16 @@ that structure's own `Tags` (`PersonalName.Tags`, `FamilyLink.Tags` and so
 on), and those under a family's `HUSB` and `WIFE` (Legacy's `_PREF`) and a
 file's `FORM` (Ancestry's `_MTYPE`, `_SIZE`) in `Family.HusbandTags`,
 `Family.WifeTags` and `MediaFile.FormTags`, each at levels relative to its
-line. The encoder writes them all back when a record is written from its
-entity.
+line. Those under a payload a structure holds as a string are in a field
+beside it: a `DATE` (`DateTags` on an event, attribute, ordinance, citation
+`DATA` and `CHAN`/`CREA`), `AGE` and `SDATE` (`AgeTags`, `SortDateTags`), a
+family event's `HUSB` and `WIFE` and their `AGE` (`HusbandTags`,
+`HusbandAgeTags`, `WifeTags`, `WifeAgeTags`), an event's `FAMC` and its `ADOP`
+(`FamilyXRefTags`, `AdoptedByTags`), a name's `TYPE`, a family link's `PEDI`
+and `STAT`, an association's `ROLE` or `RELA`, a citation's `EVEN.ROLE`, an
+ordinance's `STAT` and `STAT.DATE`, a file's `MEDI`, and a source's `TITL`,
+`AUTH` and `PUBL`. The encoder writes them all back when a record is written
+from its entity.
 
 ### Ancestry.com Extensions
 

@@ -506,12 +506,16 @@ func walkIndividual(i *Individual, cb refCallback) {
 		walkStrings(i.ChildInFamilies[k].NoteXRefs, cb)
 		walkInlineNoteDetails(i.ChildInFamilies[k].InlineNoteDetails, cb)
 		walkTags(i.ChildInFamilies[k].Tags, cb)
+		walkTags(i.ChildInFamilies[k].PedigreeTags, cb)
+		walkTags(i.ChildInFamilies[k].StatusTags, cb)
 	}
 	for k := range i.SpouseInFamilies {
 		cb(&i.SpouseInFamilies[k].FamilyXRef)
 		walkStrings(i.SpouseInFamilies[k].NoteXRefs, cb)
 		walkInlineNoteDetails(i.SpouseInFamilies[k].InlineNoteDetails, cb)
 		walkTags(i.SpouseInFamilies[k].Tags, cb)
+		walkTags(i.SpouseInFamilies[k].PedigreeTags, cb)
+		walkTags(i.SpouseInFamilies[k].StatusTags, cb)
 	}
 	for _, n := range i.Names {
 		walkPersonalName(n, cb)
@@ -617,6 +621,9 @@ func walkSource(s *Source, cb refCallback) {
 	walkChangeDate(s.ChangeDate, cb)
 	walkChangeDate(s.CreationDate, cb)
 	walkTags(s.TextTags, cb)
+	walkTags(s.TitleTags, cb)
+	walkTags(s.AuthorTags, cb)
+	walkTags(s.PublicationTags, cb)
 	for _, t := range s.Tags {
 		walkTag(t, cb)
 	}
@@ -709,6 +716,7 @@ func walkPersonalName(n *PersonalName, cb refCallback) {
 	walkNotes(n.NoteXRefs, cb)
 	walkInlineNoteDetails(n.InlineNoteDetails, cb)
 	walkCitations(n.SourceCitations, cb)
+	walkTags(n.TypeTags, cb)
 	walkTags(n.Tags, cb)
 }
 
@@ -726,6 +734,10 @@ func walkEvent(e *Event, cb refCallback) {
 	// Copies of the raw lines, not aliases of Record.Tags, so walking them
 	// visits each pointer once.
 	walkTags(e.AddressTags, cb)
+	for _, tags := range [][]*Tag{e.DateTags, e.AgeTags, e.HusbandTags, e.HusbandAgeTags, e.WifeTags,
+		e.WifeAgeTags, e.SortDateTags, e.FamilyXRefTags, e.AdoptedByTags} {
+		walkTags(tags, cb)
+	}
 	for _, t := range e.Tags {
 		walkTag(t, cb)
 	}
@@ -744,6 +756,10 @@ func walkAttribute(a *Attribute, cb refCallback) {
 	// Copies of the raw lines, not aliases of Record.Tags, so walking them
 	// visits each pointer once.
 	walkTags(a.AddressTags, cb)
+	for _, tags := range [][]*Tag{a.DateTags, a.AgeTags, a.HusbandTags, a.HusbandAgeTags, a.WifeTags,
+		a.WifeAgeTags, a.SortDateTags} {
+		walkTags(tags, cb)
+	}
 	for _, t := range a.Tags {
 		walkTag(t, cb)
 	}
@@ -761,10 +777,12 @@ func walkCitations(citations []*SourceCitation, cb refCallback) {
 		// Copies of the raw lines, not aliases of Record.Tags, so walking
 		// them visits each pointer once.
 		walkTags(sc.EventTags, cb)
+		walkTags(sc.EventRoleTags, cb)
 		for _, t := range sc.Tags {
 			walkTag(t, cb)
 		}
 		if sc.Data != nil {
+			walkTags(sc.Data.DateTags, cb)
 			for _, tags := range sc.Data.TextTags {
 				walkTags(tags, cb)
 			}
@@ -821,6 +839,7 @@ func walkAssociations(assocs []*Association, cb refCallback) {
 		walkNotes(a.NoteXRefs, cb)
 		walkInlineNoteDetails(a.InlineNoteDetails, cb)
 		walkCitations(a.SourceCitations, cb)
+		walkTags(a.RoleTags, cb)
 		walkTags(a.Tags, cb)
 	}
 }
@@ -837,6 +856,9 @@ func walkLDSOrdinances(ords []*LDSOrdinance, cb refCallback) {
 		walkInlineNoteDetails(ord.InlineNoteDetails, cb)
 		walkPlaceDetail(ord.PlaceDetail, cb)
 		walkCitations(ord.SourceCitations, cb)
+		walkTags(ord.DateTags, cb)
+		walkTags(ord.StatusTags, cb)
+		walkTags(ord.StatusDateTags, cb)
 		walkTags(ord.Tags, cb)
 	}
 }
@@ -849,6 +871,7 @@ func walkChangeDate(cd *ChangeDate, cb refCallback) {
 	}
 	walkNotes(cd.NoteXRefs, cb)
 	walkInlineNoteDetails(cd.InlineNoteDetails, cb)
+	walkTags(cd.DateTags, cb)
 	walkTags(cd.Tags, cb)
 }
 
@@ -871,6 +894,7 @@ func walkMediaFiles(files []*MediaFile, cb refCallback) {
 	for _, f := range files {
 		if f != nil {
 			walkTags(f.FormTags, cb)
+			walkTags(f.MediaTypeTags, cb)
 			walkTags(f.Tags, cb)
 		}
 	}

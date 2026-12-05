@@ -45,6 +45,15 @@ type LDSOrdinance struct {
 	// as Event.DateTime.
 	DateTime string `json:",omitempty"`
 
+	// DateTags are DATE's extension subtags (a leading underscore), each with
+	// its subordinate lines, at levels relative to the DATE line: it is level
+	// 0, so a direct subtag is level 1. The decoder fills it with copies of
+	// the raw lines, values as written, and the encoder writes it beneath a
+	// written DATE, after its TIME and PHRASE, only when the record is written
+	// from its entity (#1110). Only level-1 extension tags and their
+	// subordinates are written from it.
+	DateTags []*Tag `json:",omitempty"`
+
 	// Temple is the temple code where the ordinance was performed (TEMP subordinate)
 	Temple string `json:",omitempty"`
 
@@ -75,6 +84,13 @@ type LDSOrdinance struct {
 	// StatusTime is the time beneath StatusDate (STAT.DATE.TIME, GEDCOM 7.0),
 	// written only beneath a StatusDate and only for 7.0 output.
 	StatusTime string `json:",omitempty"`
+
+	// StatusTags are STAT's extension subtags, and StatusDateTags those of
+	// the DATE beneath it, under the same rules as DateTags. StatusTags is
+	// written beneath a written Status, after its DATE; StatusDateTags beneath
+	// a written StatusDate, after its TIME.
+	StatusTags     []*Tag `json:",omitempty"`
+	StatusDateTags []*Tag `json:",omitempty"`
 
 	// FamilyXRef is the family cross-reference for SLGC (child sealing to parents)
 	// Only used with SLGC ordinance type (FAMC subordinate)

@@ -60,13 +60,16 @@ func fullyPopulatedRecords() []*Record {
 			Media: []*MediaLink{{MediaXRef: "@CITE_OBJE@", NoteXRefs: []string{"@CITE_OBJE_NX@"},
 				InlineNoteDetails: noteSourAt("@CITE_OBJE_NOTE_SOUR@", nesting),
 				Files: []*MediaFile{{Tags: ext("CITE_OBJE_FILE" + fmt.Sprint(nesting)),
-					FormTags: ext("CITE_OBJE_FORM" + fmt.Sprint(nesting))}},
+					FormTags:      ext("CITE_OBJE_FORM" + fmt.Sprint(nesting)),
+					MediaTypeTags: ext("CITE_OBJE_MEDI" + fmt.Sprint(nesting))}},
 				Tags: ext("CITE_OBJE" + fmt.Sprint(nesting))}},
 			Tags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@CITE_TAG_X@", Value: "@CITE_TAG@"}},
 			Data: &SourceCitationData{Tags: []*Tag{{Level: 1, Tag: "_LINK", Value: "@CITE_DATA_TAG@"}},
-				TextTags: [][]*Tag{nil, {{Level: 1, Tag: "_LINK", XRef: "@CITE_TEXT_TAG_X@", Value: "@CITE_TEXT_TAG@"}}}},
-			Event:     &SourceCitationEvent{Type: "BIRT"},
-			EventTags: []*Tag{{Level: 1, Tag: "_LINK", XRef: "@CITE_EVEN_TAG_X@", Value: "@CITE_EVEN_TAG@"}},
+				TextTags: [][]*Tag{nil, {{Level: 1, Tag: "_LINK", XRef: "@CITE_TEXT_TAG_X@", Value: "@CITE_TEXT_TAG@"}}},
+				DateTags: ext("CITE_DATA_DATE" + fmt.Sprint(nesting))},
+			Event:         &SourceCitationEvent{Type: "BIRT"},
+			EventTags:     []*Tag{{Level: 1, Tag: "_LINK", XRef: "@CITE_EVEN_TAG_X@", Value: "@CITE_EVEN_TAG@"}},
+			EventRoleTags: ext("CITE_EVEN_ROLE" + fmt.Sprint(nesting)),
 		}
 	}
 	// noteSour is the details of one inline note citing x.
@@ -78,6 +81,7 @@ func fullyPopulatedRecords() []*Record {
 			NoteXRefs:         []string{"@ASSOC_NX@"},
 			InlineNoteDetails: noteSour("@ASSOC_NOTE_SOUR@"),
 			SourceCitations:   []*SourceCitation{cite("@ASSOC_SOUR@")},
+			RoleTags:          ext(strings.Trim(x, "@") + "_ROLE"),
 			Tags:              ext(strings.Trim(x, "@")),
 		}
 	}
@@ -85,8 +89,9 @@ func fullyPopulatedRecords() []*Record {
 	// fixture plants one in each rather than reusing a bare MediaXRef.
 	medialink := func(x, nx string) *MediaLink {
 		return &MediaLink{MediaXRef: x, NoteXRefs: []string{nx}, InlineNoteDetails: noteSour(nx + "_NOTE_SOUR"),
-			Files: []*MediaFile{{Tags: ext(strings.Trim(x, "@") + "_FILE"), FormTags: ext(strings.Trim(x, "@") + "_FORM")}},
-			Tags:  ext(strings.Trim(x, "@"))}
+			Files: []*MediaFile{{Tags: ext(strings.Trim(x, "@") + "_FILE"), FormTags: ext(strings.Trim(x, "@") + "_FORM"),
+				MediaTypeTags: ext(strings.Trim(x, "@") + "_MEDI")}},
+			Tags: ext(strings.Trim(x, "@"))}
 	}
 	place := func(prefix string) *PlaceDetail {
 		return &PlaceDetail{Name: "Anytown", NoteXRefs: []string{"@" + prefix + "_PLAC_NX@"},
@@ -111,6 +116,13 @@ func fullyPopulatedRecords() []*Record {
 			InlineNoteDetails: noteSour("@" + prefix + "_ATTR_NOTE_SOUR@"),
 			Tags:              []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_ATTR_TAG_X@", Value: "@" + prefix + "_ATTR_TAG@"}},
 			AddressTags:       []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_ATTR_ADDR_TAG_X@", Value: "@" + prefix + "_ATTR_ADDR_TAG@"}},
+			DateTags:          ext(prefix + "_ATTR_DATE"),
+			AgeTags:           ext(prefix + "_ATTR_AGE"),
+			HusbandTags:       ext(prefix + "_ATTR_HUSB"),
+			HusbandAgeTags:    ext(prefix + "_ATTR_HUSB_AGE"),
+			WifeTags:          ext(prefix + "_ATTR_WIFE"),
+			WifeAgeTags:       ext(prefix + "_ATTR_WIFE_AGE"),
+			SortDateTags:      ext(prefix + "_ATTR_SDATE"),
 		}
 	}
 	event := func(prefix string) *Event {
@@ -125,6 +137,15 @@ func fullyPopulatedRecords() []*Record {
 			FamilyXRef:        "@" + prefix + "_EV_FAMC@",
 			Tags:              []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_EV_TAG_X@", Value: "@" + prefix + "_EV_TAG@"}},
 			AddressTags:       []*Tag{{Level: 1, Tag: "_LINK", XRef: "@" + prefix + "_EV_ADDR_TAG_X@", Value: "@" + prefix + "_EV_ADDR_TAG@"}},
+			DateTags:          ext(prefix + "_EV_DATE"),
+			AgeTags:           ext(prefix + "_EV_AGE"),
+			HusbandTags:       ext(prefix + "_EV_HUSB"),
+			HusbandAgeTags:    ext(prefix + "_EV_HUSB_AGE"),
+			WifeTags:          ext(prefix + "_EV_WIFE"),
+			WifeAgeTags:       ext(prefix + "_EV_WIFE_AGE"),
+			SortDateTags:      ext(prefix + "_EV_SDATE"),
+			FamilyXRefTags:    ext(prefix + "_EV_FAMC"),
+			AdoptedByTags:     ext(prefix + "_EV_FAMC_ADOP"),
 		}
 	}
 	chg := func(prefix string) *ChangeDate {
@@ -132,6 +153,7 @@ func fullyPopulatedRecords() []*Record {
 			Date:              "1 JAN 2020",
 			NoteXRefs:         []string{"@" + prefix + "_CHAN_NX@"},
 			InlineNoteDetails: noteSour("@" + prefix + "_CHAN_NOTE_SOUR@"),
+			DateTags:          ext(prefix + "_CHAN_DATE"),
 			Tags:              ext(prefix + "_CHAN"),
 		}
 	}
@@ -144,6 +166,9 @@ func fullyPopulatedRecords() []*Record {
 			PlaceDetail:       place(prefix + "_ORD"),
 
 			SourceCitations: []*SourceCitation{cite("@" + prefix + "_ORD_SOUR@")},
+			DateTags:        ext(prefix + "_ORD_DATE"),
+			StatusTags:      ext(prefix + "_ORD_STAT"),
+			StatusDateTags:  ext(prefix + "_ORD_STAT_DATE"),
 			Tags:            ext(prefix + "_ORD"),
 		}
 	}
@@ -155,12 +180,15 @@ func fullyPopulatedRecords() []*Record {
 			NoteXRefs:         []string{"@I_NAME_NX@"},
 			InlineNoteDetails: noteSour("@I_NAME_NOTE_SOUR@"),
 			SourceCitations:   []*SourceCitation{cite("@I_NAME_SOUR@")},
+			TypeTags:          ext("I_NAME_TYPE"),
 			Tags:              ext("I_NAME"),
 		}},
 		ChildInFamilies: []FamilyLink{{FamilyXRef: "@I_FAMC@", NoteXRefs: []string{"@I_FAMC_NX@"},
-			InlineNoteDetails: noteSour("@I_FAMC_NOTE_SOUR@"), Tags: ext("I_FAMC")}},
+			InlineNoteDetails: noteSour("@I_FAMC_NOTE_SOUR@"), Tags: ext("I_FAMC"),
+			PedigreeTags: ext("I_FAMC_PEDI"), StatusTags: ext("I_FAMC_STAT")}},
 		SpouseInFamilies: []FamilyLink{{FamilyXRef: "@I_FAMS@", NoteXRefs: []string{"@I_FAMS_NX@"},
-			InlineNoteDetails: noteSour("@I_FAMS_NOTE_SOUR@"), Tags: ext("I_FAMS")}},
+			InlineNoteDetails: noteSour("@I_FAMS_NOTE_SOUR@"), Tags: ext("I_FAMS"),
+			PedigreeTags: ext("I_FAMS_PEDI"), StatusTags: ext("I_FAMS_STAT")}},
 		NoteXRefs: []string{"@I_NX@"},
 		Sex:       "M",
 		SexDetail: &SexDetail{
@@ -234,10 +262,13 @@ func fullyPopulatedRecords() []*Record {
 			InlineNoteDetails: noteSour("@S_DATA_NOTE_SOUR@"),
 			Tags:              ext("S_DATA"),
 		},
-		ChangeDate:   chg("S"),
-		CreationDate: chg("SCREA"),
-		TextTags:     []*Tag{{Level: 1, Tag: "_LINK", XRef: "@S_TEXT_TAG_X@", Value: "@S_TEXT_TAG@"}},
-		Tags:         rawTags("S"),
+		ChangeDate:      chg("S"),
+		CreationDate:    chg("SCREA"),
+		TextTags:        []*Tag{{Level: 1, Tag: "_LINK", XRef: "@S_TEXT_TAG_X@", Value: "@S_TEXT_TAG@"}},
+		TitleTags:       ext("S_TITL"),
+		AuthorTags:      ext("S_AUTH"),
+		PublicationTags: ext("S_PUBL"),
+		Tags:            rawTags("S"),
 	}
 
 	obje := &MediaObject{
@@ -248,8 +279,9 @@ func fullyPopulatedRecords() []*Record {
 		ChangeDate:        chg("M"),
 		CreationDate:      chg("MCREA"),
 		SharedNoteXRefs:   []string{"@M_SNOTE@"},
-		Files:             []*MediaFile{{FileRef: "a.jpg", Tags: ext("M_FILE"), FormTags: ext("M_FILE_FORM")}},
-		Tags:              rawTags("M"),
+		Files: []*MediaFile{{FileRef: "a.jpg", Tags: ext("M_FILE"), FormTags: ext("M_FILE_FORM"),
+			MediaTypeTags: ext("M_FILE_MEDI")}},
+		Tags: rawTags("M"),
 	}
 
 	repo := &Repository{XRef: "@R1@", NoteXRefs: []string{"@R_NX@"}, InlineNoteDetails: noteSour("@R_NOTE_SOUR@"),

@@ -380,7 +380,8 @@ func familyToTags(fam *gedcom.Family, opts *EncodeOptions) []*gedcom.Tag {
 			continue
 		}
 		tags = append(tags, withSpouseAges(eventToTags(event, 1, opts),
-			event.HusbandAge, event.HusbandAgePhrase, event.WifeAge, event.WifeAgePhrase, opts)...)
+			&spouseAge{event.HusbandAge, event.HusbandAgePhrase, event.HusbandTags, event.HusbandAgeTags},
+			&spouseAge{event.WifeAge, event.WifeAgePhrase, event.WifeTags, event.WifeAgeTags}, opts)...)
 	}
 
 	// Attributes (level 1) - NCHI, FACT (CENS and RESI decode as Events), etc.
@@ -389,7 +390,8 @@ func familyToTags(fam *gedcom.Family, opts *EncodeOptions) []*gedcom.Tag {
 			continue
 		}
 		tags = append(tags, withSpouseAges(attributeToTags(attr, 1, opts),
-			attr.HusbandAge, attr.HusbandAgePhrase, attr.WifeAge, attr.WifeAgePhrase, opts)...)
+			&spouseAge{attr.HusbandAge, attr.HusbandAgePhrase, attr.HusbandTags, attr.HusbandAgeTags},
+			&spouseAge{attr.WifeAge, attr.WifeAgePhrase, attr.WifeTags, attr.WifeAgeTags}, opts)...)
 	}
 
 	// Associations (level 1) - ASSO, which only 7.0 defines on a family
@@ -454,7 +456,7 @@ func sourceToTags(src *gedcom.Source, opts *EncodeOptions) []*gedcom.Tag {
 
 	// Title (level 1) - TITL (with CONT/CONC for multiline/long)
 	if src.Title != "" {
-		tags = append(tags, textToTags(src.Title, 1, "TITL", opts)...)
+		tags = append(tags, withExtensionTags(textToTags(src.Title, 1, "TITL", opts), src.TitleTags)...)
 	}
 
 	// Abbreviation (level 1) - ABBR
@@ -464,12 +466,12 @@ func sourceToTags(src *gedcom.Source, opts *EncodeOptions) []*gedcom.Tag {
 
 	// Author (level 1) - AUTH (with CONT/CONC for multiline/long)
 	if src.Author != "" {
-		tags = append(tags, textToTags(src.Author, 1, "AUTH", opts)...)
+		tags = append(tags, withExtensionTags(textToTags(src.Author, 1, "AUTH", opts), src.AuthorTags)...)
 	}
 
 	// Publication (level 1) - PUBL (with CONT/CONC for multiline/long)
 	if src.Publication != "" {
-		tags = append(tags, textToTags(src.Publication, 1, "PUBL", opts)...)
+		tags = append(tags, withExtensionTags(textToTags(src.Publication, 1, "PUBL", opts), src.PublicationTags)...)
 	}
 
 	// Text (level 1) - TEXT (with CONT/CONC for multiline/long)
@@ -907,6 +909,7 @@ func nameToTags(name *gedcom.PersonalName, level int, opts *EncodeOptions) []*ge
 	if name.Type != "" {
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "TYPE", Value: opts.text(name.Type)})
 		tags = appendPhrase(tags, name.TypePhrase, level+2, opts)
+		tags = append(tags, relativeExtensionTags(name.TypeTags, nil, level+1)...)
 	}
 
 	tags = append(tags, nameVariationsToTags(name, level+1, opts)...)
@@ -1041,11 +1044,13 @@ type eventDetail struct {
 	date                 string
 	parsedDate           *gedcom.Date
 	dateTime             string
+	dateTags             []*gedcom.Tag
 	placeDetail          *gedcom.PlaceDetail
 	typeDetail           string
 	cause                string
 	age                  string
 	agePhrase            string
+	ageTags              []*gedcom.Tag
 	agency               string
 	religiousAffiliation string
 	address              *gedcom.Address
@@ -1059,6 +1064,7 @@ type eventDetail struct {
 	sortDate             string
 	sortDateTime         string
 	sortDatePhrase       string
+	sortDateTags         []*gedcom.Tag
 	associations         []*gedcom.Association
 	noteXRefs            []string
 	inlineNotes          []string
@@ -1073,7 +1079,7 @@ type eventDetail struct {
 //
 //nolint:gocyclo // One guarded append per EVENT_DETAIL substructure
 func eventDetailToTags(d *eventDetail, level int, opts *EncodeOptions) []*gedcom.Tag {
-	tags := dateToTags(d.date, d.parsedDate, d.dateTime, level, opts)
+	tags := withExtensionTags(dateToTags(d.date, d.parsedDate, d.dateTime, level, opts), d.dateTags)
 
 	// Place. A non-nil PlaceDetail is enough, even with an empty Name: the
 	// decoder parses a bare "2 PLAC" line to a non-nil PlaceDetail whose Name
@@ -1091,7 +1097,7 @@ func eventDetailToTags(d *eventDetail, level int, opts *EncodeOptions) []*gedcom
 		tags = append(tags, &gedcom.Tag{Level: level, Tag: "CAUS", Value: opts.text(d.cause)})
 	}
 
-	tags = append(tags, ageToTags(d.age, d.agePhrase, level, opts)...)
+	tags = append(tags, withExtensionTags(ageToTags(d.age, d.agePhrase, level, opts), d.ageTags)...)
 
 	if d.agency != "" {
 		tags = append(tags, &gedcom.Tag{Level: level, Tag: "AGNC", Value: opts.text(d.agency)})
@@ -1119,6 +1125,7 @@ func eventDetailToTags(d *eventDetail, level int, opts *EncodeOptions) []*gedcom
 		tags = append(tags, &gedcom.Tag{Level: level, Tag: "SDATE", Value: opts.text(d.sortDate)})
 		tags = appendTime(tags, d.sortDateTime, level+1, opts)
 		tags = appendPhrase(tags, d.sortDatePhrase, level+1, opts)
+		tags = append(tags, relativeExtensionTags(d.sortDateTags, nil, level)...)
 	}
 
 	// Associations - ASSO (witnesses, officiants, godparents)
@@ -1172,11 +1179,13 @@ func eventToTags(event *gedcom.Event, level int, opts *EncodeOptions) []*gedcom.
 		date:                 event.Date,
 		parsedDate:           event.ParsedDate,
 		dateTime:             event.DateTime,
+		dateTags:             event.DateTags,
 		placeDetail:          event.PlaceDetail,
 		typeDetail:           event.EventTypeDetail,
 		cause:                event.Cause,
 		age:                  event.Age,
 		agePhrase:            event.AgePhrase,
+		ageTags:              event.AgeTags,
 		agency:               event.Agency,
 		religiousAffiliation: event.ReligiousAffiliation,
 		address:              event.Address,
@@ -1190,6 +1199,7 @@ func eventToTags(event *gedcom.Event, level int, opts *EncodeOptions) []*gedcom.
 		sortDate:             event.SortDate,
 		sortDateTime:         event.SortDateTime,
 		sortDatePhrase:       event.SortDatePhrase,
+		sortDateTags:         event.SortDateTags,
 		associations:         event.Associations,
 		noteXRefs:            event.NoteXRefs,
 		inlineNotes:          event.InlineNotes,
@@ -1207,7 +1217,9 @@ func eventToTags(event *gedcom.Event, level int, opts *EncodeOptions) []*gedcom.
 		if event.AdoptedBy != "" && event.Type == gedcom.EventAdoption {
 			tags = append(tags, &gedcom.Tag{Level: level + 2, Tag: "ADOP", Value: opts.text(event.AdoptedBy)})
 			tags = appendPhrase(tags, event.AdoptedByPhrase, level+3, opts)
+			tags = append(tags, relativeExtensionTags(event.AdoptedByTags, nil, level+2)...)
 		}
+		tags = append(tags, relativeExtensionTags(event.FamilyXRefTags, nil, level+1)...)
 	}
 
 	return append(tags, relativeExtensionTags(event.Tags, typedEventExtensionTags, level)...)
@@ -1236,28 +1248,52 @@ func relativeExtensionTags(tags []*gedcom.Tag, typed map[string]bool, level int)
 	return out
 }
 
+// withExtensionTags appends ext, extension subtags relative to the line that
+// heads lines, beneath that line, after its other subordinates (#1110). With
+// lines empty, the line was not written, and neither is ext.
+func withExtensionTags(lines, ext []*gedcom.Tag) []*gedcom.Tag {
+	if len(lines) == 0 {
+		return lines
+	}
+	return append(lines, relativeExtensionTags(ext, nil, lines[0].Level)...)
+}
+
+// spouseAge is one spouse's age on a family event or attribute: the AGE
+// beneath HUSB or WIFE, its 7.0 PHRASE, and the extension subtags of the
+// HUSB or WIFE line and of its AGE (#1110).
+type spouseAge struct {
+	age, phrase   string
+	tags, ageTags []*gedcom.Tag
+}
+
 // withSpouseAges inserts the spouse ages of FAMILY_EVENT_DETAIL (HUSB and
 // WIFE, each with its AGE and 7.0 PHRASE) directly beneath the event or
 // attribute line that heads tags, where the grammar lists them. Only a
 // family's events and attributes take them, so only familyToTags calls it: a
 // spouse age set on an individual's event is not written as a structure no
-// version allows (the decoder reports one there as MISPLACED_TAG).
-func withSpouseAges(tags []*gedcom.Tag, husbandAge, husbandPhrase, wifeAge, wifePhrase string, opts *EncodeOptions) []*gedcom.Tag {
+// version allows (the decoder reports one there as MISPLACED_TAG). A spouse
+// line is written only to carry its AGE, and its extension subtags only
+// beneath it.
+func withSpouseAges(tags []*gedcom.Tag, husband, wife *spouseAge, opts *EncodeOptions) []*gedcom.Tag {
 	if len(tags) == 0 {
 		return tags
 	}
 	level := tags[0].Level + 1
 	var ages []*gedcom.Tag
-	for _, spouse := range []struct{ tag, age, phrase string }{
-		{"HUSB", husbandAge, husbandPhrase},
-		{"WIFE", wifeAge, wifePhrase},
+	for _, spouse := range []struct {
+		tag string
+		*spouseAge
+	}{
+		{"HUSB", husband},
+		{"WIFE", wife},
 	} {
-		age := ageToTags(spouse.age, spouse.phrase, level+1, opts)
+		age := withExtensionTags(ageToTags(spouse.age, spouse.phrase, level+1, opts), spouse.ageTags)
 		if age == nil {
 			continue
 		}
 		ages = append(ages, &gedcom.Tag{Level: level, Tag: spouse.tag})
 		ages = append(ages, age...)
+		ages = append(ages, relativeExtensionTags(spouse.tags, nil, level)...)
 	}
 	return slices.Insert(tags, 1, ages...)
 }
@@ -1291,11 +1327,13 @@ func attributeToTags(attr *gedcom.Attribute, level int, opts *EncodeOptions) []*
 		date:                 attr.Date,
 		parsedDate:           attr.ParsedDate,
 		dateTime:             attr.DateTime,
+		dateTags:             attr.DateTags,
 		placeDetail:          attr.PlaceDetail,
 		typeDetail:           attr.TypeDetail,
 		cause:                attr.Cause,
 		age:                  attr.Age,
 		agePhrase:            attr.AgePhrase,
+		ageTags:              attr.AgeTags,
 		agency:               attr.Agency,
 		religiousAffiliation: attr.ReligiousAffiliation,
 		address:              attr.Address,
@@ -1309,6 +1347,7 @@ func attributeToTags(attr *gedcom.Attribute, level int, opts *EncodeOptions) []*
 		sortDate:             attr.SortDate,
 		sortDateTime:         attr.SortDateTime,
 		sortDatePhrase:       attr.SortDatePhrase,
+		sortDateTags:         attr.SortDateTags,
 		associations:         attr.Associations,
 		noteXRefs:            attr.NoteXRefs,
 		inlineNotes:          attr.InlineNotes,
@@ -1358,6 +1397,7 @@ func sourceCitationToTags(cite *gedcom.SourceCitation, level int, opts *EncodeOp
 		if event.Role != "" {
 			tags = append(tags, &gedcom.Tag{Level: level + 2, Tag: "ROLE", Value: opts.text(event.Role)})
 			tags = appendPhrase(tags, event.RolePhrase, level+3, opts)
+			tags = append(tags, relativeExtensionTags(cite.EventRoleTags, nil, level+2)...)
 		}
 		tags = append(tags, relativeExtensionTags(cite.EventTags, nil, level+1)...)
 	}
@@ -1406,6 +1446,7 @@ func sourceCitationDataToTags(data *gedcom.SourceCitationData, level int, opts *
 			tags = append(tags, &gedcom.Tag{Level: level + 2, Tag: "TIME", Value: opts.text(data.Time)})
 		}
 		tags = appendPhrase(tags, data.DatePhrase, level+2, opts)
+		tags = append(tags, relativeExtensionTags(data.DateTags, nil, level+1)...)
 	}
 
 	// Text: every entry, in order. Each Value goes through textToTags so a
@@ -1604,7 +1645,7 @@ func ldsOrdinanceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions
 	tags = append(tags, &gedcom.Tag{Level: level, Tag: string(ord.Type)})
 
 	// Subordinate tags at level+1
-	tags = append(tags, dateToTags(ord.Date, ord.ParsedDate, ord.DateTime, level+1, opts)...)
+	tags = append(tags, withExtensionTags(dateToTags(ord.Date, ord.ParsedDate, ord.DateTime, level+1, opts), ord.DateTags)...)
 
 	if ord.Temple != "" {
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "TEMP", Value: opts.text(ord.Temple)})
@@ -1655,17 +1696,19 @@ func ldsPlaceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions) []
 // STAT.DATE. TIME beneath the DATE is 7.0 only. A Status with no StatusDate
 // is written alone for every version: 5.5.1 and 7.0 require the DATE, but
 // dropping the status would lose data the caller set, so supplying the date
-// is the caller's part. An unknown output version drops nothing.
+// is the caller's part. An unknown output version drops nothing. The
+// extension subtags of STAT and of its DATE follow their lines (#1110).
 func ldsStatusToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions) []*gedcom.Tag {
 	if ord.Status == "" {
 		return nil
 	}
 	tags := []*gedcom.Tag{{Level: level, Tag: "STAT", Value: opts.text(ord.Status)}}
-	if ord.StatusDate == "" || opts.outputIs(gedcom.Version55) {
-		return tags
+	if ord.StatusDate != "" && !opts.outputIs(gedcom.Version55) {
+		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "DATE", Value: opts.text(ord.StatusDate)})
+		tags = appendTime(tags, ord.StatusTime, level+2, opts)
+		tags = append(tags, relativeExtensionTags(ord.StatusDateTags, nil, level+1)...)
 	}
-	tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "DATE", Value: opts.text(ord.StatusDate)})
-	return appendTime(tags, ord.StatusTime, level+2, opts)
+	return append(tags, relativeExtensionTags(ord.StatusTags, nil, level)...)
 }
 
 // familyLinkToTags converts a FamilyLink to GEDCOM tags at the specified level.
@@ -1684,12 +1727,14 @@ func familyLinkToTags(link *gedcom.FamilyLink, tagName string, level int, opts *
 	if link.Pedigree != "" {
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "PEDI", Value: opts.text(link.Pedigree)})
 		tags = appendPhrase(tags, link.PedigreePhrase, level+2, opts)
+		tags = append(tags, relativeExtensionTags(link.PedigreeTags, nil, level+1)...)
 	}
 
 	// STAT is 5.5.1 and 7.0, after PEDI; 5.5 defines none.
 	if link.Status != "" && !opts.outputIs(gedcom.Version55) {
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "STAT", Value: opts.text(link.Status)})
 		tags = appendPhrase(tags, link.StatusPhrase, level+2, opts)
+		tags = append(tags, relativeExtensionTags(link.StatusTags, nil, level+1)...)
 	}
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
@@ -1757,6 +1802,7 @@ func associationToTags(assoc *gedcom.Association, level int, opts *EncodeOptions
 		}
 		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: roleTag, Value: opts.text(assoc.Role)})
 		tags = appendPhrase(tags, assoc.RolePhrase, level+2, opts)
+		tags = append(tags, relativeExtensionTags(assoc.RoleTags, nil, level+1)...)
 	}
 
 	// Source citations (GEDCOM 7.0)
@@ -1792,6 +1838,7 @@ func changeDateToTags(cd *gedcom.ChangeDate, level int, tagName string, opts *En
 		if cd.Time != "" {
 			tags = append(tags, &gedcom.Tag{Level: level + 2, Tag: "TIME", Value: opts.text(cd.Time)})
 		}
+		tags = append(tags, relativeExtensionTags(cd.DateTags, nil, level+1)...)
 	}
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
@@ -1943,6 +1990,7 @@ func mediaFileToTags(file *gedcom.MediaFile, level int, mediaTypeTag string, opt
 		if file.MediaType != "" {
 			tags = append(tags, &gedcom.Tag{Level: level + 2, Tag: mediaTypeTag, Value: opts.text(file.MediaType)})
 			tags = appendPhrase(tags, file.MediaPhrase, level+3, opts)
+			tags = append(tags, relativeExtensionTags(file.MediaTypeTags, nil, level+2)...)
 		}
 
 		// FORM's extension subtags (#1105), such as Ancestry's _MTYPE.

@@ -9,6 +9,15 @@ type ChangeDate struct {
 	// Time is the time of the change (in HH:MM:SS format)
 	Time string `json:",omitempty"`
 
+	// DateTags are DATE's extension subtags (a leading underscore), each with
+	// its subordinate lines, at levels relative to the DATE line: it is level
+	// 0, so a direct subtag is level 1. The decoder fills it with copies of
+	// the raw lines, values as written, and the encoder writes it beneath a
+	// written Date, after its TIME, only when the record is written from its
+	// entity (#1110). Only level-1 extension tags and their subordinates are
+	// written from it.
+	DateTags []*Tag `json:",omitempty"`
+
 	// NoteXRefs are XRef pointers to shared NOTE/SNOTE records (e.g. "@N1@").
 	NoteXRefs []string `json:",omitempty"`
 

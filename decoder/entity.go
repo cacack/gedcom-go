@@ -520,6 +520,7 @@ func parsePersonalName(tags []*gedcom.Tag, nameIdx int, collector *diagnosticCol
 			case "TYPE":
 				name.Type = collector.text(tag.Value)
 				name.TypePhrase = collector.subordinateText(tags, i, "PHRASE")
+				name.TypeTags = extensionTags(tags, i)
 			case "TRAN":
 				tran := parseNameTransliteration(tags, i, collector)
 				name.Transliterations = append(name.Transliterations, tran)
@@ -682,12 +683,14 @@ func parseFamilyLink(tags []*gedcom.Tag, linkIdx int, tagName string, collector 
 				}
 				famLink.Pedigree = collector.text(tag.Value)
 				famLink.PedigreePhrase = collector.subordinateText(tags, i, "PHRASE")
+				famLink.PedigreeTags = extensionTags(tags, i)
 			case "NOTE", "SNOTE":
 				famLink.NoteXRefs, famLink.InlineNotes, famLink.InlineNoteDetails = appendNote(
 					tags, i, famLink.NoteXRefs, famLink.InlineNotes, famLink.InlineNoteDetails, collector)
 			case "STAT":
 				famLink.Status = collector.text(tag.Value)
 				famLink.StatusPhrase = collector.subordinateText(tags, i, "PHRASE")
+				famLink.StatusTags = extensionTags(tags, i)
 			default:
 				if strings.HasPrefix(tag.Tag, "_") {
 					// Kept with its subordinates relative to FAMC or FAMS (#1105).
@@ -723,6 +726,7 @@ func parseAssociation(tags []*gedcom.Tag, assoIdx int, collector *diagnosticColl
 				// continuation, so folding leaves it as it is.
 				assoc.Role = collector.textAt(tags, i)
 				assoc.RolePhrase = collector.subordinateText(tags, i, "PHRASE")
+				assoc.RoleTags = extensionTags(tags, i)
 			case "TYPE":
 				// The associated record's type, defined by 5.5 alone. It is
 				// kept whatever the version, and reported as before in a
@@ -843,7 +847,7 @@ func parseSourceCitation(tags []*gedcom.Tag, sourIdx, baseLevel int, collector *
 				cite.NoteXRefs, cite.InlineNotes, cite.InlineNoteDetails = appendNote(
 					tags, i, cite.NoteXRefs, cite.InlineNotes, cite.InlineNoteDetails, collector)
 			case "EVEN":
-				cite.Event, cite.EventTags = parseSourceCitationEvent(tags, i, collector)
+				cite.Event, cite.EventTags, cite.EventRoleTags = parseSourceCitationEvent(tags, i, collector)
 			case "OBJE":
 				cite.Media = append(cite.Media, parseMediaLink(tags, i, tag.Level, collector))
 			case "TEXT":
@@ -885,11 +889,13 @@ func parseQuality(tag *gedcom.Tag, collector *diagnosticCollector) *int {
 // starting at evenIdx: the event type cited from, its GEDCOM 7.0 PHRASE, and
 // the ROLE (with its PHRASE) the subject played in it. EVEN's extension
 // subtags are returned apart, at levels relative to EVEN, for
-// SourceCitation.EventTags: SourceCitationEvent stays comparable (#1081).
-func parseSourceCitationEvent(tags []*gedcom.Tag, evenIdx int, collector *diagnosticCollector) (*gedcom.SourceCitationEvent, []*gedcom.Tag) {
+// SourceCitation.EventTags: SourceCitationEvent stays comparable (#1081). So
+// are ROLE's, relative to ROLE, for SourceCitation.EventRoleTags (#1110).
+func parseSourceCitationEvent(
+	tags []*gedcom.Tag, evenIdx int, collector *diagnosticCollector,
+) (event *gedcom.SourceCitationEvent, extensions, roleExtensions []*gedcom.Tag) {
 	baseLevel := tags[evenIdx].Level
-	event := &gedcom.SourceCitationEvent{Type: collector.text(tags[evenIdx].Value)}
-	var extensions []*gedcom.Tag
+	event = &gedcom.SourceCitationEvent{Type: collector.text(tags[evenIdx].Value)}
 
 	for i := evenIdx + 1; i < len(tags); i++ {
 		tag := tags[i]
@@ -905,6 +911,7 @@ func parseSourceCitationEvent(tags []*gedcom.Tag, evenIdx int, collector *diagno
 		case "ROLE":
 			event.Role = collector.text(tag.Value)
 			event.RolePhrase = collector.subordinateText(tags, i, "PHRASE")
+			roleExtensions = extensionTags(tags, i)
 		default:
 			if strings.HasPrefix(tag.Tag, "_") {
 				// Kept with its subordinates relative to EVEN (#1081).
@@ -915,7 +922,7 @@ func parseSourceCitationEvent(tags []*gedcom.Tag, evenIdx int, collector *diagno
 		}
 	}
 
-	return event, extensions
+	return event, extensions, roleExtensions
 }
 
 // parseSourceCitationData extracts source citation data from tags starting at dataIdx.
@@ -934,6 +941,7 @@ func parseSourceCitationData(tags []*gedcom.Tag, dataIdx, baseLevel int, collect
 				data.Date = collector.text(tag.Value)
 				data.Time = collector.text(findSubordinate(tags, i, "TIME"))
 				data.DatePhrase = collector.subordinateText(tags, i, "PHRASE")
+				data.DateTags = extensionTags(tags, i)
 			case "TEXT":
 				// TEXT is {0:M}: append, never overwrite, so every passage
 				// survives in document order (issue #497).
@@ -990,14 +998,20 @@ type eventDetail struct {
 	date              *string
 	parsedDate        **gedcom.Date
 	dateTime          *string
+	dateTags          *[]*gedcom.Tag
 	placeDetail       **gedcom.PlaceDetail
 	cause             *string
 	age               *string
 	agePhrase         *string
+	ageTags           *[]*gedcom.Tag
 	husbandAge        *string
 	husbandPhrase     *string
+	husbandTags       *[]*gedcom.Tag
+	husbandAgeTags    *[]*gedcom.Tag
 	wifeAge           *string
 	wifePhrase        *string
+	wifeTags          *[]*gedcom.Tag
+	wifeAgeTags       *[]*gedcom.Tag
 	agency            *string
 	religion          *string
 	address           **gedcom.Address
@@ -1011,6 +1025,7 @@ type eventDetail struct {
 	sortDate          *string
 	sortDateTime      *string
 	sortDatePhrase    *string
+	sortDateTags      *[]*gedcom.Tag
 	sourceCitations   *[]*gedcom.SourceCitation
 	media             *[]*gedcom.MediaLink
 	associations      *[]*gedcom.Association
@@ -1040,14 +1055,20 @@ func eventDetailOf(e *gedcom.Event, owner detailOwner) eventDetail {
 		date:              &e.Date,
 		parsedDate:        &e.ParsedDate,
 		dateTime:          &e.DateTime,
+		dateTags:          &e.DateTags,
 		placeDetail:       &e.PlaceDetail,
 		cause:             &e.Cause,
 		age:               &e.Age,
 		agePhrase:         &e.AgePhrase,
+		ageTags:           &e.AgeTags,
 		husbandAge:        &e.HusbandAge,
 		husbandPhrase:     &e.HusbandAgePhrase,
+		husbandTags:       &e.HusbandTags,
+		husbandAgeTags:    &e.HusbandAgeTags,
 		wifeAge:           &e.WifeAge,
 		wifePhrase:        &e.WifeAgePhrase,
+		wifeTags:          &e.WifeTags,
+		wifeAgeTags:       &e.WifeAgeTags,
 		agency:            &e.Agency,
 		religion:          &e.ReligiousAffiliation,
 		address:           &e.Address,
@@ -1061,6 +1082,7 @@ func eventDetailOf(e *gedcom.Event, owner detailOwner) eventDetail {
 		sortDate:          &e.SortDate,
 		sortDateTime:      &e.SortDateTime,
 		sortDatePhrase:    &e.SortDatePhrase,
+		sortDateTags:      &e.SortDateTags,
 		sourceCitations:   &e.SourceCitations,
 		media:             &e.Media,
 		associations:      &e.Associations,
@@ -1078,14 +1100,20 @@ func eventDetailOfAttribute(a *gedcom.Attribute, owner detailOwner) eventDetail 
 		date:              &a.Date,
 		parsedDate:        &a.ParsedDate,
 		dateTime:          &a.DateTime,
+		dateTags:          &a.DateTags,
 		placeDetail:       &a.PlaceDetail,
 		cause:             &a.Cause,
 		age:               &a.Age,
 		agePhrase:         &a.AgePhrase,
+		ageTags:           &a.AgeTags,
 		husbandAge:        &a.HusbandAge,
 		husbandPhrase:     &a.HusbandAgePhrase,
+		husbandTags:       &a.HusbandTags,
+		husbandAgeTags:    &a.HusbandAgeTags,
 		wifeAge:           &a.WifeAge,
 		wifePhrase:        &a.WifeAgePhrase,
+		wifeTags:          &a.WifeTags,
+		wifeAgeTags:       &a.WifeAgeTags,
 		agency:            &a.Agency,
 		religion:          &a.ReligiousAffiliation,
 		address:           &a.Address,
@@ -1099,6 +1127,7 @@ func eventDetailOfAttribute(a *gedcom.Attribute, owner detailOwner) eventDetail 
 		sortDate:          &a.SortDate,
 		sortDateTime:      &a.SortDateTime,
 		sortDatePhrase:    &a.SortDatePhrase,
+		sortDateTags:      &a.SortDateTags,
 		sourceCitations:   &a.SourceCitations,
 		media:             &a.Media,
 		associations:      &a.Associations,
@@ -1126,6 +1155,7 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 	case "DATE":
 		*detail.date = collector.text(tag.Value)
 		*detail.dateTime = collector.text(findSubordinate(tags, i, "TIME"))
+		*detail.dateTags = extensionTags(tags, i)
 		if parsed := parseDateValue(tags, i, collector); parsed != nil {
 			*detail.parsedDate = parsed
 		}
@@ -1136,6 +1166,7 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 	case "AGE":
 		*detail.age = collector.text(tag.Value)
 		*detail.agePhrase = collector.subordinateText(tags, i, "PHRASE")
+		*detail.ageTags = extensionTags(tags, i)
 	case "AGNC":
 		*detail.agency = collector.textAt(tags, i)
 	case "RELI":
@@ -1158,6 +1189,7 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 		*detail.sortDate = collector.text(tag.Value)
 		*detail.sortDateTime = collector.text(findSubordinate(tags, i, "TIME"))
 		*detail.sortDatePhrase = collector.subordinateText(tags, i, "PHRASE")
+		*detail.sortDateTags = extensionTags(tags, i)
 	case "SOUR":
 		cite := parseSourceCitation(tags, i, tag.Level, collector)
 		*detail.sourceCitations = append(*detail.sourceCitations, cite)
@@ -1180,12 +1212,16 @@ func parseEventDetailTag(detail *eventDetail, tags []*gedcom.Tag, i int, collect
 			collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 		case familyOwner:
 			age, phrase := detail.husbandAge, detail.husbandPhrase
+			spouseTags, ageTags := detail.husbandTags, detail.husbandAgeTags
 			if tag.Tag == "WIFE" {
 				age, phrase = detail.wifeAge, detail.wifePhrase
+				spouseTags, ageTags = detail.wifeTags, detail.wifeAgeTags
 			}
+			*spouseTags = extensionTags(tags, i)
 			if ageIdx := findSubordinateIndex(tags, i, "AGE"); ageIdx >= 0 {
 				*age = collector.text(tags[ageIdx].Value)
 				*phrase = collector.subordinateText(tags, ageIdx, "PHRASE")
+				*ageTags = extensionTags(tags, ageIdx)
 			}
 		}
 	default:
@@ -1310,10 +1346,12 @@ func parseEventFamilyLink(event *gedcom.Event, tags []*gedcom.Tag, famcIdx int, 
 		return false
 	}
 	event.FamilyXRef = tagToken(tags[famcIdx].Value)
+	event.FamilyXRefTags = extensionTags(tags, famcIdx)
 	if eventTag == "ADOP" {
 		if adopIdx := findSubordinateIndex(tags, famcIdx, "ADOP"); adopIdx >= 0 {
 			event.AdoptedBy = collector.text(tags[adopIdx].Value)
 			event.AdoptedByPhrase = collector.subordinateText(tags, adopIdx, "PHRASE")
+			event.AdoptedByTags = extensionTags(tags, adopIdx)
 		}
 	}
 	return true
@@ -1560,6 +1598,7 @@ func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinan
 			case "DATE":
 				ord.Date = collector.text(tag.Value)
 				ord.DateTime = collector.text(findSubordinate(tags, i, "TIME"))
+				ord.DateTags = extensionTags(tags, i)
 				if parsed := parseDateValue(tags, i, collector); parsed != nil {
 					ord.ParsedDate = parsed
 				}
@@ -1570,9 +1609,11 @@ func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinan
 				ord.PlaceDetail = parsePlaceDetail(tags, i, tag.Level, collector)
 			case "STAT":
 				ord.Status = collector.text(tag.Value)
+				ord.StatusTags = extensionTags(tags, i)
 				if dateIdx := findSubordinateIndex(tags, i, "DATE"); dateIdx >= 0 {
 					ord.StatusDate = collector.text(tags[dateIdx].Value)
 					ord.StatusTime = collector.text(findSubordinate(tags, dateIdx, "TIME"))
+					ord.StatusDateTags = extensionTags(tags, dateIdx)
 				}
 			case "FAMC":
 				ord.FamilyXRef = tagToken(tag.Value)
@@ -1727,10 +1768,13 @@ func parseSource(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 		switch tag.Tag {
 		case "TITL":
 			src.Title = collector.text(foldedValue(record.Tags, i))
+			src.TitleTags = extensionTags(record.Tags, i)
 		case "AUTH":
 			src.Author = collector.text(foldedValue(record.Tags, i))
+			src.AuthorTags = extensionTags(record.Tags, i)
 		case "PUBL":
 			src.Publication = collector.text(foldedValue(record.Tags, i))
+			src.PublicationTags = extensionTags(record.Tags, i)
 		case "ABBR":
 			src.Abbreviation = collector.textAt(record.Tags, i)
 		case "TEXT":
@@ -1978,6 +2022,7 @@ func parseChangeDate(tags []*gedcom.Tag, chanIdx int, collector *diagnosticColle
 			switch tag.Tag {
 			case "DATE":
 				cd.Date = collector.text(tag.Value)
+				cd.DateTags = extensionTags(tags, i)
 				// Look for TIME subordinate at baseLevel+2
 				for j := i + 1; j < len(tags); j++ {
 					timeTag := tags[j]
@@ -2673,6 +2718,7 @@ func parseMediaFile(tags []*gedcom.Tag, fileIdx, baseLevel int, collector *diagn
 					if mediTag.Level == baseLevel+2 && (mediTag.Tag == "MEDI" || mediTag.Tag == "TYPE") {
 						file.MediaType = collector.text(mediTag.Value)
 						file.MediaPhrase = collector.subordinateText(tags, j, "PHRASE")
+						file.MediaTypeTags = extensionTags(tags, j)
 						break
 					}
 				}

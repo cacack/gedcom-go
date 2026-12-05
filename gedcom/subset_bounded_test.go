@@ -561,3 +561,101 @@ func TestBoundedSubset_SubstructurePointerDropsBlock(t *testing.T) {
 			fam.Wife, fam.WifeTags, fam.HusbandTags)
 	}
 }
+
+// TestBoundedSubset_StringPayloadPointerDropsBlock checks that an extension
+// block naming an individual outside the result is removed from the Tags held
+// beside a string payload, as from Record.Tags, that the blocks beside it
+// stay, and that a dropped event FAMC's extension subtags, and its ADOP's, go
+// with it.
+// Ref: Issue #1110
+func TestBoundedSubset_StringPayloadPointerDropsBlock(t *testing.T) {
+	const src = `0 HEAD
+1 GEDC
+2 VERS 7.0
+0 @I1@ INDI
+1 NAME Ann /Example/
+2 TYPE BIRTH
+3 _SHAR @I9@
+3 _XYZ keep
+1 BIRT
+2 DATE 2000
+3 _SHAR @I9@
+3 _XYZ keep
+1 ADOP
+2 FAMC @F9@
+3 ADOP BOTH
+4 _XYZ adop
+3 _XYZ famc
+1 FAMC @F1@
+2 PEDI BIRTH
+3 _SHAR @I9@
+3 _XYZ keep
+1 BAPL
+2 STAT COMPLETED
+3 DATE 1 JAN 2000
+4 _SHAR @I9@
+4 _XYZ keep
+3 _SHAR @I9@
+3 _XYZ keep
+1 CHAN
+2 DATE 1 JAN 2020
+3 _SHAR @I9@
+3 _XYZ keep
+1 SOUR @S1@
+0 @I9@ INDI
+1 FAMS @F9@
+0 @F9@ FAM
+1 HUSB @I9@
+0 @F1@ FAM
+1 CHIL @I1@
+1 MARR
+2 HUSB
+3 AGE 30y
+4 _SHAR @I9@
+4 _XYZ keep
+3 _SHAR @I9@
+3 _XYZ keep
+0 @S1@ SOUR
+1 TITL Register
+2 _SHAR @I9@
+2 _XYZ keep
+0 TRLR
+`
+	doc, err := decoder.Decode(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, _, err := doc.BoundedSubset([]string{"@I1@"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSelfContained(t, sub)
+	onlyXYZ := func(tags []*gedcom.Tag) bool {
+		return len(tags) == 1 && tags[0].Level == 1 && tags[0].Tag == "_XYZ" && tags[0].Value == "keep"
+	}
+	indi := sub.GetIndividual("@I1@")
+	ord := indi.LDSOrdinances[0]
+	marr := sub.GetFamily("@F1@").Events[0]
+	for _, c := range []struct {
+		name string
+		tags []*gedcom.Tag
+	}{
+		{"name TYPE", indi.Names[0].TypeTags},
+		{"event DATE", indi.Events[0].DateTags},
+		{"FAMC PEDI", indi.ChildInFamilies[0].PedigreeTags},
+		{"ordinance STAT", ord.StatusTags},
+		{"ordinance STAT.DATE", ord.StatusDateTags},
+		{"CHAN DATE", indi.ChangeDate.DateTags},
+		{"family event HUSB", marr.HusbandTags},
+		{"family event HUSB.AGE", marr.HusbandAgeTags},
+		{"source TITL", sub.GetSource("@S1@").TitleTags},
+	} {
+		if !onlyXYZ(c.tags) {
+			t.Errorf("%s Tags = %+v, want only _XYZ", c.name, c.tags)
+		}
+	}
+	if adop := indi.Events[1]; adop.FamilyXRef != "" || adop.FamilyXRefTags != nil || adop.AdoptedByTags != nil {
+		t.Errorf("adoption FamilyXRef = %q, FamilyXRefTags = %+v, AdoptedByTags = %+v; want all gone with @F9@",
+			adop.FamilyXRef, adop.FamilyXRefTags, adop.AdoptedByTags)
+	}
+}

@@ -225,6 +225,15 @@ type PersonalName struct {
 	// a TYPE OTHER. Written only beneath a Type.
 	TypePhrase string `json:",omitempty"`
 
+	// TypeTags are TYPE's extension subtags (a leading underscore), each with
+	// its subordinate lines, at levels relative to the TYPE line: it is level
+	// 0, so a direct subtag is level 1. The decoder fills it with copies of
+	// the raw lines, values as written, and the encoder writes it beneath a
+	// written Type, after its PHRASE, only when the record is written from its
+	// entity (#1110). Only level-1 extension tags and their subordinates are
+	// written from it.
+	TypeTags []*Tag `json:",omitempty"`
+
 	// Transliterations are alternative representations of the name in different
 	// writing systems or scripts (GEDCOM 7.0 TRAN tag). Used to store the same
 	// name in different languages, scripts, or romanization systems.
@@ -365,6 +374,15 @@ type FamilyLink struct {
 	// describing a PEDI OTHER. Written only beneath a Pedigree.
 	PedigreePhrase string `json:",omitempty"`
 
+	// PedigreeTags are PEDI's extension subtags (a leading underscore), each
+	// with its subordinate lines, at levels relative to the PEDI line: it is
+	// level 0, so a direct subtag is level 1. The decoder fills it with
+	// copies of the raw lines, values as written, and the encoder writes it
+	// beneath a written Pedigree, after its PHRASE, only when the record is
+	// written from its entity (#1110). Only level-1 extension tags and their
+	// subordinates are written from it.
+	PedigreeTags []*Tag `json:",omitempty"`
+
 	// Status is the confidence in the child-to-family link (STAT, GEDCOM
 	// 5.5.1 and 7.0): "challenged", "disproven" or "proven" in 5.5.1, upper
 	// case in 7.0, kept as written. Like Pedigree it applies to a child link
@@ -374,6 +392,10 @@ type FamilyLink struct {
 	// StatusPhrase is the PHRASE under STAT (GEDCOM 7.0). Written only
 	// beneath a Status.
 	StatusPhrase string `json:",omitempty"`
+
+	// StatusTags are STAT's extension subtags, under the same rules as
+	// PedigreeTags: written beneath a written Status, after its PHRASE.
+	StatusTags []*Tag `json:",omitempty"`
 
 	// NoteXRefs are XRef pointers to shared NOTE/SNOTE records (e.g. "@N1@").
 	NoteXRefs []string `json:",omitempty"`
@@ -417,6 +439,15 @@ type Association struct {
 	// a ROLE OTHER. Distinct from Phrase, which qualifies the ASSO itself.
 	// Written only beneath a Role.
 	RolePhrase string `json:",omitempty"`
+
+	// RoleTags are the extension subtags (a leading underscore) of ROLE
+	// (RELA in 5.5 and 5.5.1), each with its subordinate lines, at levels
+	// relative to that line: it is level 0, so a direct subtag is level 1.
+	// The decoder fills it with copies of the raw lines, values as written,
+	// and the encoder writes it beneath a written Role, after its PHRASE,
+	// only when the record is written from its entity (#1110). Only level-1
+	// extension tags and their subordinates are written from it.
+	RoleTags []*Tag `json:",omitempty"`
 
 	// RecordType is the type of the associated record (GEDCOM 5.5 TYPE
 	// subordinate, e.g. "INDI" or "FAM"). Only 5.5 defines it, where it is
@@ -535,6 +566,15 @@ type Attribute struct {
 	// as Event.DateTime.
 	DateTime string `json:",omitempty"`
 
+	// DateTags are DATE's extension subtags (a leading underscore), each with
+	// its subordinate lines, at levels relative to the DATE line: it is level
+	// 0, so a direct subtag is level 1. The decoder fills it with copies of
+	// the raw lines, values as written, and the encoder writes it beneath a
+	// written DATE, after its TIME and PHRASE, only when the record is written
+	// from its entity (#1110). Only level-1 extension tags and their
+	// subordinates are written from it.
+	DateTags []*Tag `json:",omitempty"`
+
 	// PlaceDetail is where the attribute was applicable (optional), with
 	// optional coordinates. It is the sole place carrier;
 	// [Attribute.PlaceName] is the nil-safe read path for just the name.
@@ -562,6 +602,10 @@ type Attribute struct {
 	// 5.x output, where AGE requires a value, writes neither.
 	AgePhrase string `json:",omitempty"`
 
+	// AgeTags are AGE's extension subtags, under the same rules as DateTags:
+	// written beneath a written AGE, after its PHRASE.
+	AgeTags []*Tag `json:",omitempty"`
+
 	// HusbandAge is the husband's age at the time of the attribute (AGE
 	// beneath the HUSB subordinate, FAMILY_EVENT_DETAIL). Only a family's
 	// attributes and events carry one: the decoder fills it there alone, and
@@ -573,6 +617,14 @@ type Attribute struct {
 	// same rules as AgePhrase.
 	HusbandAgePhrase string `json:",omitempty"`
 
+	// HusbandTags are the extension subtags of the HUSB line that carries
+	// HusbandAge, and HusbandAgeTags those of the AGE beneath it, under the
+	// same rules as DateTags. Each is written only while that HUSB is: beneath
+	// a family's event, with a HusbandAge (or, for 7.0 output, a
+	// HusbandAgePhrase) to carry.
+	HusbandTags    []*Tag `json:",omitempty"`
+	HusbandAgeTags []*Tag `json:",omitempty"`
+
 	// WifeAge is the wife's age at the time of the attribute (AGE beneath the
 	// WIFE subordinate, FAMILY_EVENT_DETAIL), under the same rules as
 	// HusbandAge.
@@ -581,6 +633,11 @@ type Attribute struct {
 	// WifeAgePhrase is the PHRASE under that AGE (GEDCOM 7.0), under the
 	// same rules as HusbandAgePhrase.
 	WifeAgePhrase string `json:",omitempty"`
+
+	// WifeTags and WifeAgeTags are the extension subtags of the WIFE line and
+	// of its AGE, under the same rules as HusbandTags and HusbandAgeTags.
+	WifeTags    []*Tag `json:",omitempty"`
+	WifeAgeTags []*Tag `json:",omitempty"`
 
 	// Agency is the responsible agency (AGNC subordinate)
 	Agency string `json:",omitempty"`
@@ -633,6 +690,10 @@ type Attribute struct {
 	// SortDatePhrase is the PHRASE under SDATE (GEDCOM 7.0). Written only
 	// beneath a SortDate.
 	SortDatePhrase string `json:",omitempty"`
+
+	// SortDateTags are SDATE's extension subtags, under the same rules as
+	// DateTags: written beneath a SortDate, after its TIME and PHRASE.
+	SortDateTags []*Tag `json:",omitempty"`
 
 	// SourceCitations are source citations with page/quality details
 	SourceCitations []*SourceCitation `json:",omitempty"`

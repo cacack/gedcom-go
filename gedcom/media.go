@@ -49,6 +49,15 @@ type MediaFile struct {
 	// describing a MEDI OTHER. Written only beneath a MediaType.
 	MediaPhrase string `json:",omitempty"`
 
+	// MediaTypeTags are the extension subtags (a leading underscore) of MEDI
+	// (TYPE in a 5.5.1 multimedia record), each with its subordinate lines, at
+	// levels relative to that line: it is level 0, so a direct subtag is level
+	// 1. The decoder fills it with copies of the raw lines, values as written,
+	// and the encoder writes it beneath a written MediaType, after its PHRASE,
+	// only when the record is written from its entity (#1110). Only level-1
+	// extension tags and their subordinates are written from it.
+	MediaTypeTags []*Tag `json:",omitempty"`
+
 	// Title is a descriptive title for this file
 	Title string `json:",omitempty"`
 

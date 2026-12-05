@@ -138,14 +138,34 @@ and a file's `FORM` on their owner:
 | source record `REPO` | `SourceRepositoryLink.Tags` |
 | family `HUSB`, `WIFE` (Legacy's `_PREF`) | `Family.HusbandTags`, `Family.WifeTags` |
 
-The encoder writes each after the typed lines of its parent. A few typed
-structures do not hold theirs: one whose payload its parent holds as a string
-(a `DATE`, `AGE`, `TYPE`, `PEDI`, `STAT` and the like), one whose type is
-comparable (`TRAN`, `FONE`, `ROMN`, `MAP`, `EXID`, `CROP`, `REFN`, `ALIA`,
-`CALN`, a source's `DATA.EVEN`), and one the typed model does not hold at all
-(a 5.x citation's `TEXT`, 5.5's `BLOB`). Those survive in `Record.Tags`, but
-not when a record is written from its entity. `TestSpecPaths` lists them
-under [#1105](https://github.com/cacack/gedcom-go/issues/1105).
+Those under a payload a structure holds as a string sit in a field beside
+the payload, at levels relative to that payload's line:
+
+| Under | Field |
+|-------|-------|
+| `DATE` | `DateTags` on the `Event` (a 7.0 `NO`'s too), `Attribute`, `LDSOrdinance`, `SourceCitationData` and `ChangeDate` |
+| `AGE`, `SDATE` | `AgeTags`, `SortDateTags` on the `Event` or `Attribute` |
+| a family event's `HUSB`, `WIFE` and their `AGE` | `HusbandTags`, `HusbandAgeTags`, `WifeTags`, `WifeAgeTags` on the `Event` or `Attribute` |
+| an event's `FAMC` and its `ADOP` | `Event.FamilyXRefTags`, `Event.AdoptedByTags` |
+| `NAME.TYPE` | `PersonalName.TypeTags` |
+| `FAMC.PEDI`, `FAMC.STAT` | `FamilyLink.PedigreeTags`, `FamilyLink.StatusTags` |
+| `ASSO.ROLE` (`RELA`) | `Association.RoleTags` |
+| a citation's `EVEN.ROLE` | `SourceCitation.EventRoleTags` |
+| an ordinance's `STAT` and `STAT.DATE` | `LDSOrdinance.StatusTags`, `LDSOrdinance.StatusDateTags` |
+| `FILE.FORM.MEDI` (5.5.1 `FORM.TYPE`) | `MediaFile.MediaTypeTags` |
+| source record `TITL`, `AUTH`, `PUBL` | `Source.TitleTags`, `Source.AuthorTags`, `Source.PublicationTags` |
+
+The encoder writes each after the typed lines of its parent, and only
+beneath a line it writes. A few typed structures do not hold theirs: one
+whose type is comparable (`TRAN`, `FONE`, `ROMN`, `MAP`, `EXID`, `CROP`,
+`REFN`, `ALIA`, `CALN` and its `MEDI`, a source's `DATA.EVEN` and its `DATE`),
+a 5.5 `NOTE` pointer, a payload that has no standard substructure (an
+event's `TYPE`, `CAUS` or `AGNC`, for instance), and one the typed model does
+not hold at all (a 5.x
+citation's `TEXT`, 5.5's `BLOB`). Those survive in `Record.Tags`, but not when
+a record is written from its entity. `TestSpecPaths` lists them under
+[#1105](https://github.com/cacack/gedcom-go/issues/1105) and
+[#1110](https://github.com/cacack/gedcom-go/issues/1110).
 
 ## Vendor detection
 

@@ -66,9 +66,11 @@ const droppedMarker = "\x00dropped"
 // an extension block holding it in Event.Tags, Attribute.Tags, their
 // AddressTags, a ChildExtension's Tags or the Tags of a substructure outside
 // a citation (a name, family link, association, place, media link or file,
-// ordinance, CHAN, NOTE, REPO link or DATA) is removed with its subordinate
-// lines, and a single
-// pointer field (Family.Husband, Event.FamilyXRef) is cleared. Each removed
+// ordinance, CHAN, NOTE, REPO link or DATA, and a DATE, AGE, SDATE, TYPE,
+// PEDI, STAT, ROLE, MEDI, TITL, AUTH, PUBL or an event's HUSB, WIFE, FAMC or
+// ADOP beneath one) is removed with its subordinate lines, and a single
+// pointer field (Family.Husband, Event.FamilyXRef) is cleared, with the
+// extension subtags of its line. Each removed
 // raw line is reported as a DroppedPointer, in record and line order; a record
 // that has no raw Tags reports each pointer removed from its Entity instead.
 // DroppedPointer.Restorable tells which of them zipping can put back, and
@@ -450,6 +452,9 @@ func compactEntity(entity interface{}) {
 	case *Source:
 		if e != nil {
 			e.TextTags = compactTags(e.TextTags)
+			e.TitleTags = compactTags(e.TitleTags)
+			e.AuthorTags = compactTags(e.AuthorTags)
+			e.PublicationTags = compactTags(e.PublicationTags)
 		}
 	case *Repository:
 		if e != nil {
@@ -475,7 +480,21 @@ func compactEvents(events []*Event, attrs []*Attribute, dropped func(*Associatio
 		compactPlaceTags(ev.PlaceDetail)
 		compactMediaTags(ev.Media)
 		compactNoteTags(ev.InlineNoteDetails)
+		// A dropped FAMC goes with its extension subtags and its ADOP's, as
+		// its raw line goes with its subordinates.
+		if ev.FamilyXRef == droppedMarker {
+			ev.FamilyXRefTags, ev.AdoptedByTags = nil, nil
+		}
 		ev.AddressTags = compactTags(ev.AddressTags)
+		ev.DateTags = compactTags(ev.DateTags)
+		ev.AgeTags = compactTags(ev.AgeTags)
+		ev.HusbandTags = compactTags(ev.HusbandTags)
+		ev.HusbandAgeTags = compactTags(ev.HusbandAgeTags)
+		ev.WifeTags = compactTags(ev.WifeTags)
+		ev.WifeAgeTags = compactTags(ev.WifeAgeTags)
+		ev.SortDateTags = compactTags(ev.SortDateTags)
+		ev.FamilyXRefTags = compactTags(ev.FamilyXRefTags)
+		ev.AdoptedByTags = compactTags(ev.AdoptedByTags)
 		ev.Tags = compactTags(ev.Tags)
 	}
 	for _, at := range attrs {
@@ -488,6 +507,13 @@ func compactEvents(events []*Event, attrs []*Attribute, dropped func(*Associatio
 		compactMediaTags(at.Media)
 		compactNoteTags(at.InlineNoteDetails)
 		at.AddressTags = compactTags(at.AddressTags)
+		at.DateTags = compactTags(at.DateTags)
+		at.AgeTags = compactTags(at.AgeTags)
+		at.HusbandTags = compactTags(at.HusbandTags)
+		at.HusbandAgeTags = compactTags(at.HusbandAgeTags)
+		at.WifeTags = compactTags(at.WifeTags)
+		at.WifeAgeTags = compactTags(at.WifeAgeTags)
+		at.SortDateTags = compactTags(at.SortDateTags)
 		at.Tags = compactTags(at.Tags)
 	}
 }
@@ -509,6 +535,8 @@ func compactSpouseTags(f *Family) {
 // inline notes.
 func compactFamilyLinkTags(links []FamilyLink) {
 	for k := range links {
+		links[k].PedigreeTags = compactTags(links[k].PedigreeTags)
+		links[k].StatusTags = compactTags(links[k].StatusTags)
 		links[k].Tags = compactTags(links[k].Tags)
 		compactNoteTags(links[k].InlineNoteDetails)
 	}
@@ -530,6 +558,7 @@ func compactSubstructureTags(entity interface{}) {
 		}
 		for _, n := range e.Names {
 			if n != nil {
+				n.TypeTags = compactTags(n.TypeTags)
 				n.Tags = compactTags(n.Tags)
 				compactNoteTags(n.InlineNoteDetails)
 			}
@@ -616,6 +645,7 @@ func compactNoteTags(details []*InlineNoteDetail) {
 func compactAssociationTags(assocs []*Association) {
 	for _, a := range assocs {
 		if a != nil {
+			a.RoleTags = compactTags(a.RoleTags)
 			a.Tags = compactTags(a.Tags)
 			compactNoteTags(a.InlineNoteDetails)
 		}
@@ -647,6 +677,7 @@ func compactFileTags(files []*MediaFile) {
 	for _, f := range files {
 		if f != nil {
 			f.FormTags = compactTags(f.FormTags)
+			f.MediaTypeTags = compactTags(f.MediaTypeTags)
 			f.Tags = compactTags(f.Tags)
 		}
 	}
@@ -656,11 +687,15 @@ func compactFileTags(files []*MediaFile) {
 // inline notes.
 func compactOrdinanceTags(ords []*LDSOrdinance) {
 	for _, o := range ords {
-		if o != nil {
-			o.Tags = compactTags(o.Tags)
-			compactPlaceTags(o.PlaceDetail)
-			compactNoteTags(o.InlineNoteDetails)
+		if o == nil {
+			continue
 		}
+		o.DateTags = compactTags(o.DateTags)
+		o.StatusTags = compactTags(o.StatusTags)
+		o.StatusDateTags = compactTags(o.StatusDateTags)
+		o.Tags = compactTags(o.Tags)
+		compactPlaceTags(o.PlaceDetail)
+		compactNoteTags(o.InlineNoteDetails)
 	}
 }
 
@@ -669,6 +704,7 @@ func compactOrdinanceTags(ords []*LDSOrdinance) {
 func compactChangeDateTags(dates ...*ChangeDate) {
 	for _, cd := range dates {
 		if cd != nil {
+			cd.DateTags = compactTags(cd.DateTags)
 			cd.Tags = compactTags(cd.Tags)
 			compactNoteTags(cd.InlineNoteDetails)
 		}
