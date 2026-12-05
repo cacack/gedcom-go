@@ -146,7 +146,8 @@ func inlineNoteDetailToTags(detail *gedcom.InlineNoteDetail, level int, opts *En
 			tags = append(tags, sourceCitationToTags(cite, level, opts)...)
 		}
 	}
-	return tags
+	// Extension subtags (#1105), relative to NOTE, whose line is one level up.
+	return append(tags, relativeExtensionTags(detail.Tags, nil, level-1)...)
 }
 
 // lineWrapLength returns the length past which textToTags cuts the value of
@@ -360,12 +361,14 @@ func familyToTags(fam *gedcom.Family, opts *EncodeOptions) []*gedcom.Tag {
 	if fam.Husband != "" {
 		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "HUSB", Value: fam.Husband})
 		tags = appendPhrase(tags, fam.HusbandPhrase, 2, opts)
+		tags = append(tags, relativeExtensionTags(fam.HusbandTags, nil, 1)...)
 	}
 
 	// Wife (level 1) - WIFE
 	if fam.Wife != "" {
 		tags = append(tags, &gedcom.Tag{Level: 1, Tag: "WIFE", Value: fam.Wife})
 		tags = appendPhrase(tags, fam.WifePhrase, 2, opts)
+		tags = append(tags, relativeExtensionTags(fam.WifeTags, nil, 1)...)
 	}
 
 	// Children (level 1) - CHIL, each with its _FREL/_MREL from ChildLinks
@@ -538,6 +541,9 @@ func sourceDataToTags(data *gedcom.SourceData, opts *EncodeOptions) []*gedcom.Ta
 	}
 	tags = append(tags, notesWithDetailsToTags(data.NoteXRefs, data.InlineNotes, data.InlineNoteDetails, 2, opts)...)
 
+	// Extension subtags (#1105), relative to DATA.
+	tags = append(tags, relativeExtensionTags(data.Tags, nil, 1)...)
+
 	return tags
 }
 
@@ -611,6 +617,9 @@ func sourceRepositoryLinkToTags(link *gedcom.SourceRepositoryLink, opts *EncodeO
 
 	// Per-link notes (level 2) - NOTE (with CONT/CONC for multiline/long).
 	tags = append(tags, notesWithDetailsToTags(link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails, 2, opts)...)
+
+	// Extension subtags (#1105), relative to REPO.
+	tags = append(tags, relativeExtensionTags(link.Tags, nil, 1)...)
 
 	return tags
 }
@@ -910,6 +919,9 @@ func nameToTags(name *gedcom.PersonalName, level int, opts *EncodeOptions) []*ge
 	// Notes (with CONT/CONC for multiline/long)
 	tags = append(tags, notesWithDetailsToTags(name.NoteXRefs, name.InlineNotes, name.InlineNoteDetails, level+1, opts)...)
 
+	// Extension subtags (#1105), relative to NAME; _MARNM is MarriedName's.
+	tags = append(tags, relativeExtensionTags(name.Tags, typedNameExtensionTags, level)...)
+
 	return tags
 }
 
@@ -1200,6 +1212,11 @@ func eventToTags(event *gedcom.Event, level int, opts *EncodeOptions) []*gedcom.
 
 	return append(tags, relativeExtensionTags(event.Tags, typedEventExtensionTags, level)...)
 }
+
+// typedNameExtensionTags are the extension subtags a name holds in a field,
+// so ownExtensionBlocks skips them in PersonalName.Tags. Keep in step with
+// the MarriedName writer in nameToTags (_MARNM).
+var typedNameExtensionTags = map[string]bool{"_MARNM": true}
 
 // typedEventExtensionTags are the extension subtags an event or attribute
 // holds in a field, so ownExtensionBlocks skips them in Event.Tags and
@@ -1503,6 +1520,9 @@ func placeToTags(detail *gedcom.PlaceDetail, level int, opts *EncodeOptions) []*
 	// Notes - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesWithDetailsToTags(detail.NoteXRefs, detail.InlineNotes, detail.InlineNoteDetails, level+1, opts)...)
 
+	// Extension subtags (#1105), relative to PLAC.
+	tags = append(tags, relativeExtensionTags(detail.Tags, nil, level)...)
+
 	return tags
 }
 
@@ -1607,6 +1627,9 @@ func ldsOrdinanceToTags(ord *gedcom.LDSOrdinance, level int, opts *EncodeOptions
 		tags = append(tags, sourceCitationToTags(cite, level+1, opts)...)
 	}
 
+	// Extension subtags (#1105), relative to the ordinance line.
+	tags = append(tags, relativeExtensionTags(ord.Tags, nil, level)...)
+
 	return tags
 }
 
@@ -1671,6 +1694,9 @@ func familyLinkToTags(link *gedcom.FamilyLink, tagName string, level int, opts *
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesWithDetailsToTags(link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails, level+1, opts)...)
+
+	// Extension subtags (#1105), relative to the link line.
+	tags = append(tags, relativeExtensionTags(link.Tags, nil, level)...)
 
 	return tags
 }
@@ -1741,6 +1767,9 @@ func associationToTags(assoc *gedcom.Association, level int, opts *EncodeOptions
 	// Notes (with CONT/CONC for multiline/long)
 	tags = append(tags, notesWithDetailsToTags(assoc.NoteXRefs, assoc.InlineNotes, assoc.InlineNoteDetails, level+1, opts)...)
 
+	// Extension subtags (#1105), relative to ASSO.
+	tags = append(tags, relativeExtensionTags(assoc.Tags, nil, level)...)
+
 	return tags
 }
 
@@ -1767,6 +1796,9 @@ func changeDateToTags(cd *gedcom.ChangeDate, level int, tagName string, opts *En
 
 	// Notes - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesWithDetailsToTags(cd.NoteXRefs, cd.InlineNotes, cd.InlineNoteDetails, level+1, opts)...)
+
+	// Extension subtags (#1105), relative to CHAN or CREA.
+	tags = append(tags, relativeExtensionTags(cd.Tags, nil, level)...)
 
 	return tags
 }
@@ -1814,6 +1846,9 @@ func mediaLinkToTags(link *gedcom.MediaLink, level int, opts *EncodeOptions) []*
 	// Notes - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesWithDetailsToTags(link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails, level+1, opts)...)
 
+	// Extension subtags (#1105), relative to OBJE.
+	tags = append(tags, relativeExtensionTags(link.Tags, nil, level)...)
+
 	return tags
 }
 
@@ -1830,6 +1865,7 @@ func inlineMediaFilesToTags(files []*gedcom.MediaFile, level int, opts *EncodeOp
 	for _, file := range files {
 		if file != nil && file.Form != "" {
 			tags = append(tags, &gedcom.Tag{Level: level, Tag: "FORM", Value: opts.text(file.Form)})
+			tags = append(tags, relativeExtensionTags(file.FormTags, nil, level)...)
 			break
 		}
 	}
@@ -1906,6 +1942,9 @@ func mediaFileToTags(file *gedcom.MediaFile, level int, mediaTypeTag string, opt
 			tags = append(tags, &gedcom.Tag{Level: level + 2, Tag: mediaTypeTag, Value: opts.text(file.MediaType)})
 			tags = appendPhrase(tags, file.MediaPhrase, level+3, opts)
 		}
+
+		// FORM's extension subtags (#1105), such as Ancestry's _MTYPE.
+		tags = append(tags, relativeExtensionTags(file.FormTags, nil, level+1)...)
 	}
 
 	// TITL subordinate at level+1
@@ -1917,6 +1956,9 @@ func mediaFileToTags(file *gedcom.MediaFile, level int, mediaTypeTag string, opt
 	for _, tran := range file.Translations {
 		tags = append(tags, mediaTranslationToTags(tran, level+1, opts)...)
 	}
+
+	// Extension subtags (#1105), relative to FILE.
+	tags = append(tags, relativeExtensionTags(file.Tags, nil, level)...)
 
 	return tags
 }

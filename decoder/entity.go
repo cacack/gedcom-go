@@ -534,7 +534,10 @@ func parsePersonalName(tags []*gedcom.Tag, nameIdx int, collector *diagnosticCol
 			case "ROMN":
 				name.Romanized = append(name.Romanized, parseNameVariation(tags, i, collector))
 			default:
-				if !strings.HasPrefix(tag.Tag, "_") {
+				if strings.HasPrefix(tag.Tag, "_") {
+					// Kept with its subordinates relative to NAME (#1105).
+					name.Tags = appendRelativeBlock(name.Tags, tags, i, tags[nameIdx].Level)
+				} else {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 				}
 			}
@@ -686,7 +689,10 @@ func parseFamilyLink(tags []*gedcom.Tag, linkIdx int, tagName string, collector 
 				famLink.Status = collector.text(tag.Value)
 				famLink.StatusPhrase = collector.subordinateText(tags, i, "PHRASE")
 			default:
-				if !strings.HasPrefix(tag.Tag, "_") {
+				if strings.HasPrefix(tag.Tag, "_") {
+					// Kept with its subordinates relative to FAMC or FAMS (#1105).
+					famLink.Tags = appendRelativeBlock(famLink.Tags, tags, i, tags[linkIdx].Level)
+				} else {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 				}
 			}
@@ -733,7 +739,10 @@ func parseAssociation(tags []*gedcom.Tag, assoIdx int, collector *diagnosticColl
 				cite := parseSourceCitation(tags, i, tag.Level, collector)
 				assoc.SourceCitations = append(assoc.SourceCitations, cite)
 			default:
-				if !strings.HasPrefix(tag.Tag, "_") {
+				if strings.HasPrefix(tag.Tag, "_") {
+					// Kept with its subordinates relative to ASSO (#1105).
+					assoc.Tags = appendRelativeBlock(assoc.Tags, tags, i, baseLevel)
+				} else {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 				}
 			}
@@ -1411,7 +1420,10 @@ func parsePlaceDetail(tags []*gedcom.Tag, placIdx, baseLevel int, collector *dia
 			case "CONT", "CONC":
 				// Folded into Name above.
 			default:
-				if !strings.HasPrefix(tag.Tag, "_") {
+				if strings.HasPrefix(tag.Tag, "_") {
+					// Kept with its subordinates relative to PLAC (#1105).
+					place.Tags = appendRelativeBlock(place.Tags, tags, i, baseLevel)
+				} else {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 				}
 			}
@@ -1570,7 +1582,10 @@ func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinan
 			case "SOUR":
 				ord.SourceCitations = append(ord.SourceCitations, parseSourceCitation(tags, i, tag.Level, collector))
 			default:
-				if !strings.HasPrefix(tag.Tag, "_") {
+				if strings.HasPrefix(tag.Tag, "_") {
+					// Kept with its subordinates relative to the ordinance (#1105).
+					ord.Tags = appendRelativeBlock(ord.Tags, tags, i, baseLevel)
+				} else {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 				}
 			}
@@ -1599,10 +1614,12 @@ func parseFamily(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 		case "HUSB":
 			fam.Husband = tagToken(tag.Value)
 			fam.HusbandPhrase = collector.subordinateText(record.Tags, i, "PHRASE")
+			fam.HusbandTags = extensionTags(record.Tags, i)
 
 		case "WIFE":
 			fam.Wife = tagToken(tag.Value)
 			fam.WifePhrase = collector.subordinateText(record.Tags, i, "PHRASE")
+			fam.WifeTags = extensionTags(record.Tags, i)
 
 		case "CHIL":
 			child := tagToken(tag.Value)
@@ -1807,7 +1824,10 @@ func parseSourceData(tags []*gedcom.Tag, dataIdx int, collector *diagnosticColle
 			data.NoteXRefs, data.InlineNotes, data.InlineNoteDetails = appendNote(
 				tags, i, data.NoteXRefs, data.InlineNotes, data.InlineNoteDetails, collector)
 		default:
-			if !strings.HasPrefix(tag.Tag, "_") {
+			if strings.HasPrefix(tag.Tag, "_") {
+				// Kept with its subordinates relative to DATA (#1105).
+				data.Tags = appendRelativeBlock(data.Tags, tags, i, baseLevel)
+			} else {
 				collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 			}
 		}
@@ -1890,7 +1910,10 @@ func parseSourceRepositoryLink(tags []*gedcom.Tag, repoIdx int, collector *diagn
 			link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails = appendNote(
 				tags, i, link.NoteXRefs, link.InlineNotes, link.InlineNoteDetails, collector)
 		default:
-			if !strings.HasPrefix(tag.Tag, "_") {
+			if strings.HasPrefix(tag.Tag, "_") {
+				// Kept with its subordinates relative to REPO (#1105).
+				link.Tags = appendRelativeBlock(link.Tags, tags, i, baseLevel)
+			} else {
 				collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 			}
 		}
@@ -1970,7 +1993,10 @@ func parseChangeDate(tags []*gedcom.Tag, chanIdx int, collector *diagnosticColle
 				cd.NoteXRefs, cd.InlineNotes, cd.InlineNoteDetails = appendNote(
 					tags, i, cd.NoteXRefs, cd.InlineNotes, cd.InlineNoteDetails, collector)
 			default:
-				if !strings.HasPrefix(tag.Tag, "_") {
+				if strings.HasPrefix(tag.Tag, "_") {
+					// Kept with its subordinates relative to CHAN or CREA (#1105).
+					cd.Tags = appendRelativeBlock(cd.Tags, tags, i, baseLevel)
+				} else {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 				}
 			}
@@ -2257,9 +2283,10 @@ func appendNote(
 }
 
 // appendInlineNoteDetail reads the MIME, LANG, TRAN and SOUR beneath the
-// inline NOTE at tags[noteIdx], the owner's InlineNotes[note], and stores
-// them as details[note]. A note without any leaves details as it is; one with
-// some first pads details with nil so its entries line up with InlineNotes.
+// inline NOTE at tags[noteIdx], the owner's InlineNotes[note], and its
+// extension subtags (#1105), and stores them as details[note]. A note without
+// any leaves details as it is; one with some first pads details with nil so
+// its entries line up with InlineNotes.
 func appendInlineNoteDetail(
 	details []*gedcom.InlineNoteDetail, note int, tags []*gedcom.Tag, noteIdx int, collector *diagnosticCollector,
 ) []*gedcom.InlineNoteDetail {
@@ -2267,7 +2294,7 @@ func appendInlineNoteDetail(
 	baseLevel := tags[noteIdx].Level
 	for i := noteIdx + 1; i < len(tags) && tags[i].Level > baseLevel; i++ {
 		tag := tags[i]
-		if tag.Level != baseLevel+1 || (tag.Tag != "MIME" && tag.Tag != "LANG" && tag.Tag != "TRAN" && tag.Tag != "SOUR") {
+		if tag.Level != baseLevel+1 || !isInlineNoteDetailTag(tag.Tag) {
 			continue
 		}
 		if detail == nil {
@@ -2282,6 +2309,8 @@ func appendInlineNoteDetail(
 			detail.Translations = append(detail.Translations, parseSharedNoteTranslation(tags, i, collector))
 		case "SOUR":
 			detail.SourceCitations = append(detail.SourceCitations, parseSourceCitation(tags, i, tag.Level, collector))
+		default:
+			detail.Tags = appendRelativeBlock(detail.Tags, tags, i, baseLevel)
 		}
 	}
 	if detail == nil {
@@ -2291,6 +2320,30 @@ func appendInlineNoteDetail(
 		details = append(details, nil)
 	}
 	return append(details, detail)
+}
+
+// extensionTags returns copies of the extension subtags of the line at
+// tags[idx], each with its subordinates and re-levelled relative to that line
+// (#1105), or nil when it has none.
+func extensionTags(tags []*gedcom.Tag, idx int) []*gedcom.Tag {
+	var out []*gedcom.Tag
+	baseLevel := tags[idx].Level
+	for i := idx + 1; i < len(tags) && tags[i].Level > baseLevel; i++ {
+		if tags[i].Level == baseLevel+1 && strings.HasPrefix(tags[i].Tag, "_") {
+			out = appendRelativeBlock(out, tags, i, baseLevel)
+		}
+	}
+	return out
+}
+
+// isInlineNoteDetailTag reports whether a NOTE's subordinate tag fills its
+// InlineNoteDetail: MIME, LANG, TRAN, SOUR, or an extension (#1105).
+func isInlineNoteDetailTag(tag string) bool {
+	switch tag {
+	case "MIME", "LANG", "TRAN", "SOUR":
+		return true
+	}
+	return strings.HasPrefix(tag, "_")
 }
 
 // childExtensionTags returns copies of the extension subtags of the CHIL at
@@ -2609,6 +2662,7 @@ func parseMediaFile(tags []*gedcom.Tag, fileIdx, baseLevel int, collector *diagn
 			switch tag.Tag {
 			case "FORM":
 				file.Form = collector.text(tag.Value)
+				file.FormTags = extensionTags(tags, i)
 				// The media type at baseLevel+2: MEDI in 7.0, TYPE in a
 				// 5.5.1 multimedia record.
 				for j := i + 1; j < len(tags); j++ {
@@ -2628,7 +2682,10 @@ func parseMediaFile(tags []*gedcom.Tag, fileIdx, baseLevel int, collector *diagn
 				tran := parseMediaTranslation(tags, i, tag.Level, collector)
 				file.Translations = append(file.Translations, tran)
 			default:
-				if !strings.HasPrefix(tag.Tag, "_") {
+				if strings.HasPrefix(tag.Tag, "_") {
+					// Kept with its subordinates relative to FILE (#1105).
+					file.Tags = appendRelativeBlock(file.Tags, tags, i, baseLevel)
+				} else {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 				}
 			}
@@ -2675,6 +2732,7 @@ func parseMediaLink(tags []*gedcom.Tag, objeIdx, baseLevel int, collector *diagn
 		MediaXRef: tagToken(tags[objeIdx].Value),
 	}
 	form := ""
+	var formTags []*gedcom.Tag
 
 	for i := objeIdx + 1; i < len(tags); i++ {
 		tag := tags[i]
@@ -2700,10 +2758,14 @@ func parseMediaLink(tags []*gedcom.Tag, objeIdx, baseLevel int, collector *diagn
 				// writes it in 5.5.1).
 				if form == "" {
 					form = collector.text(tag.Value)
+					formTags = extensionTags(tags, i)
 				}
 				collector.addUnknownTagOutside55(tag)
 			default:
-				if !strings.HasPrefix(tag.Tag, "_") {
+				if strings.HasPrefix(tag.Tag, "_") {
+					// Kept with its subordinates relative to OBJE (#1105).
+					link.Tags = appendRelativeBlock(link.Tags, tags, i, baseLevel)
+				} else {
 					collector.addUnknownTag(tag.LineNumber, tag.Tag, tag.Value)
 				}
 			}
@@ -2718,6 +2780,7 @@ func parseMediaLink(tags []*gedcom.Tag, objeIdx, baseLevel int, collector *diagn
 	for _, file := range link.Files {
 		if file.Form == "" {
 			file.Form = form
+			file.FormTags = gedcom.CloneTags(formTags)
 		}
 	}
 

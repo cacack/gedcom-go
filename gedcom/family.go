@@ -16,12 +16,25 @@ type Family struct {
 	// a husband recorded as @VOID@. Written only beneath a Husband.
 	HusbandPhrase string `json:",omitempty"`
 
+	// HusbandTags are HUSB's extension subtags (a leading underscore), such
+	// as the "_PREF Y" Legacy and webtrees write, each with its subordinate
+	// lines, at levels relative to the HUSB line: it is level 0, so a direct
+	// subtag is level 1. The decoder fills it with copies of the raw lines,
+	// and the encoder writes it after HUSB's PHRASE, only while Husband is
+	// non-empty and only when the record is written from its entity. Only
+	// level-1 extension tags and their subordinates are written from it.
+	HusbandTags []*Tag `json:",omitempty"`
+
 	// Wife is the XRef to the wife individual
 	Wife string `json:",omitempty"`
 
 	// WifePhrase is the PHRASE under WIFE (GEDCOM 7.0). Written only beneath
 	// a Wife.
 	WifePhrase string `json:",omitempty"`
+
+	// WifeTags are WIFE's extension subtags, under the same rules as
+	// HusbandTags.
+	WifeTags []*Tag `json:",omitempty"`
 
 	// Children are XRefs to child individuals.
 	//

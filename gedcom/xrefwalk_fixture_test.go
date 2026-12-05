@@ -37,6 +37,7 @@ func carrierTypeNames() map[string]bool {
 		"[]*gedcom.Event":                true,
 		"[]*gedcom.LDSOrdinance":         true,
 		"[]*gedcom.MediaLink":            true,
+		"[]*gedcom.MediaFile":            true,
 		"[]*gedcom.PersonalName":         true,
 		"[]*gedcom.SourceCitation":       true,
 		"[]gedcom.FamilyLink":            true,

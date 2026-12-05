@@ -43,7 +43,8 @@ var ErrNotRecords = errors.New("not a records-only fragment")
 // of doc is not this function's to judge, and AddRecord rejects it.
 //
 // The records are new to doc: their LineNumber, and that of every tag, event
-// and attribute, is 0, as for a record built in code. Fragment line numbers would otherwise name
+// and attribute, the copies of raw lines a typed field holds included, is 0,
+// as for a record built in code. Fragment line numbers would otherwise name
 // lines of doc's source, and an encode preserving doc's layout
 // (encoder.EncodeOptions.PreserveLayout) would borrow those lines' layout
 // for the new records and take it from the records that own them.
@@ -62,34 +63,23 @@ func DecodeRecords(r io.Reader, doc *gedcom.Document, opts *DecodeOptions) ([]*g
 		return nil, nil, err
 	}
 	records := res.Document.Records
+	// The entities are built again from the zeroed lines, so the copies of
+	// raw lines they hold (Event.Tags, PersonalName.Tags and the like) carry
+	// no fragment line number either. The diagnostics are those of the
+	// first build, with fragment line numbers.
+	rebuild := &diagnosticCollector{discard: true}
+	if h := res.Document.Header; h != nil {
+		rebuild.version = h.DeclaredVersion
+		rebuild.textVersion = h.Version
+	}
 	for _, record := range records {
 		record.LineNumber = 0
 		for _, tag := range record.Tags {
 			tag.LineNumber = 0
 		}
-		clearEntityLineNumbers(record.Entity)
+		populateRecordEntity(record, rebuild)
 	}
 	return records, res.Diagnostics, err
-}
-
-// clearEntityLineNumbers sets to 0 the LineNumber of each event and
-// attribute of an individual or family entity, as DecodeRecords does for
-// its records' tags.
-func clearEntityLineNumbers(entity any) {
-	var events []*gedcom.Event
-	var attributes []*gedcom.Attribute
-	switch e := entity.(type) {
-	case *gedcom.Individual:
-		events, attributes = e.Events, e.Attributes
-	case *gedcom.Family:
-		events, attributes = e.Events, e.Attributes
-	}
-	for _, event := range events {
-		event.LineNumber = 0
-	}
-	for _, attr := range attributes {
-		attr.LineNumber = 0
-	}
 }
 
 // fragmentReader returns the reader DecodeRecords and DecodeHeader read a

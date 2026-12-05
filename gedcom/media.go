@@ -25,6 +25,18 @@ type MediaFile struct {
 	// Form is the MIME type (required in GEDCOM 7.0, e.g., "image/jpeg", "video/mp4")
 	Form string `json:",omitempty"`
 
+	// FormTags are FORM's extension subtags (a leading underscore), such as
+	// the _MTYPE, _STYPE, _SIZE, _WDTH and _HGHT Ancestry writes, each with
+	// its subordinate lines, at levels relative to the FORM line: it is
+	// level 0, so a direct subtag is level 1. The decoder fills it with copies
+	// of the raw lines (a 5.5-layout FORM beside FILE gives its own to each
+	// file it fills Form for), and the encoder writes it after FORM's media
+	// type, only while Form is non-empty and only when the record is written
+	// from its entity; 5.5 output, which writes one FORM per inline link,
+	// writes those of the file whose Form it writes. Only level-1 extension
+	// tags and their subordinates are written from it.
+	FormTags []*Tag `json:",omitempty"`
+
 	// MediaType is the category (MEDI tag; FORM.TYPE in a 5.5.1 multimedia
 	// record): AUDIO, BOOK, CARD, ELECTRONIC, PHOTO, VIDEO, etc.
 	MediaType string `json:",omitempty"`
@@ -38,6 +50,14 @@ type MediaFile struct {
 
 	// Translations contains alternate versions (transcripts, thumbnails, different formats)
 	Translations []*MediaTranslation `json:",omitempty"`
+
+	// Tags are FILE's extension subtags (a leading underscore), each with its
+	// subordinate lines, at levels relative to the FILE line: it is level 0, so
+	// a direct subtag is level 1. The decoder fills it with copies of the raw
+	// lines, values as written, and the encoder writes it after FILE's typed
+	// lines, only when the record is written from its entity. Only level-1
+	// extension tags and their subordinates are written from it.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // MediaLink represents a reference to a multimedia object (GEDCOM 7.0 MULTIMEDIA_LINK).
@@ -82,6 +102,14 @@ type MediaLink struct {
 
 	// Title is an optional title that overrides the FILE's TITL
 	Title string `json:",omitempty"`
+
+	// Tags are OBJE's extension subtags (a leading underscore), each with its
+	// subordinate lines, at levels relative to the OBJE line: it is level 0, so
+	// a direct subtag is level 1. The decoder fills it with copies of the raw
+	// lines, values as written, and the encoder writes it after OBJE's typed
+	// lines, only when the record is written from its entity. Only level-1
+	// extension tags and their subordinates are written from it.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // MediaObject represents a multimedia record (GEDCOM 7.0 MULTIMEDIA_RECORD).

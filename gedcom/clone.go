@@ -226,8 +226,10 @@ func (f *Family) Clone() *Family {
 		Restriction:       f.Restriction,
 		Husband:           f.Husband,
 		HusbandPhrase:     f.HusbandPhrase,
+		HusbandTags:       CloneTags(f.HusbandTags),
 		Wife:              f.Wife,
 		WifePhrase:        f.WifePhrase,
+		WifeTags:          CloneTags(f.WifeTags),
 		Children:          cloneStringSlice(f.Children),
 		ChildLinks:        cloneChildLinks(f.ChildLinks),
 		ChildExtensions:   cloneChildExtensions(f.ChildExtensions),
@@ -373,6 +375,7 @@ func cloneSourceData(d *SourceData) *SourceData {
 		NoteXRefs:         cloneStringSlice(d.NoteXRefs),
 		InlineNotes:       cloneStringSlice(d.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(d.InlineNoteDetails),
+		Tags:              CloneTags(d.Tags),
 	}
 
 	if d.Events != nil {
@@ -405,6 +408,7 @@ func cloneSourceRepositoryLink(link *SourceRepositoryLink) *SourceRepositoryLink
 		NoteXRefs:         cloneStringSlice(link.NoteXRefs),
 		InlineNotes:       cloneStringSlice(link.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(link.InlineNoteDetails),
+		Tags:              CloneTags(link.Tags),
 	}
 
 	if link.Inline != nil {
@@ -658,6 +662,7 @@ func clonePersonalName(n *PersonalName) *PersonalName {
 		NoteXRefs:         cloneStringSlice(n.NoteXRefs),
 		InlineNotes:       cloneStringSlice(n.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(n.InlineNoteDetails),
+		Tags:              CloneTags(n.Tags),
 	}
 
 	copied.AdditionalGiven = cloneStringSlice(n.AdditionalGiven)
@@ -750,6 +755,7 @@ func cloneAssociation(a *Association) *Association {
 		NoteXRefs:         cloneStringSlice(a.NoteXRefs),
 		InlineNotes:       cloneStringSlice(a.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(a.InlineNoteDetails),
+		Tags:              CloneTags(a.Tags),
 	}
 
 	if a.SourceCitations != nil {
@@ -938,6 +944,7 @@ func clonePlaceDetail(p *PlaceDetail) *PlaceDetail {
 		NoteXRefs:         cloneStringSlice(p.NoteXRefs),
 		InlineNotes:       cloneStringSlice(p.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(p.InlineNoteDetails),
+		Tags:              CloneTags(p.Tags),
 	}
 
 	if p.Coordinates != nil {
@@ -1064,6 +1071,7 @@ func cloneMediaLink(ml *MediaLink) *MediaLink {
 		InlineNotes:       cloneStringSlice(ml.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(ml.InlineNoteDetails),
 		Title:             ml.Title,
+		Tags:              CloneTags(ml.Tags),
 	}
 
 	if ml.Crop != nil {
@@ -1093,9 +1101,11 @@ func cloneMediaFile(mf *MediaFile) *MediaFile {
 	copied := &MediaFile{
 		FileRef:     mf.FileRef,
 		Form:        mf.Form,
+		FormTags:    CloneTags(mf.FormTags),
 		MediaType:   mf.MediaType,
 		MediaPhrase: mf.MediaPhrase,
 		Title:       mf.Title,
+		Tags:        CloneTags(mf.Tags),
 	}
 
 	if mf.Translations != nil {
@@ -1135,6 +1145,7 @@ func cloneLDSOrdinance(ord *LDSOrdinance) *LDSOrdinance {
 		InlineNoteDetails: cloneInlineNoteDetails(ord.InlineNoteDetails),
 
 		SourceCitations: cloneSourceCitations(ord.SourceCitations),
+		Tags:            CloneTags(ord.Tags),
 	}
 }
 
@@ -1161,6 +1172,7 @@ func cloneChangeDate(cd *ChangeDate) *ChangeDate {
 		NoteXRefs:         cloneStringSlice(cd.NoteXRefs),
 		InlineNotes:       cloneStringSlice(cd.InlineNotes),
 		InlineNoteDetails: cloneInlineNoteDetails(cd.InlineNoteDetails),
+		Tags:              CloneTags(cd.Tags),
 	}
 }
 
@@ -1203,6 +1215,7 @@ func cloneFamilyLinks(links []FamilyLink) []FamilyLink {
 			NoteXRefs:         cloneStringSlice(link.NoteXRefs),
 			InlineNotes:       cloneStringSlice(link.InlineNotes),
 			InlineNoteDetails: cloneInlineNoteDetails(link.InlineNoteDetails),
+			Tags:              CloneTags(link.Tags),
 		}
 	}
 	return copied
@@ -1284,6 +1297,7 @@ func cloneInlineNoteDetails(details []*InlineNoteDetail) []*InlineNoteDetail {
 			Language:        d.Language,
 			Translations:    cloneSharedNoteTranslations(d.Translations),
 			SourceCitations: cloneSourceCitations(d.SourceCitations),
+			Tags:            CloneTags(d.Tags),
 		}
 	}
 	return copied

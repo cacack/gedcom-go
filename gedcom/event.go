@@ -137,6 +137,14 @@ type PlaceDetail struct {
 	// describes InlineNotes[i]. Keep the two slices in step when adding or
 	// removing a note.
 	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
+	// Tags are PLAC's extension subtags (a leading underscore), each with its
+	// subordinate lines, at levels relative to the PLAC line: it is level 0, so
+	// a direct subtag is level 1. The decoder fills it with copies of the raw
+	// lines, values as written, and the encoder writes it after PLAC's typed
+	// lines, only when the record is written from its entity. Only level-1
+	// extension tags and their subordinates are written from it.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // PlaceTranslation is a GEDCOM 7.0 translation of a place name (PLAC.TRAN):

@@ -219,8 +219,15 @@ the event or attribute line, and a family `CHIL`'s other than `_FREL` and
 a citation's `EVEN`, a `TEXT` or an `ADDR` are in `SourceCitation.EventTags`,
 `SourceCitationData.TextTags` (one entry per `TEXT`), `Source.TextTags` and
 the owner's `AddressTags` (event, attribute, repository, submitter), at levels
-relative to that line. The encoder writes them all back when a record is
-written from its entity.
+relative to that line. Those under a name, a family link (`FAMC`, `FAMS`), an
+association, a place, an inline note, a media link and each of its files, an
+ordinance, `CHAN` and `CREA`, and a source record's `DATA` and `REPO` are in
+that structure's own `Tags` (`PersonalName.Tags`, `FamilyLink.Tags` and so
+on), and those under a family's `HUSB` and `WIFE` (Legacy's `_PREF`) and a
+file's `FORM` (Ancestry's `_MTYPE`, `_SIZE`) in `Family.HusbandTags`,
+`Family.WifeTags` and `MediaFile.FormTags`, each at levels relative to its
+line. The encoder writes them all back when a record is written from its
+entity.
 
 ### Ancestry.com Extensions
 

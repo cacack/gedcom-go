@@ -245,6 +245,14 @@ type PersonalName struct {
 	// describes InlineNotes[i]. Keep the two slices in step when adding or
 	// removing a note.
 	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
+	// Tags are NAME's extension subtags (a leading underscore), each with its
+	// subordinate lines, at levels relative to the NAME line: it is level 0, so
+	// a direct subtag is level 1. The decoder fills it with copies of the raw
+	// lines, values as written, and the encoder writes it after NAME's typed
+	// lines, only when the record is written from its entity. Only level-1
+	// extension tags and their subordinates are written from it.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // Transliteration represents an alternative representation of a name in a different
@@ -352,6 +360,15 @@ type FamilyLink struct {
 	// describes InlineNotes[i]. Keep the two slices in step when adding or
 	// removing a note.
 	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
+	// Tags are the extension subtags (a leading underscore) of the FAMC or
+	// FAMS line, each with its subordinate lines, at levels relative to that
+	// line: it is level 0, so a direct subtag is level 1. The decoder fills it
+	// with copies of the raw lines, values as written, and the encoder writes
+	// it after the typed lines, only when the record is written from its
+	// entity. Only level-1 extension tags and their subordinates are written
+	// from it.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // Association represents a link to an associated individual with a role.
@@ -397,6 +414,14 @@ type Association struct {
 	// describes InlineNotes[i]. Keep the two slices in step when adding or
 	// removing a note.
 	InlineNoteDetails []*InlineNoteDetail `json:",omitempty"`
+
+	// Tags are ASSO's extension subtags (a leading underscore), each with its
+	// subordinate lines, at levels relative to the ASSO line: it is level 0, so
+	// a direct subtag is level 1. The decoder fills it with copies of the raw
+	// lines, values as written, and the encoder writes it after ASSO's typed
+	// lines, only when the record is written from its entity. Only level-1
+	// extension tags and their subordinates are written from it.
+	Tags []*Tag `json:",omitempty"`
 }
 
 // Alias is a link from an individual to another individual record that may
