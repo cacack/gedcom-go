@@ -68,3 +68,43 @@ func TestUpgradeReportsMissingType(t *testing.T) {
 		})
 	}
 }
+
+// TestUpgradeReportsMissingTypeOnEntity: a record with no Tags is written from
+// its entity, so its typed EVEN, FACT and IDNO with no TYPE are reported too.
+func TestUpgradeReportsMissingTypeOnEntity(t *testing.T) {
+	doc := &gedcom.Document{
+		Header: &gedcom.Header{Version: gedcom.Version551},
+		Records: []*gedcom.Record{
+			{Type: gedcom.RecordTypeIndividual, XRef: "@I1@", Entity: &gedcom.Individual{
+				XRef:   "@I1@",
+				Events: []*gedcom.Event{{Type: gedcom.EventGeneric, Date: "1900"}, {Type: gedcom.EventBirth}},
+				Attributes: []*gedcom.Attribute{
+					{Type: gedcom.AttributeFact, Value: "Tall"},
+					{Type: gedcom.AttributeIDNumber, Value: "456", TypeDetail: "Passport"},
+				},
+			}},
+			{Type: gedcom.RecordTypeFamily, XRef: "@F1@", Entity: &gedcom.Family{
+				XRef:   "@F1@",
+				Events: []*gedcom.Event{{Type: gedcom.EventGeneric, EventTypeDetail: "Party"}, {Type: gedcom.EventGeneric}},
+			}},
+		},
+	}
+	_, report, err := Convert(doc, gedcom.Version70)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"Individual @I1@ > EVEN > TYPE",
+		"Individual @I1@ > FACT > TYPE",
+		"Family @F1@ > EVEN > TYPE",
+	}
+	var got []string
+	for _, n := range report.Preserved {
+		if strings.HasSuffix(n.Path, "> TYPE") {
+			got = append(got, n.Path)
+		}
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("Preserved TYPE notes:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
