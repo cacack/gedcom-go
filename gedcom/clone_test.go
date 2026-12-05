@@ -1186,6 +1186,36 @@ func TestCloneSourceCitationFull(t *testing.T) {
 	}
 }
 
+// TestCloneSourceCitationAdditionalAncestryAPIDs checks that each repeated
+// _APID is copied into its own allocation, in order (#1101).
+func TestCloneSourceCitationAdditionalAncestryAPIDs(t *testing.T) {
+	original := &SourceCitation{
+		SourceXRef:   "@S1@",
+		AncestryAPID: &AncestryAPID{Raw: "1,100::1", Database: "100", Record: "1"},
+		AdditionalAncestryAPIDs: []*AncestryAPID{
+			{Raw: "1,100::2", Database: "100", Record: "2"},
+			{Raw: "1,100::3", Database: "100", Record: "3"},
+		},
+	}
+
+	copied := cloneSourceCitation(original)
+	if len(copied.AdditionalAncestryAPIDs) != 2 {
+		t.Fatalf("len(AdditionalAncestryAPIDs) = %d, want 2", len(copied.AdditionalAncestryAPIDs))
+	}
+	for k, apid := range copied.AdditionalAncestryAPIDs {
+		if apid == original.AdditionalAncestryAPIDs[k] {
+			t.Errorf("AdditionalAncestryAPIDs[%d] should be a deep copy, not a shared pointer", k)
+		}
+		if *apid != *original.AdditionalAncestryAPIDs[k] {
+			t.Errorf("AdditionalAncestryAPIDs[%d] = %+v, want %+v", k, *apid, *original.AdditionalAncestryAPIDs[k])
+		}
+	}
+	copied.AdditionalAncestryAPIDs[0].Raw = "changed"
+	if original.AdditionalAncestryAPIDs[0].Raw != "1,100::2" {
+		t.Error("mutating the clone changed the original")
+	}
+}
+
 // TestCloneSourceCitationDataText checks that every SourceText entry is copied
 // into its own allocation, in order, and that a nil entry stays nil (#497).
 func TestCloneSourceCitationDataText(t *testing.T) {
