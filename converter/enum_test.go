@@ -464,6 +464,10 @@ func TestConvertMediaInvalidValueRoundTrip(t *testing.T) {
 1 FILE a.jpg
 2 FORM jpg
 3 TYPE image
+0 @O2@ OBJE
+1 FILE b.jpg
+2 FORM jpg
+3 TYPE other
 0 @S1@ SOUR
 1 REPO @R1@
 2 CALN 12
@@ -474,8 +478,8 @@ func TestConvertMediaInvalidValueRoundTrip(t *testing.T) {
 `)
 	const reason = "Not a valid MEDI value in the source GEDCOM version either; left unchanged"
 	up, report, out := convertAndEncode(t, doc, gedcom.Version70)
-	assertBlocks(t, out, []string{"2 PEDI step", "3 MEDI image", "3 MEDI Book (or other description)"}, []string{"PEDI OTHER", "MEDI OTHER"})
-	for _, value := range []string{"image", "Book (or other description)"} {
+	assertBlocks(t, out, []string{"2 PEDI step", "3 MEDI image", "3 MEDI other", "3 MEDI Book (or other description)"}, []string{"PEDI OTHER", "MEDI OTHER"})
+	for _, value := range []string{"image", "other", "Book (or other description)"} {
 		if !slices.ContainsFunc(report.Preserved, func(n gedcom.ConversionNote) bool {
 			return n.Original == value && n.Reason == reason
 		}) {
@@ -487,7 +491,7 @@ func TestConvertMediaInvalidValueRoundTrip(t *testing.T) {
 	}
 
 	back, report, out := convertAndEncode(t, up, gedcom.Version551)
-	assertBlocks(t, out, []string{"2 PEDI step", "3 TYPE image", "3 MEDI Book (or other description)"}, nil)
+	assertBlocks(t, out, []string{"2 PEDI step", "3 TYPE image", "3 TYPE other", "3 MEDI Book (or other description)"}, nil)
 	if len(report.Dropped) > 0 || hasDataLoss(report, "MEDI OTHER", "@O1@") {
 		t.Errorf("downgrade drops a media type: Dropped %+v, DataLoss %+v", report.Dropped, report.DataLoss)
 	}

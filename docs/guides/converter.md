@@ -321,10 +321,10 @@ Converting to or from 7.0 translates every enumerated payload in
 |-----------|-----------|-----|
 | `INDI.SEX` | `M`, `F`, `U` | `M`, `F`, `U`, `X` |
 | `INDI.NAME.TYPE` | `aka`, `birth`, `immigrant`, `maiden`, `married`, free text | `AKA` ... `MARRIED`, `PROFESSIONAL`, `OTHER` + `PHRASE` |
-| `FAMC.PEDI` | `adopted`, `birth`, `foster`, `sealing` | `ADOPTED` ... `SEALING`, `OTHER` + `PHRASE` |
+| `FAMC.PEDI` | `adopted`, `birth`, `foster`, `sealing` | `ADOPTED` ... `SEALING`, `OTHER` (a 5.x value outside the set is kept as is) |
 | `FAMC.STAT` | `challenged`, `disproven`, `proven` | `CHALLENGED`, `DISPROVEN`, `PROVEN` |
 | LDS ordinance `STAT` | `PRE-1970`, `DNS/CAN`, ... | `PRE_1970`, `DNS_CAN`, ... |
-| `MEDI` (and 5.5.1 `OBJE.FILE.FORM.TYPE`) | `audio`, `photo`, ... | `AUDIO`, `PHOTO`, ..., `OTHER` + `PHRASE` (`OBJE.FILE.FORM.MEDI`) |
+| `MEDI` (and 5.5.1 `OBJE.FILE.FORM.TYPE`) | `audio`, `photo`, ... | `AUDIO`, `PHOTO`, ..., `OTHER` (`OBJE.FILE.FORM.MEDI`; a 5.x value outside the set is kept as is) |
 | `ASSO` role | `RELA <text>` | `ROLE <enum>` |
 | `SOUR.EVEN.ROLE` | `CHIL` ... `SPOU`, `(<descriptor>)` | `ROLE <enum>` |
 | `AGE` | `CHILD`, `INFANT`, `STILLBORN`, `<8`, `11m99y` | `< 8y`, `< 1y`, `0y` + `PHRASE <keyword>`; `< 8y`, `99y 11m` |
@@ -333,7 +333,7 @@ To 7.0, a value matching an enumeration case-insensitively takes its 7.0
 spelling; a value an open set (one with `OTHER`) does not list becomes `OTHER`
 with the value as its `PHRASE` when 5.x admits it as free text (`NAME.TYPE`).
 A value outside a closed 5.x set (`PEDI`, `MEDI`, such as Ancestry's
-`TYPE image`) is not valid in the source either, so it is left unchanged (a
+`TYPE image`, or a lowercase `other`, which those sets lack) is not valid in the source either, so it is left unchanged (a
 5.5.1 `FORM.TYPE` still becomes `FORM.MEDI`), a `Preserved` note only, and a
 downgrade gives it back as the source wrote it. A `RELA` or role descriptor that is a role
 name (`friend` → `FRIEND`) maps to it directly; one that is a role's word
@@ -347,7 +347,7 @@ To 5.x, a 7.0 value takes the 5.x spelling. `OTHER` + `PHRASE` in a payload
 that admits free text (`NAME.TYPE`) becomes the phrase; a 7.0 value
 5.x does not define but whose payload admits free text (`NAME.TYPE
 PROFESSIONAL`) is kept as that text. 5.x `SOURCE_MEDIA_TYPE` is closed and
-has no `OTHER`, so a `MEDI OTHER` is removed with its `PHRASE`, a `Dropped`
+has no `OTHER`, so a `MEDI OTHER` (exactly; a lowercase `other` is kept) is removed with its `PHRASE`, a `Dropped`
 note and `MEDI OTHER` data loss. `ASSO.ROLE` becomes `RELA`, written as
 its `PHRASE` when it has one and the role's word (`WITN` → `witness`)
 otherwise; a `SOUR.EVEN.ROLE` other than `CHIL`, `HUSB`, `WIFE`, `MOTH`,

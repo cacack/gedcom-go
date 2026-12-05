@@ -578,7 +578,10 @@ func upgradeEnum(kind enumKind, tag, value string) enumResult {
 	case enumAge:
 		r.value, r.phrase, r.unmapped = upgradeAge(trimmed)
 	default:
-		if v, ok := v7Enums[kind][strings.ToUpper(trimmed)]; ok {
+		upper := strings.ToUpper(trimmed)
+		if v, ok := v7Enums[kind][upper]; ok && (upper != "OTHER" || v5OpenEnums[kind]) {
+			// A closed 5.x set has no other either, so MEDI other is left
+			// unchanged below rather than made an OTHER the downgrade drops.
 			r.value = v
 		} else if _, open := v7Enums[kind]["OTHER"]; open && v5OpenEnums[kind] {
 			// Only a value 5.x admits as free text is valid in the source;
@@ -645,12 +648,14 @@ func downgradeEnum(kind enumKind, tag, value, phrase string) enumResult {
 		switch {
 		case ok:
 			r.value = v
-		case kind == enumMedia && upper == "OTHER":
+		case kind == enumMedia && strings.TrimSpace(value) == "OTHER":
 			// 5.x SOURCE_MEDIA_TYPE is closed and has no OTHER, and no
-			// structure beside it can hold the phrase.
+			// structure beside it can hold the phrase. A lowercase other is
+			// not the 7.0 value (enumerations are case-sensitive) but a 5.x
+			// one kept by the upgrade, so it is kept as written.
 			r.dropped = true
 		case !v5OpenEnums[kind]:
-			r.unmapped, r.invalid = true, !isV7Value(kind, upper)
+			r.unmapped, r.invalid = true, !isV7Value(kind, strings.TrimSpace(value))
 		case upper == "OTHER" && phrase != "":
 			r.value, r.usePhrase = phrase, true
 		}
