@@ -270,6 +270,8 @@ fmt.Println(doc.Header.AncestryTreeID)  // "@T123@"
 
 `gedcom.ParseAPID(value)` parses an `_APID` value on its own (`1,7602::2771226`, or `7602::2771226` without the prefix) into an `*AncestryAPID`, and returns nil for a value in neither form.
 
+Ancestry writes one `_APID` per record a citation matched. The first is in `AncestryAPID` and the second and later in `AdditionalAncestryAPIDs`, in file order; the encoder writes them all, in that order.
+
 ### FamilySearch Extensions
 
 | Tag | Location | Description |
@@ -2557,7 +2559,7 @@ Bidirectional conversion between GEDCOM versions with transformation tracking.
 
 | From | To | Type |
 |------|-----|------|
-| 5.5 | 5.5.1 | Upgrade (backward compatible) |
+| 5.5 | 5.5.1 | Upgrade |
 | 5.5 | 7.0 | Upgrade |
 | 5.5.1 | 5.5 | Downgrade |
 | 5.5.1 | 7.0 | Upgrade |
@@ -2602,7 +2604,9 @@ Bidirectional conversion between GEDCOM versions with transformation tracking.
 | `GEDC.VERS` | All, including same-version | `VERS` set to the target under `GEDC`; added under an existing `GEDC` that has none, even when source and target versions match |
 | Typed entities | All, and a same-version conversion that rewrites a copy (7.0 XRef normalization, `GEDC.VERS` repair) | Every record with `Tags` has its `Entity` re-derived from the converted `Tags` (`decoder.SyncEntities`), so the typed model reads what the output encodes; a record with no `Tags` keeps its `Entity` |
 | `GEDC.FORM` | To 5.5/5.5.1 | `2 FORM LINEAGE-LINKED` added under `GEDC` when missing (`GEDC_FORM_ADDED`), as both versions require; removed on the way to 7.0 (`GEDC_FORM_REMOVED`) |
-| Version-foreign structures | 7.0 ↔ 5.5.1, 7.0 ↔ 5.5 | Every structure the source version defines and the target does not (7.0 `SDATE`, `INIL`, `CROP`, `FAM.FACT`, event `ASSO`, `NOTE.LANG`; 5.5.1 `HEAD.FILE`; 5.5 `BLOB`, family event `AGE`, ...) is removed from `Tags` with its subordinates and reported as data loss, per a table generated from the vendored specification files (`go generate ./converter`) |
+| Version-foreign structures | 7.0 ↔ 5.5.1, 7.0 ↔ 5.5, 5.5 → 5.5.1 | Every structure the source version defines and the target does not (7.0 `SDATE`, `INIL`, `CROP`, `FAM.FACT`, event `ASSO`, `NOTE.LANG`; 5.5.1 `HEAD.FILE`; 5.5 `BLOB`, family event `AGE`, a note's `SOUR` to 5.5.1, ...) is removed from `Tags` with its subordinates and reported as data loss, per a table generated from the vendored specification files (`go generate ./converter`) |
+| Required substructures | 5.5 → 5.5.1, 5.5 → 7.0 | A `REPO` record with no `NAME`, an `OBJE` record with no `FILE` and an ordinance `STAT` with no `DATE`, which the target requires and the source gives nothing for, are kept and reported as a `Preserved` note at the missing structure's path |
+| Inline media link `FORM` | 5.5 → 5.5.1 | A 5.5 link's `FORM` moves under its `FILE`, and `jpeg`/`tiff` become 5.5.1's `jpg`/`tif` |
 | Inline media links → `OBJE` records | Upgrade to 7.0 | A pointer-less `OBJE` link carrying its `FILE` becomes a new `OBJE` record and a pointer to it (`INLINE_OBJE_TO_RECORD`) |
 | Inline source citations → `SOUR` records | Upgrade to 7.0 | A `SOUR <description>` citation points to a new `SOUR` record whose `NOTE` is the description, its `TEXT` moved under `DATA` (`INLINE_SOUR_TO_RECORD`); an empty `SOUR` points to `@VOID@` (`EMPTY_SOUR_TO_VOID`) |
 | `OBJE` records → inline media links | Downgrade to 5.5 | 5.5's `OBJE` record has no `FILE`, so each pointer to a 7.0 record becomes one inline link per `FILE` with its `FORM`, `TITL` and the record's `NOTE`s, and the record is removed; what a link cannot hold is reported (`OBJE_RECORD_TO_INLINE`) |

@@ -231,11 +231,22 @@ func convert55To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 	return opts.runSteps(
 		func() { transformHeader(doc, gedcom.Version551, report) },
 		func() { synthesizePedigrees(doc, report, gedcom.Version551) },
+		// Before dropForeignStructures, which would drop the 5.5 FORM and
+		// TITL these move under a FILE.
+		func() { nestInlineMediaForms(doc, report) },
+		func() { nestMediaRecordForms(doc, report, gedcom.Version551) },
+		// After the nesting, so each FORM is mapped where it ends up.
+		func() { transformMediaTypes(doc, gedcom.Version551, report) },
+		func() { reportOrdinanceStatuses55To551(doc, report) },
+		// Last, so only what no pass above mapped into a 5.5.1 form is dropped.
+		func() { dropForeignStructures(doc, foreign55To551, report, gedcom.Version551) },
+		// After it, so a structure it removed is not reported as incomplete.
+		func() { reportMissingRequired(doc, report, gedcom.Version551) },
 		func() { opts.reportPreservedTags(doc, report) },
 		func() {
 			report.AddTransformation(gedcom.Transformation{
 				Type:        "VERSION_UPGRADE",
-				Description: "Upgraded from GEDCOM 5.5 to 5.5.1 (backward compatible)",
+				Description: "Upgraded from GEDCOM 5.5 to 5.5.1",
 				Count:       1,
 			})
 		},
@@ -262,7 +273,7 @@ func convert55To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		// against final ones, and before the media type translation, so its FORM
 		// is translated with every other record's.
 		func() { promoteInlineMediaLinks(doc, report) },
-		func() { nestMediaRecordForms(doc, report) },
+		func() { nestMediaRecordForms(doc, report, gedcom.Version70) },
 		// After text consolidation and XRef normalization, like the media
 		// promotion, and before dropForeignStructures, which would otherwise
 		// drop the citation's TEXT.
@@ -286,6 +297,9 @@ func convert55To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		func() { variations.report(report, gedcom.Version70) },
 		// Last, so only what no pass above mapped into a 7.0 form is dropped.
 		func() { dropForeignStructures(doc, foreign55To70, report, gedcom.Version70) },
+		// After it, so a structure it removed is not reported as missing a TYPE.
+		func() { reportMissingTypes(doc, report) },
+		func() { reportMissingRequired(doc, report, gedcom.Version70) },
 		func() { opts.reportPreservedTags(doc, report) },
 		func() {
 			report.AddTransformation(gedcom.Transformation{
@@ -303,6 +317,12 @@ func convert551To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		func() { transformHeader(doc, gedcom.Version55, report) },
 		func() { record551Tags(doc, report) },
 		func() { dropNameVariations(doc, report, gedcom.Version55) },
+		// After the drop, so no FONE or ROMN it removes is noted here.
+		func() { noteForeignStructures(doc, foreign551To55, v551Tags, report, gedcom.Version55) },
+		func() { noteMediaRecordLayouts(doc, report) },
+		func() { addAssociationTypes(doc, report) },
+		func() { check55Enumerations(doc, report) },
+		func() { transformRestrictions(doc, report, gedcom.Version55) },
 		func() { opts.reportPreservedTags(doc, report) },
 		func() {
 			report.AddTransformation(gedcom.Transformation{
@@ -334,7 +354,7 @@ func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		// is translated with every other record's.
 		func() { promoteInlineMediaLinks(doc, report) },
 		// A 5.5.1 file can carry the 5.5 OBJE record layout too (#1045).
-		func() { nestMediaRecordForms(doc, report) },
+		func() { nestMediaRecordForms(doc, report, gedcom.Version70) },
 		// After text consolidation and XRef normalization, like the media
 		// promotion, and before dropForeignStructures, which would otherwise
 		// drop the citation's TEXT.
@@ -358,6 +378,8 @@ func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		func() { variations.report(report, gedcom.Version70) },
 		// Last, so only what no pass above mapped into a 7.0 form is dropped.
 		func() { dropForeignStructures(doc, foreign551To70, report, gedcom.Version70) },
+		// After it, so a structure it removed is not reported as missing a TYPE.
+		func() { reportMissingTypes(doc, report) },
 		func() { opts.reportPreservedTags(doc, report) },
 		func() {
 			report.AddTransformation(gedcom.Transformation{
@@ -371,9 +393,11 @@ func convert551To70(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 
 // convert70To55 converts GEDCOM 7.0 to 5.5.
 func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *ConvertOptions) error {
+	var tagged map[*gedcom.Record]bool
 	return opts.runSteps(
 		// First, so every pass below sees such a record as Tags (#1069).
 		func() { materializeIdentifierRecords(doc, gedcom.Version55) },
+		func() { tagged = taggedRecords(doc) },
 		// Before dropVoidPointers, which would drop the REPO with its block.
 		func() { restoreEmptyRepositoryCitations(doc, report, gedcom.Version55) },
 		// Drop negative assertions and @VOID@ pointers first, so no later
@@ -412,6 +436,12 @@ func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 		// Last of the structural passes, so only what no pass above mapped
 		// into a 5.5 form is dropped.
 		func() { dropForeignStructures(doc, foreign70To55, report, gedcom.Version55) },
+		// After every pass that removes tags, so no record they emptied is
+		// written back from its entity (#1094).
+		func() { clearEmptiedEntities(doc, tagged) },
+		// After the drop, so no ASSO it removes (under an event or a family)
+		// gets a TYPE.
+		func() { addAssociationTypes(doc, report) },
 		// After the drop, so no TIME it removes is reported here.
 		func() { stripTimeZones(doc, report, gedcom.Version55) },
 		// After the drop, which leaves each OBJE record's FILE for it and
@@ -437,9 +467,11 @@ func convert70To55(doc *gedcom.Document, report *gedcom.ConversionReport, opts *
 
 // convert70To551 converts GEDCOM 7.0 to 5.5.1.
 func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts *ConvertOptions) error {
+	var tagged map[*gedcom.Record]bool
 	return opts.runSteps(
 		// First, so every pass below sees such a record as Tags (#1069).
 		func() { materializeIdentifierRecords(doc, gedcom.Version551) },
+		func() { tagged = taggedRecords(doc) },
 		// Before dropVoidPointers, which would drop the REPO with its block.
 		func() { restoreEmptyRepositoryCitations(doc, report, gedcom.Version551) },
 		// Drop negative assertions and @VOID@ pointers first, so no later
@@ -476,6 +508,9 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 		// Last of the structural passes, so only what no pass above mapped
 		// into a 5.5.1 form is dropped.
 		func() { dropForeignStructures(doc, foreign70To551, report, gedcom.Version551) },
+		// After every pass that removes tags, so no record they emptied is
+		// written back from its entity (#1094).
+		func() { clearEmptiedEntities(doc, tagged) },
 		// After the drop, so no TIME it removes is reported here.
 		func() { stripTimeZones(doc, report, gedcom.Version551) },
 		// After the drop, so no RESN it removes (OBJE.RESN) is reported here.
@@ -491,12 +526,16 @@ func convert70To551(doc *gedcom.Document, report *gedcom.ConversionReport, opts 
 	)
 }
 
+// v551Tags are the tags 5.5.1 introduced that record551Tags notes in a
+// record wherever they appear.
+var v551Tags = []string{"EMAIL", "FAX", "WWW", "FACT", "MAP", "LATI", "LONG"}
+
 // record551Tags notes 5.5.1-specific tags that may not be recognized in 5.5.
 // The tags are kept, not removed, so none is data loss: each is a Preserved
 // note per record that has it, in tag then record order (#1070).
 func record551Tags(doc *gedcom.Document, report *gedcom.ConversionReport) {
 	reason := "Tag introduced in GEDCOM 5.5.1, kept; strict 5.5 parsers may not recognize it"
-	for _, tag := range []string{"EMAIL", "FAX", "WWW", "FACT", "MAP", "LATI", "LONG"} {
+	for _, tag := range v551Tags {
 		for _, record := range doc.Records {
 			if record == nil || !slices.ContainsFunc(record.Tags, func(t *gedcom.Tag) bool { return t != nil && t.Tag == tag }) {
 				continue

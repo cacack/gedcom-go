@@ -26,6 +26,7 @@ const (
 	enumAssociation              // ASSO.RELA (5.x) / ASSO.ROLE (7.0)
 	enumEventRole                // SOUR.EVEN.ROLE
 	enumAge                      // AGE
+	enumCitedEvent               // SOUR.EVEN (to 5.x only)
 )
 
 // ordinanceTags are the LDS ordinances whose STAT draws from the ordinance
@@ -38,7 +39,8 @@ var ordinanceTags = map[string]bool{
 // (enumerationsets.tsv), each keyed by the uppercase GEDCOM 5.5/5.5.1 spelling
 // that maps to it. Most spellings differ only in case; the ordinance status
 // set also renames PRE-1970 and DNS/CAN. A set with OTHER is open: a 5.x value
-// it does not list becomes OTHER with the value as its PHRASE.
+// it does not list becomes OTHER with the value as its PHRASE, when 5.x admits
+// that value as free text (v5OpenEnums).
 var v7Enums = map[enumKind]map[string]string{
 	enumSex:      {"M": "M", "F": "F", "U": "U", "X": "X"},
 	enumNameType: {"AKA": "AKA", "BIRTH": "BIRTH", "IMMIGRANT": "IMMIGRANT", "MAIDEN": "MAIDEN", "MARRIED": "MARRIED", "PROFESSIONAL": "PROFESSIONAL", "OTHER": "OTHER"},
@@ -59,6 +61,20 @@ var v7Enums = map[enumKind]map[string]string{
 		"TOMBSTONE": "TOMBSTONE", "VIDEO": "VIDEO",
 	},
 	enumAdoptedBy: {"HUSB": "HUSB", "WIFE": "WIFE", "BOTH": "BOTH"},
+	// enumset-EVENATTR, the set a citation's EVEN draws from. Every 5.x
+	// EVENT_TYPE_CITED_FROM value is in it, so it is listed for isV7Value
+	// alone: enumKindAt names it only on a conversion to 5.x.
+	enumCitedEvent: setIdentity(v7CitedEvents...),
+}
+
+// v7CitedEvents are the values of 7.0's enumset-EVENATTR: every individual
+// and family event and attribute tag.
+var v7CitedEvents = []string{
+	"ADOP", "ANUL", "BAPM", "BARM", "BASM", "BIRT", "BLES", "BURI", "CAST", "CENS",
+	"CHR", "CHRA", "CONF", "CREM", "DEAT", "DIV", "DIVF", "DSCR", "EDUC", "EMIG",
+	"ENGA", "EVEN", "FACT", "FCOM", "GRAD", "IDNO", "IMMI", "MARB", "MARC", "MARL",
+	"MARR", "MARS", "NATI", "NATU", "NCHI", "NMR", "OCCU", "ORDN", "PROB", "PROP",
+	"RELI", "RESI", "RETI", "SSN", "TITL", "WILL",
 }
 
 // v5Enums lists, for each enumerated payload, the GEDCOM 5.5/5.5.1 spelling of
@@ -85,6 +101,11 @@ var v5Enums = map[enumKind]map[string]string{
 		"VIDEO": "video",
 	},
 	enumAdoptedBy: {"HUSB": "HUSB", "WIFE": "WIFE", "BOTH": "BOTH"},
+	// 5.5.1 EVENT_TYPE_CITED_FROM: the event tags and 5.x ATTRIBUTE_TYPE,
+	// which has no DSCR, IDNO, NCHI, NMR or SSN.
+	enumCitedEvent: setIdentity(slices.DeleteFunc(slices.Clone(v7CitedEvents), func(v string) bool {
+		return v == "DSCR" || v == "IDNO" || v == "NCHI" || v == "NMR" || v == "SSN"
+	})...),
 }
 
 // v5OrdinanceStatuses lists, for each 5.x version and LDS ordinance, the
@@ -109,8 +130,9 @@ var v5OrdinanceStatuses = map[gedcom.Version]map[string]map[string]bool{
 }
 
 // v55Undefined lists the 5.x spellings in v5Enums that GEDCOM 5.5 does not
-// define (testdata/spec/gedcom-5.5/primitives.tsv): its SEX_VALUE is M or F.
-var v55Undefined = map[enumKind]map[string]bool{enumSex: {"U": true}}
+// define (testdata/spec/gedcom-5.5/primitives.tsv): its SEX_VALUE is M or F,
+// and its ATTRIBUTE_TYPE, so EVENT_TYPE_CITED_FROM, has no FACT.
+var v55Undefined = map[enumKind]map[string]bool{enumSex: {"U": true}, enumCitedEvent: {"FACT": true}}
 
 // setOf returns the set of values.
 func setOf(values ...string) map[string]bool {
@@ -119,6 +141,15 @@ func setOf(values ...string) map[string]bool {
 		set[v] = true
 	}
 	return set
+}
+
+// setIdentity returns the map of each value to itself.
+func setIdentity(values ...string) map[string]string {
+	m := make(map[string]string, len(values))
+	for _, v := range values {
+		m[v] = v
+	}
+	return m
 }
 
 // v7Values is, for each enumerated payload in v7Enums, the set of values
@@ -169,8 +200,8 @@ var v5AgeKeywords = map[string]string{"CHILD": "< 8y", "INFANT": "< 1y", "STILLB
 // transformEnumerations rewrites every enumerated payload in record.Tags into
 // the target version's vocabulary (issue #704). To 7.0 the values are
 // uppercased (NAME.TYPE aka -> AKA, PEDI birth -> BIRTH, STAT challenged ->
-// CHALLENGED, MEDI photo -> PHOTO); a value an open 7.0 set does not list
-// becomes OTHER with the value as its PHRASE; ASSO.RELA
+// CHALLENGED, MEDI photo -> PHOTO); a free-text value an open 7.0 set does
+// not list becomes OTHER with the value as its PHRASE; ASSO.RELA
 // becomes ROLE (an exact role name as is, a role's word, such as neighbor, as
 // that role with the word as PHRASE, anything else as OTHER + PHRASE); a 5.x
 // AGE keyword (CHILD, INFANT, STILLBORN) becomes the age the 7.0 migration
@@ -187,12 +218,12 @@ var v5AgeKeywords = map[string]string{"CHILD": "< 8y", "INFANT": "< 1y", "STILLB
 // removed; one that is not is left for dropV7OnlyTags to report.
 //
 // Each rewrite is a Normalized note. A value with no equivalent in the target
-// (SEX X, PEDI OTHER) is left unchanged, reported as a Preserved note and,
-// once per conversion, as DataLoss naming the affected records, so
-// StrictDataLoss rejects it. A value its source version does not define
-// either (an AGE that does not parse, an unknown value in a closed set) is
-// left unchanged and reported as a Preserved note only: the conversion loses
-// nothing that was valid. RESN is left to transformRestrictions.
+// (SEX X, PEDI OTHER, a citation's EVEN DSCR) is left unchanged, reported as
+// a Preserved note and, once per conversion, as DataLoss naming the affected
+// records, so StrictDataLoss rejects it. A value its source version does not
+// define either (an AGE that does not parse, an unknown value in a closed set)
+// is left unchanged and reported as a Preserved note only: the conversion
+// loses nothing that was valid. RESN is left to transformRestrictions.
 //
 // Only record.Tags is rewritten; a record without Tags is written from its
 // entity and is left alone. Nor is anything beneath an extension tag, whose
@@ -219,13 +250,37 @@ func transformEnumerations(doc *gedcom.Document, target gedcom.Version, report *
 			AffectedRecords: t.dropped,
 		})
 	}
-	if len(t.unmapped) > 0 {
-		report.AddDataLoss(gedcom.DataLossItem{
-			Feature:         "Enumerated values",
-			Reason:          "No GEDCOM " + target.String() + " equivalent; value left unchanged and not valid " + target.String(),
-			AffectedRecords: t.unmapped,
-		})
+	t.reportUnmappedLoss()
+}
+
+// check55Enumerations reports, on a 5.5.1 -> 5.5 conversion, each enumerated
+// value 5.5.1 defines that 5.5 does not (SEX U, an ordinance's STAT EXCLUDED,
+// a citation's EVEN FACT), as transformEnumerations reports one on a 7.0 ->
+// 5.5 conversion: the value is kept, a Preserved note and Enumerated values
+// data loss (#1092). The spellings are the same in both versions, so nothing
+// is rewritten. RESN is left to transformRestrictions.
+func check55Enumerations(doc *gedcom.Document, report *gedcom.ConversionReport) {
+	t := &enumTranslator{target: gedcom.Version55, report: report}
+	for _, record := range doc.Records {
+		if record == nil {
+			continue
+		}
+		var path []string // tag names by level, starting at level 1
+		for _, tag := range record.Tags {
+			if tag == nil || tag.Level < 1 {
+				continue
+			}
+			path = append(path[:min(tag.Level-1, len(path))], tag.Tag)
+			kind := enumKindAt(string(record.Type), path, false)
+			if kind == enumNone || tag.Value == "" {
+				continue
+			}
+			r := enumResult{tag: tag.Tag, value: strings.TrimSpace(tag.Value)}
+			t.checkOrdinanceStatus(kind, r, path, string(record.Type), record.XRef)
+			t.check55Value(kind, r, path, string(record.Type), record.XRef)
+		}
 	}
+	t.reportUnmappedLoss()
 }
 
 // enumTranslator carries one transformEnumerations pass.
@@ -335,6 +390,10 @@ func (t *enumTranslator) translate(tags []*gedcom.Tag, i int, kind enumKind, pat
 		return nil, nil, true
 	}
 	if r.unmapped {
+		// The value is kept, but under the target's tag for it (5.5.1
+		// FORM.TYPE is 7.0 FORM.MEDI).
+		tag.Tag = r.tag
+		path[len(path)-1] = r.tag
 		t.reportUnmapped(BuildNestedPath(recordType, xref, path...), tag.Tag, tag.Value, xref, r.invalid)
 		return nil, nil, false
 	}
@@ -444,6 +503,59 @@ func (t *enumTranslator) addUnmapped(where, value, xref, reason string, invalid 
 	}
 }
 
+// reportUnmappedLoss reports the records holding a value with no target
+// equivalent, if any, as one data loss item.
+func (t *enumTranslator) reportUnmappedLoss() {
+	if len(t.unmapped) > 0 {
+		t.report.AddDataLoss(gedcom.DataLossItem{
+			Feature:         "Enumerated values",
+			Reason:          "No GEDCOM " + t.target.String() + " equivalent; value left unchanged and not valid " + t.target.String(),
+			AffectedRecords: t.unmapped,
+		})
+	}
+}
+
+// reportOrdinanceStatuses55To551 reports, on a 5.5 -> 5.5.1 upgrade, each LDS
+// ordinance STAT value that 5.5.1 does not define for its ordinance (#1091):
+// 5.5's CLEARED and QUALIFIED, which 5.5.1 removed, and INFANT under CONL.
+// The two versions spell their statuses alike, so nothing is translated; as
+// transformEnumerations does for a value with no target equivalent, each is
+// kept, a Preserved note and, once per conversion, data loss naming its
+// records. A value 5.5 does not define for the ordinance either is a
+// Preserved note only. A record with no Tags has its entity's ordinances
+// read instead.
+func reportOrdinanceStatuses55To551(doc *gedcom.Document, report *gedcom.ConversionReport) {
+	t := &enumTranslator{target: gedcom.Version551, report: report}
+	check := func(record *gedcom.Record, ordinance, value string) {
+		statuses := v5OrdinanceStatuses[gedcom.Version551][ordinance]
+		if statuses == nil || value == "" || statuses[value] {
+			return
+		}
+		t.reportUnmapped(BuildNestedPath(string(record.Type), record.XRef, ordinance, "STAT"), "STAT", value, record.XRef,
+			!v5OrdinanceStatuses[gedcom.Version55][ordinance][value])
+	}
+	for _, record := range doc.Records {
+		if record == nil || isExtension(string(record.Type)) {
+			continue
+		}
+		if len(record.Tags) == 0 {
+			_, _, ordinances := entityFacts(record.Entity)
+			for _, o := range ordinances {
+				if o != nil {
+					check(record, string(o.Type), o.Status)
+				}
+			}
+			continue
+		}
+		for i, tag := range record.Tags {
+			if tag != nil && tag.Level == 2 && tag.Tag == "STAT" {
+				check(record, ordinanceAbove(record.Tags, i), tag.Value)
+			}
+		}
+	}
+	t.reportUnmappedLoss()
+}
+
 // subordinatePhrase returns the PHRASE directly beneath tags[i], or nil.
 func subordinatePhrase(tags []*gedcom.Tag, i int) *gedcom.Tag {
 	level := tags[i].Level
@@ -535,6 +647,11 @@ func enumKindAt(recordType string, path []string, toV7 bool) enumKind {
 		}
 	case "AGE":
 		return enumAge
+	case "EVEN":
+		// A citation's EVEN; a source record's level-1 EVEN is not one.
+		if !toV7 && parent == "SOUR" && len(path) >= 2 {
+			return enumCitedEvent
+		}
 	}
 	return enumNone
 }
@@ -573,9 +690,15 @@ func upgradeEnum(kind enumKind, tag, value string) enumResult {
 	case enumAge:
 		r.value, r.phrase, r.unmapped = upgradeAge(trimmed)
 	default:
-		if v, ok := v7Enums[kind][strings.ToUpper(trimmed)]; ok {
+		upper := strings.ToUpper(trimmed)
+		if v, ok := v7Enums[kind][upper]; ok && (upper != "OTHER" || v5OpenEnums[kind]) {
+			// A closed 5.x set has no other either, so MEDI other is left
+			// unchanged below rather than made an OTHER the downgrade drops.
 			r.value = v
-		} else if _, open := v7Enums[kind]["OTHER"]; open {
+		} else if _, open := v7Enums[kind]["OTHER"]; open && v5OpenEnums[kind] {
+			// Only a value 5.x admits as free text is valid in the source;
+			// one outside a closed 5.x set (MEDI image) is left unchanged,
+			// so the downgrade, which holds that set closed, gets it back.
 			r.value, r.phrase = "OTHER", trimmed
 		} else {
 			r.unmapped = true
@@ -637,12 +760,14 @@ func downgradeEnum(kind enumKind, tag, value, phrase string) enumResult {
 		switch {
 		case ok:
 			r.value = v
-		case kind == enumMedia && upper == "OTHER":
+		case kind == enumMedia && strings.TrimSpace(value) == "OTHER":
 			// 5.x SOURCE_MEDIA_TYPE is closed and has no OTHER, and no
-			// structure beside it can hold the phrase.
+			// structure beside it can hold the phrase. A lowercase other is
+			// not the 7.0 value (enumerations are case-sensitive) but a 5.x
+			// one kept by the upgrade, so it is kept as written.
 			r.dropped = true
 		case !v5OpenEnums[kind]:
-			r.unmapped, r.invalid = true, !isV7Value(kind, upper)
+			r.unmapped, r.invalid = true, !isV7Value(kind, strings.TrimSpace(value))
 		case upper == "OTHER" && phrase != "":
 			r.value, r.usePhrase = phrase, true
 		}

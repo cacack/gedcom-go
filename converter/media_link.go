@@ -1,6 +1,7 @@
 package converter
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
@@ -296,6 +297,35 @@ func keepMediaRecords(doc *gedcom.Document, records map[string]*mediaRecordParts
 	}
 }
 
+// noteMediaRecordLayouts notes, on a 5.5.1 -> 5.5 conversion, each
+// substructure a 5.5 OBJE record requires that a kept 5.5.1 one lacks: 5.5
+// embeds the object in a BLOB, with its FORM beside it, where 5.5.1 points
+// to a file with FILE, its FORM beneath (noteForeignStructures notes the
+// FILE). The record is kept as it is rather than demoted to inline links as
+// on a 7.0 -> 5.5 conversion (demoteMediaRecords), which would lose what an
+// inline link cannot hold; each missing BLOB or level-1 FORM is a Preserved
+// note at the path it would have (#1092). A record with no Tags is written
+// from its entity and is left alone.
+func noteMediaRecordLayouts(doc *gedcom.Document, report *gedcom.ConversionReport) {
+	const reason = "GEDCOM 5.5 requires this in an OBJE record; the record keeps its 5.5.1 FILE in its place, which is not valid 5.5"
+	for _, record := range doc.Records {
+		if record == nil || record.Type != gedcom.RecordTypeMedia || len(record.Tags) == 0 {
+			continue
+		}
+		for _, required := range []string{"BLOB", "FORM"} {
+			if slices.ContainsFunc(record.Tags, func(t *gedcom.Tag) bool { return t != nil && t.Level == 1 && t.Tag == required }) {
+				continue
+			}
+			report.AddPreserved(gedcom.ConversionNote{
+				Path:     BuildNestedPath(string(record.Type), record.XRef, required),
+				Original: "OBJE record without " + required,
+				Result:   "OBJE record without " + required,
+				Reason:   reason,
+			})
+		}
+	}
+}
+
 // maxInlineMediaTags caps the tags demoteMediaRecords copies into inline
 // links across a document. Each pointer gets a link per FILE, each with the
 // record's NOTEs, so a hostile file can ask for pointers * files * notes tags
@@ -579,16 +609,18 @@ func shiftLevels(tags []*gedcom.Tag, delta int) []*gedcom.Tag {
 }
 
 // nestMediaRecordForms moves a 5.5 OBJE record's level-1 FORM and TITL under
-// its first FILE on a 5.5 or 5.5.1 -> 7.0 upgrade. A conforming 5.5 record has
+// its first FILE on an upgrade to target: 7.0 from 5.5 or 5.5.1, or 5.5.1
+// from 5.5 (#1091). A conforming 5.5 record has
 // no FILE (it embeds a BLOB), but producers commonly write one beside the 5.5
-// FORM and TITL, in 5.5 files and in 5.5.1 ones (#1045); 7.0 holds both under
-// the FILE. From 5.5, dropForeignStructures would otherwise remove them as
-// 5.5-only record structures; from 5.5.1, which does not define them, they
+// FORM and TITL, in 5.5 files and in 5.5.1 ones (#1045); 5.5.1 and 7.0 hold
+// both under the FILE. From 5.5, dropForeignStructures would otherwise remove
+// them as 5.5-only record structures; from 5.5.1, which does not define them, they
 // would pass through as they are. A record with no
 // level-1 FILE, or no level-1 FORM or TITL, is left alone. A record with no
 // Tags has its MediaObject entity rewritten instead. Each move is a
 // Normalized note.
-func nestMediaRecordForms(doc *gedcom.Document, report *gedcom.ConversionReport) {
+func nestMediaRecordForms(doc *gedcom.Document, report *gedcom.ConversionReport, target gedcom.Version) {
+	reason := "GEDCOM " + target.String() + " gives a file's format and title under its FILE"
 	for _, record := range doc.Records {
 		if record == nil || record.Type != gedcom.RecordTypeMedia {
 			continue
@@ -601,7 +633,7 @@ func nestMediaRecordForms(doc *gedcom.Document, report *gedcom.ConversionReport)
 				Path:     BuildNestedPath(string(record.Type), record.XRef, "FILE"),
 				Original: "OBJE record FORM/TITL beside FILE",
 				Result:   "FORM/TITL under FILE",
-				Reason:   "GEDCOM 7.0 gives a file's format and title under its FILE",
+				Reason:   reason,
 			})
 			continue
 		}
@@ -620,7 +652,7 @@ func nestMediaRecordForms(doc *gedcom.Document, report *gedcom.ConversionReport)
 			Path:     BuildNestedPath(string(record.Type), record.XRef, "FILE"),
 			Original: "OBJE record FORM/TITL beside FILE",
 			Result:   "FORM/TITL under FILE",
-			Reason:   "GEDCOM 7.0 gives a file's format and title under its FILE",
+			Reason:   reason,
 		})
 	}
 }
@@ -645,4 +677,87 @@ func nestMediaEntityForms(record *gedcom.Record) bool {
 		moved = true
 	}
 	return moved
+}
+
+// nestInlineMediaForms moves the FORM of each 5.5 inline multimedia link
+// under its FILE on a 5.5 -> 5.5.1 upgrade (#1091): 5.5 gives the link's
+// FORM beside its FILE, 5.5.1 beneath it, and dropForeignStructures would
+// otherwise remove it as a 5.5-only link structure. The link's TITL stays,
+// as 5.5.1 keeps it on the link. A link with no FILE or no FORM, or whose
+// first FILE has a FORM already, is left alone, and so is one in an
+// extension record or beneath an extension tag (#840). Only record.Tags is
+// rewritten; a record with no Tags is written from its entity, which the
+// encoder writes in the 5.5.1 layout. Each move is a Normalized note.
+func nestInlineMediaForms(doc *gedcom.Document, report *gedcom.ConversionReport) {
+	for _, record := range doc.Records {
+		if record == nil || isExtension(string(record.Type)) {
+			continue
+		}
+		var out tagTrail
+		moved := false
+		for i := 0; i < len(record.Tags); i++ {
+			tag := record.Tags[i]
+			if tag != nil && isExtension(tag.Tag) {
+				end := blockEnd(record.Tags, i)
+				out.add(record.Tags[i:end]...)
+				i = end - 1
+				continue
+			}
+			out.add(tag)
+			if tag == nil || tag.Tag != "OBJE" || tag.Level < 1 || strings.TrimSpace(tag.Value) != "" {
+				continue
+			}
+			end := blockEnd(record.Tags, i)
+			block := nestLinkForm(record.Tags[i+1:end], tag.Level)
+			if block == nil {
+				continue
+			}
+			report.AddNormalized(gedcom.ConversionNote{
+				Path:     BuildNestedPath(string(record.Type), record.XRef, append(out.path(tag), "FILE")...),
+				Original: "OBJE FORM beside FILE",
+				Result:   "FORM under FILE",
+				Reason:   "GEDCOM 5.5.1 gives a multimedia link's format under its FILE",
+			})
+			out.add(block...)
+			i = end - 1
+			moved = true
+		}
+		if moved {
+			record.Tags = out.tags
+		}
+	}
+}
+
+// nestLinkForm returns the subordinates of an inline link at level
+// linkLevel with its first FORM block moved, one level down, to just after
+// its first FILE line, or nil when there is nothing to move.
+func nestLinkForm(block []*gedcom.Tag, linkLevel int) []*gedcom.Tag {
+	file, form := -1, -1
+	for i, tag := range block {
+		if tag == nil || tag.Level != linkLevel+1 {
+			continue
+		}
+		if tag.Tag == "FILE" && file < 0 {
+			file = i
+		}
+		if tag.Tag == "FORM" && form < 0 {
+			form = i
+		}
+	}
+	if file < 0 || form < 0 || hasDirectChild(block, file, "FORM") {
+		return nil
+	}
+	formEnd := blockEnd(block, form)
+	out := make([]*gedcom.Tag, 0, len(block))
+	for i := 0; i < len(block); i++ {
+		if i == form {
+			i = formEnd - 1
+			continue
+		}
+		out = append(out, block[i])
+		if i == file {
+			out = append(out, shiftLevels(block[form:formEnd], 1)...)
+		}
+	}
+	return out
 }

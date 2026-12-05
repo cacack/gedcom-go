@@ -29,6 +29,10 @@ var ianaToLegacy55 = map[string]string{
 	"image/jpeg": "JPEG",
 }
 
+// legacy55To551 maps the GEDCOM 5.5 MULTIMEDIA_FORMAT spellings 5.5.1 changed
+// to its own (testdata/spec/gedcom-5.5*/primitives.tsv).
+var legacy55To551 = map[string]string{"jpeg": "jpg", "tiff": "tif"}
+
 // transformMediaTypes updates media type formats in OBJE records based on target version.
 // GEDCOM 5.5/5.5.1 uses short formats (JPG, PNG), while GEDCOM 7.0 uses IANA media types.
 //
@@ -40,8 +44,10 @@ var ianaToLegacy55 = map[string]string{
 // 5.x, the FORM of every inline multimedia link (OBJE.FORM, OBJE.FILE.FORM)
 // is mapped too, so the links demoteMediaRecords makes from OBJE records are
 // mapped where they end up.
-// Each value actually changed is an Approximated note and counts toward one
-// MEDIA_TYPE_MAPPED transformation.
+// On a conversion to 5.5.1, a 5.5 spelling 5.5.1 changed (jpeg, tiff) is
+// respelled (jpg, tif) as a Normalized note (#1091).
+// Each other value actually changed is an Approximated note, and every
+// change counts toward one MEDIA_TYPE_MAPPED transformation.
 func transformMediaTypes(doc *gedcom.Document, targetVersion gedcom.Version, report *gedcom.ConversionReport) {
 	m := &mediaTypeMapper{target: targetVersion, report: report}
 	for _, record := range doc.Records {
@@ -158,6 +164,20 @@ func mediaPath(xref string, tags ...string) string {
 func (m *mediaTypeMapper) mapForm(form, path string) string {
 	if form == "" {
 		return form
+	}
+	if spelled, ok := legacy55To551[strings.ToLower(form)]; ok && m.target == gedcom.Version551 {
+		if form == strings.ToUpper(form) {
+			spelled = strings.ToUpper(spelled)
+		}
+		m.count++
+		m.details = append(m.details, form+" -> "+spelled)
+		m.report.AddNormalized(gedcom.ConversionNote{
+			Path:     path,
+			Original: form,
+			Result:   spelled,
+			Reason:   "GEDCOM 5.5.1 spells this GEDCOM 5.5 format " + spelled,
+		})
+		return spelled
 	}
 	var mapped, reason string
 	if m.target == gedcom.Version70 {

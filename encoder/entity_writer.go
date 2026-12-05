@@ -906,7 +906,9 @@ func nameToTags(name *gedcom.PersonalName, level int, opts *EncodeOptions) []*ge
 
 	// Subordinate tags at level+1: each name piece, then its repeats.
 	tags = appendNamePiece(tags, "GIVN", name.Given, name.AdditionalGiven, level+1, opts)
-	tags = appendNamePiece(tags, "SURN", name.Surname, name.AdditionalSurnames, level+1, opts)
+	if !surnameOnlyInFull(name) {
+		tags = appendNamePiece(tags, "SURN", name.Surname, name.AdditionalSurnames, level+1, opts)
+	}
 	tags = appendNamePiece(tags, "NPFX", name.Prefix, name.AdditionalPrefixes, level+1, opts)
 	tags = appendNamePiece(tags, "NSFX", name.Suffix, name.AdditionalSuffixes, level+1, opts)
 	tags = appendNamePiece(tags, "NICK", name.Nickname, name.AdditionalNicknames, level+1, opts)
@@ -934,6 +936,20 @@ func nameToTags(name *gedcom.PersonalName, level int, opts *EncodeOptions) []*ge
 	tags = append(tags, relativeExtensionTags(name.Tags, typedNameExtensionTags, level)...)
 
 	return tags
+}
+
+// surnameOnlyInFull reports whether name's Surname is padded with
+// whitespace and is what the NAME value alone gives (gedcom.SplitPersonalName),
+// with no repeats. The decoder trims a SURN value but keeps the surname
+// between the slashes as written, so such a surname is not written on a SURN
+// line, which would read back trimmed, and reads back from the NAME value
+// instead (#1095).
+func surnameOnlyInFull(name *gedcom.PersonalName) bool {
+	if len(name.AdditionalSurnames) > 0 || name.Surname == strings.TrimSpace(name.Surname) {
+		return false
+	}
+	_, surname, _ := gedcom.SplitPersonalName(name.Full)
+	return name.Surname == surname
 }
 
 // appendNamePiece appends a name piece's line at level when first is
@@ -1431,9 +1447,10 @@ func sourceCitationToTags(cite *gedcom.SourceCitation, level int, opts *EncodeOp
 	// Notes - NOTE (with CONT/CONC for multiline/long)
 	tags = append(tags, notesWithDetailsToTags(cite.NoteXRefs, cite.InlineNotes, cite.InlineNoteDetails, level+1, opts)...)
 
-	// Ancestry APID (vendor extension)
-	if cite.AncestryAPID != nil {
-		tags = append(tags, &gedcom.Tag{Level: level + 1, Tag: "_APID", Value: opts.text(cite.AncestryAPID.Raw)})
+	// Ancestry APIDs (vendor extension), the first then any repeats (#1101)
+	tags = appendAncestryAPID(tags, cite.AncestryAPID, level+1, opts)
+	for _, apid := range cite.AdditionalAncestryAPIDs {
+		tags = appendAncestryAPID(tags, apid, level+1, opts)
 	}
 
 	// Untyped extension subtags (#864), relative to the citation, re-levelled
@@ -1441,6 +1458,14 @@ func sourceCitationToTags(cite *gedcom.SourceCitation, level int, opts *EncodeOp
 	tags = append(tags, relativeExtensionTags(cite.Tags, typedCitationExtensionTags, level)...)
 
 	return tags
+}
+
+// appendAncestryAPID appends an _APID line for apid at level, if apid is set.
+func appendAncestryAPID(tags []*gedcom.Tag, apid *gedcom.AncestryAPID, level int, opts *EncodeOptions) []*gedcom.Tag {
+	if apid == nil {
+		return tags
+	}
+	return append(tags, &gedcom.Tag{Level: level, Tag: "_APID", Value: opts.text(apid.Raw)})
 }
 
 // typedCitationExtensionTags are the extension subtags SourceCitation holds

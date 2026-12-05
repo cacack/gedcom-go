@@ -125,10 +125,10 @@ type dateTranslator struct {
 	target gedcom.Version
 	report *gedcom.ConversionReport
 
-	// calendars, epochs, phrases and written count the reported dates whose
-	// calendar, epoch, phrase or spelling was rewritten; one date can count
-	// in each.
-	calendars, epochs, phrases, written int
+	// calendars, epochs, phrases, written and digits count the reported
+	// dates whose calendar, epoch, phrase, spelling or exact-date digits were
+	// rewritten; one date can count in each.
+	calendars, epochs, phrases, written, digits int
 
 	// dualYears and unmappedPhrases count the reported dates converted to 7.0
 	// with a dual year or a phrase left in the value, and the record lists
@@ -166,6 +166,7 @@ func (t *dateTranslator) addSummary() {
 		{Type: "DATE_EPOCH_CONVERTED", Description: "Converted B.C. epoch spelling for target GEDCOM version", Count: t.epochs},
 		{Type: "DATE_PHRASE_CONVERTED", Description: "Moved date phrases between DATE values and PHRASE substructures for target GEDCOM version", Count: t.phrases},
 		{Type: "DATE_WRITTEN_FORM_CONVERTED", Description: "Wrote dates in capitals without leading zeros for GEDCOM 7.0", Count: t.written},
+		{Type: "DATE_EXACT_DIGITS_CONVERTED", Description: "Wrote exact dates with the day and year digits GEDCOM 5.x allows", Count: t.digits},
 	} {
 		if tr.Count > 0 {
 			t.report.AddTransformation(tr)
@@ -610,6 +611,9 @@ func (t *dateTranslator) translateAssociations(associations []*gedcom.Associatio
 func (t *dateTranslator) translate(value *string, slot dateSlot, report bool, path datePath) dateResult {
 	original := *value
 	r := convertDate(original, slot, t.target)
+	if t.target != gedcom.Version70 && path.isV5ExactDate() {
+		r.value, r.digits, r.longYear = v5ExactDate(r.value)
+	}
 	*value = r.value
 	if report {
 		t.reportRewrite(r, original, slot, path)
@@ -621,7 +625,7 @@ func (t *dateTranslator) translate(value *string, slot dateSlot, report bool, pa
 // reportRewrite adds the Normalized note and counts for the rewrites r made
 // to original, whose 5.x-target PHRASE was slot.phrase.
 func (t *dateTranslator) reportRewrite(r dateResult, original string, slot dateSlot, path datePath) {
-	if r.calendar || r.epoch || r.moved || r.written {
+	if r.calendar || r.epoch || r.moved || r.written || r.digits {
 		before, after := original, r.value
 		if r.folded {
 			before = withPhrase(original, slot.phrase)
@@ -643,6 +647,9 @@ func (t *dateTranslator) reportRewrite(r dateResult, original string, slot dateS
 	if r.written {
 		t.written++
 	}
+	if r.digits {
+		t.digits++
+	}
 }
 
 // reportUnconverted adds a Preserved note for each part of r's value the
@@ -658,6 +665,9 @@ func (t *dateTranslator) reportUnconverted(r dateResult, original string, path d
 		preserve("Calendar has no GEDCOM " + t.target.String() + " equivalent; left unchanged")
 	} else if t.target == gedcom.Version70 && path.isHeaderExactDate() && hasNonGregorianCalendar(result) {
 		preserve("GEDCOM 7.0 header dates are exact Gregorian dates (DateExact); non-Gregorian calendar left unchanged and needs attention")
+	}
+	if r.longYear {
+		preserve("GEDCOM " + t.target.String() + " writes an exact date's year in 3 or 4 digits; left unchanged and not valid " + t.target.String())
 	}
 	if t.target != gedcom.Version70 {
 		return
@@ -702,6 +712,9 @@ func (t *dateTranslator) reasons(r dateResult) string {
 	if r.written {
 		reasons = append(reasons, "GEDCOM 7.0 writes a date in its written form: capitals, no leading zeros")
 	}
+	if r.digits {
+		reasons = append(reasons, "GEDCOM 5.x writes an exact date's day in 1 or 2 digits and its year in 3 or 4")
+	}
 	return strings.Join(reasons, "; ")
 }
 
@@ -733,6 +746,8 @@ type dateResult struct {
 	calendar, epoch bool // the calendar or epoch syntax was rewritten
 	moved           bool // a phrase moved either way, or INT was dropped
 	written         bool // 7.0 target: case or leading zeros were rewritten
+	digits          bool // 5.x target: an exact date's day or year digits were rewritten
+	longYear        bool // 5.x target: an exact date's year has more than 4 digits
 	unknownCalendar bool // a calendar with no standard equivalent remains
 }
 
@@ -934,6 +949,49 @@ func (p datePath) isExactDate() bool {
 	}
 	n := len(p.tags)
 	return n >= 2 && (p.tags[n-2] == "CHAN" || p.tags[n-2] == "CREA")
+}
+
+// isV5ExactDate reports whether p is a date GEDCOM 5.5/5.5.1 types as
+// DATE_EXACT: an exact date (isExactDate) or an LDS ordinance's STAT.DATE.
+func (p datePath) isV5ExactDate() bool {
+	n := len(p.tags)
+	return p.isExactDate() || n >= 3 && p.tags[n-2] == "STAT" && ordinanceTags[p.tags[n-3]]
+}
+
+// v5ExactDate spells a 7.0 exact date, whose day and year take any number of
+// digits (1 JAN 02000), as 5.x DATE_EXACT, whose day takes 1 or 2 and year 3
+// or 4: a longer day or year loses its leading zeros, and a shorter year is
+// padded with them (1 JAN 2000, 1 DEC 009). It reports whether it rewrote
+// value, and longYear for a year of more than 4 digits without its leading
+// zeros, left unchanged. A value that is not a day, month and year of digits,
+// or whose day or year is 0, is returned unchanged, as is one already valid.
+func v5ExactDate(value string) (result string, rewritten, longYear bool) {
+	f := strings.Fields(value)
+	if len(f) != 3 || !isDigits(f[0]) || !isDigits(f[2]) {
+		return value, false, false
+	}
+	day, year := f[0], f[2]
+	if strings.Trim(day, "0") == "" || strings.Trim(year, "0") == "" {
+		return value, false, false
+	}
+	if len(day) > 2 {
+		day = strings.TrimLeft(day, "0")
+	}
+	if len(year) > 4 {
+		year = strings.TrimLeft(year, "0")
+	}
+	switch {
+	case len(day) > 2:
+		return value, false, false
+	case len(year) > 4:
+		return value, false, true
+	case len(year) < 3:
+		year = strings.Repeat("0", 3-len(year)) + year
+	}
+	if day == f[0] && year == f[2] {
+		return value, false, false
+	}
+	return day + " " + f[1] + " " + year, true, false
 }
 
 // hasNonGregorianCalendar reports whether a GEDCOM 7.0 date value opens with a

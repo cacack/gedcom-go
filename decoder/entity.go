@@ -850,7 +850,7 @@ func parseSourceCitation(tags []*gedcom.Tag, sourIdx, baseLevel int, collector *
 				cite.Data = parseSourceCitationData(tags, i, baseLevel+1, collector)
 			case "_APID":
 				// Parse Ancestry Permanent Identifier (vendor extension)
-				cite.AncestryAPID = gedcom.ParseAPID(collector.text(tag.Value))
+				addAncestryAPID(cite, gedcom.ParseAPID(collector.text(tag.Value)))
 			case "NOTE", "SNOTE":
 				cite.NoteXRefs, cite.InlineNotes, cite.InlineNoteDetails = appendNote(
 					tags, i, cite.NoteXRefs, cite.InlineNotes, cite.InlineNoteDetails, collector)
@@ -881,6 +881,19 @@ func parseSourceCitation(tags []*gedcom.Tag, sourIdx, baseLevel int, collector *
 	}
 
 	return cite
+}
+
+// addAncestryAPID stores one parsed _APID on cite: the first in AncestryAPID,
+// each later one, which Ancestry writes per matched record, in
+// AdditionalAncestryAPIDs (#1101). A value that did not parse is skipped.
+func addAncestryAPID(cite *gedcom.SourceCitation, apid *gedcom.AncestryAPID) {
+	switch {
+	case apid == nil:
+	case cite.AncestryAPID == nil:
+		cite.AncestryAPID = apid
+	default:
+		cite.AdditionalAncestryAPIDs = append(cite.AdditionalAncestryAPIDs, apid)
+	}
 }
 
 // parseQuality parses a citation's QUAY value as an integer 0-3, reporting any

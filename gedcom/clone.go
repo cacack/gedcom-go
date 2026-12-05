@@ -1112,6 +1112,12 @@ func cloneSourceCitation(sc *SourceCitation) *SourceCitation {
 	if sc.AncestryAPID != nil {
 		copied.AncestryAPID = cloneAncestryAPID(sc.AncestryAPID)
 	}
+	if sc.AdditionalAncestryAPIDs != nil {
+		copied.AdditionalAncestryAPIDs = make([]*AncestryAPID, len(sc.AdditionalAncestryAPIDs))
+		for k, apid := range sc.AdditionalAncestryAPIDs {
+			copied.AdditionalAncestryAPIDs[k] = cloneAncestryAPID(apid)
+		}
+	}
 
 	return copied
 }

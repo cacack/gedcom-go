@@ -120,9 +120,14 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 
 | Transformation | Type | Description |
 |---------------|------|-------------|
-| Header update | `VERSION_UPGRADE` | Backward compatible upgrade |
+| Header update | `VERSION_UPGRADE` | Header version updated to 5.5.1 |
 | Vendor `_FREL`/`_MREL` | `PEDIGREE_FROM_VENDOR_TAG` | As for the upgrade to 7.0, with the `PEDI` value in lower case (`adopted`) |
 | GEDC.FORM | `GEDC_FORM_ADDED` | `2 FORM LINEAGE-LINKED` added under `GEDC` when missing |
+| Inline multimedia links | -- | 5.5 gives a link's `FORM` beside its `FILE`, 5.5.1 beneath it: the `FORM` moves under the link's first `FILE`, a `Normalized` note per link; the link's `TITL` stays |
+| 5.5 `OBJE` records | -- | As for the upgrade to 7.0: a record's level-1 `FORM` and `TITL` move under its first `FILE`, and a record with no `FILE` is left to the version-foreign row |
+| Media types | `MEDIA_TYPE_MAPPED` | The 5.5 formats 5.5.1 respells become its spelling (`jpeg` -> `jpg`, `tiff` -> `tif`), a `Normalized` note each |
+| LDS ordinance `STAT` | -- | 5.5.1 removed 5.5's `CLEARED` and `QUALIFIED` and `CONL`'s `INFANT`; such a value is kept, a `Preserved` note and `Enumerated values` data loss |
+| Version-foreign structures | `FOREIGN_STRUCTURES_DROPPED` | See [Version-foreign structures](#version-foreign-structures) |
 
 ### Downgrade from GEDCOM 7.0
 
@@ -135,6 +140,8 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 | Date calendars | `DATE_CALENDAR_CONVERTED` | Calendar keywords (`JULIAN`) converted to escapes (`@#DJULIAN@`) |
 | Date epochs | `DATE_EPOCH_CONVERTED` | `BCE` spelled `B.C.` |
 | Date phrases | `DATE_PHRASE_CONVERTED` | `DATE <date>` + `PHRASE` becomes `INT <date> (<phrase>)`, an empty `DATE` + `PHRASE` becomes `(<phrase>)` |
+| Exact date digits | `DATE_EXACT_DIGITS_CONVERTED` | An exact date (`HEAD.DATE`, `HEAD.SOUR.DATA.DATE`, `CHAN.DATE`, `CREA.DATE`, an ordinance's `STAT.DATE`) is written with the 1- or 2-digit day and 3- or 4-digit year 5.x allows: `1 JAN 02000` becomes `1 JAN 2000`, `9 FEB 23` becomes `9 FEB 023`; a `Normalized` note each. A year of more than 4 digits is kept and is a `Preserved` note |
+| `ASSO.TYPE` | `ASSO_TYPE_ADDED` | To 5.5 only, which requires it: `TYPE INDI` added beneath each individual's `ASSO` that has none |
 | `RESN` | `RESTRICTION_VALUES_MAPPED` | Restriction notice keywords at any level become lower case (`LOCKED` -> `locked`); a `Normalized` note each. 5.x takes one value, so a 7.0 list (`CONFIDENTIAL, LOCKED`) keeps its most protective keyword (privacy, then confidential, then locked) and the rest is reported as `DataLoss` (`RESN restriction lists`). 5.5 defines `locked` and `privacy` only, so to 5.5 a kept `confidential` is a `Preserved` note in place of the `Normalized` one and `RESN restriction values` data loss |
 | Enumerations | `ENUMERATION_CONVERTED` | Enumerated payloads translated to the 5.x vocabulary (`PEDI BIRTH` → `PEDI birth`, `ASSO.ROLE` → `RELA`); see [Enumeration Mappings](#enumeration-mappings) |
 | `EXID` to `AFN`, `RFN`, `RIN` | `EXID_TO_IDENTIFIER` | The inverse of the upgrade's `IDENTIFIER_TO_EXID`, so the identifiers survive 5.x -> 7.0 -> 5.x: a record's level-1 `EXID` whose only standard subordinate is a `TYPE` of `https://gedcom.io/terms/v7/AFN`, `.../RFN` or `.../RFN#<resource>` (`EXID 5431` -> `RFN Resource:5431`), or `.../RIN` with no fragment or the header's `SOUR` as fragment, becomes that tag, keeping any extension structures beside the `TYPE` (the upgrade carries a 5.x tag's own `_` structures onto its `EXID`), where the target grammar defines it on the record (`AFN` on an `INDI`, `RFN` on an `INDI` or `SUBM`, `RIN` on every record). 5.x allows each tag once per record, so only the first such `EXID` per tag is mapped, and none when the record already has the tag. Each is a `Normalized` note, and not data loss. Any other `EXID` (another `TYPE`, a `RIN` from another system, another standard subordinate or one beneath the `TYPE`, a second `EXID` for the same tag) is still dropped. A record built in code (no `Tags`) whose `ExternalIDs` hold such an identifier is first given the `Tags` the encoder writes for it, read back as `Decode` reads them, since only `Tags` can carry `AFN`, `RFN` and `RIN`; it then converts as a decoded record does, and its converted record has `Tags` |
@@ -144,14 +151,14 @@ converted, report, err := converter.ConvertWithOptions(doc, gedcom.Version70, op
 | `HEAD.SOUR` | `HEAD_SOUR_ADDED` | Added as `gedcom-go` when the header names no source system (required by 5.5 and 5.5.1) |
 | `HEAD.SUBM` | `HEAD_SUBM_ADDED`, `SUBM_RECORD_ADDED` | Added when missing (required by 5.5 and 5.5.1), pointing at the first `SUBM` record; when there is none, a `SUBM` record with `NAME Unknown` is added at the first free `@SUBM<n>@` |
 | Version-foreign structures | `FOREIGN_STRUCTURES_DROPPED` | See [Version-foreign structures](#version-foreign-structures) |
-| `OBJE` records to inline links | `OBJE_RECORD_TO_INLINE` | To 5.5 only. A 5.5 `OBJE` record has no `FILE` (it embeds a `BLOB`), so each pointer to a record with a `FILE` becomes one inline link per `FILE`, in the 5.5 order `FORM`, `TITL` (the pointer's own, else the file's), `FILE`, then the record's `NOTE`s, and the record is removed. A `Normalized` note per pointer. What no inline link holds (the record's `REFN`, `RIN`, `CHAN`, extensions; a file's `FORM.MEDI`; a file's `TITL` when every pointer has its own) is a `Dropped` note and `OBJE record structures` data loss; a record no structure points to is a `Dropped` note and `Unlinked OBJE records` data loss. A record with no `FILE`, or no `Tags`, is left as it is. So is one a record with no `Tags` points to, since that pointer is written from the entity and would dangle (`OBJE records with typed pointers` data loss), and one whose links would take the document past about a million copied tags (`Oversized OBJE records` data loss); each is a `Preserved` note, as its `FILE` is not valid 5.5 |
+| `OBJE` records to inline links | `OBJE_RECORD_TO_INLINE` | To 5.5 only. A 5.5 `OBJE` record has no `FILE` (it embeds a `BLOB`), so each pointer to a record with a `FILE` becomes one inline link per `FILE`, in the 5.5 order `FORM`, `TITL` (the pointer's own, else the file's), `FILE`, then the record's `NOTE`s, and the record is removed. A `Normalized` note per pointer. What no inline link holds (the record's `REFN`, `RIN`, `CHAN`, extensions; a file's `FORM.MEDI`; a file's `TITL` when every pointer has its own) is a `Dropped` note and `OBJE record structures` data loss; a record no structure points to is a `Dropped` note and `Unlinked OBJE records` data loss. A record with no `FILE`, or no `Tags`, is left as it is. So is one a record with no `Tags` points to, since that pointer is written from the entity and would dangle (`OBJE records with typed pointers` data loss; a record the downgrade emptied of every tag is not one, as it is written as its XRef alone), and one whose links would take the document past about a million copied tags (`Oversized OBJE records` data loss); each is a `Preserved` note, as its `FILE` is not valid 5.5 |
 | `TIME` zone | -- | 5.x has no UTC marker, so a `TIME`'s trailing `Z` (`15:43:20.48Z`) is removed from every `TIME` left in the header's and each record's `Tags` (the typed `Header.Time` of a header with no `Tags`), an `Approximated` note each |
 | Header update | `VERSION_DOWNGRADE` | Header version updated |
 | GEDC.FORM | `GEDC_FORM_ADDED` | `2 FORM LINEAGE-LINKED` added under `GEDC` when missing (required by 5.5 and 5.5.1) |
 
 ### Version-foreign structures
 
-Between 7.0 and either 5.x version, after every mapping above, the converter removes each
+Between 7.0 and either 5.x version, and from 5.5 to 5.5.1, after every mapping above, the converter removes each
 structure the source version defines and the target does not, with its
 subordinate lines, from the header and every record's `Tags`: 7.0's `SDATE`,
 `INIL`, `CROP`, `FAM.FACT`, `ASSO` under an event or a family, `TIME` on an
@@ -162,10 +169,25 @@ family record's `RESN` (5.5 has `RESN` on the individual record only), event
 `EMAIL`/`FAX`/`WWW`/`RELI`, and `PLAC.MAP`; to 5.5.1 also a multimedia
 pointer's `TITL`, since 5.5.1 gives `TITL` to an inline link only. On an upgrade, 5.5.1's and 5.5's
 `HEAD.FILE`; from 5.5 also a family event's `AGE`, `PLAC.SOUR`, `ASSO.TYPE`
-and an `OBJE` record's `BLOB`, `FORM` and `TITL`.
+and an `OBJE` record's `BLOB`, `FORM` and `TITL`, and to 7.0 the `SOUR`
+beneath a note pointer, which becomes an `SNOTE` that has no substructures.
+From 5.5 to 5.5.1, the same family event `AGE`, `PLAC.SOUR`, `ASSO.TYPE`
+and `OBJE` record `BLOB`, `FORM` and `TITL`, plus a record's chained `OBJE`,
+an inline link's `NOTE` and every note's `SOUR`
+([#1091](https://github.com/cacack/gedcom-go/issues/1091)).
 Each is a `Dropped` note at its full path (`Family @F1@ > MARR > SDATE`), and
 each parent.tag pair one data loss entry (`MARR.SDATE structures`) naming the
 records it was dropped from.
+
+GEDCOM 7.0 requires a `TYPE` under an individual's `EVEN`, `FACT` and `IDNO`
+and a family's `EVEN` and `FACT`; 5.x does not. On an upgrade, each one
+with no `TYPE` is kept as written, since nothing in the source says what the
+`TYPE` would be, and is a `Preserved` note at the path its `TYPE` belongs
+(`Individual @I1@ > IDNO > TYPE`): the output is not valid 7.0 there.
+Likewise, from 5.5 to 5.5.1 or 7.0, a `REPO` record with no `NAME`, an
+`OBJE` record with no `FILE` (a 5.5 record embeds a `BLOB` instead) and an
+LDS ordinance's `STAT` with no `DATE` are kept and each is a `Preserved` note
+at the missing structure's path (`Repository @R1@ > NAME`).
 
 What counts as foreign is generated from the vendored specification files
 (`testdata/spec/*/substructures.tsv`) into `converter/structures_gen.go` by
@@ -289,7 +311,8 @@ no leading zeros on a day or year (`bet 1 jan 1900 and 05 feb 1901` becomes
 then`. Each such date is a Normalized note and counts in
 `DATE_WRITTEN_FORM_CONVERTED`; a value `ParseDate` rejects (`June 1880`) is
 left as written. Converting to 5.5 or 5.5.1 keeps case and digits as
-written, as those grammars allow.
+written, as those grammars allow, except in an exact date whose day or year
+has more digits, or year fewer, than 5.x allows (`DATE_EXACT_DIGITS_CONVERTED`).
 
 A phrase with no target form is reported rather than guessed at:
 
@@ -315,17 +338,21 @@ Converting to or from 7.0 translates every enumerated payload in
 |-----------|-----------|-----|
 | `INDI.SEX` | `M`, `F`, `U` | `M`, `F`, `U`, `X` |
 | `INDI.NAME.TYPE` | `aka`, `birth`, `immigrant`, `maiden`, `married`, free text | `AKA` ... `MARRIED`, `PROFESSIONAL`, `OTHER` + `PHRASE` |
-| `FAMC.PEDI` | `adopted`, `birth`, `foster`, `sealing` | `ADOPTED` ... `SEALING`, `OTHER` + `PHRASE` |
+| `FAMC.PEDI` | `adopted`, `birth`, `foster`, `sealing` | `ADOPTED` ... `SEALING`, `OTHER` (a 5.x value outside the set is kept as is) |
 | `FAMC.STAT` | `challenged`, `disproven`, `proven` | `CHALLENGED`, `DISPROVEN`, `PROVEN` |
 | LDS ordinance `STAT` | `PRE-1970`, `DNS/CAN`, ... | `PRE_1970`, `DNS_CAN`, ... |
-| `MEDI` (and 5.5.1 `OBJE.FILE.FORM.TYPE`) | `audio`, `photo`, ... | `AUDIO`, `PHOTO`, ..., `OTHER` + `PHRASE` (`OBJE.FILE.FORM.MEDI`) |
+| `MEDI` (and 5.5.1 `OBJE.FILE.FORM.TYPE`) | `audio`, `photo`, ... | `AUDIO`, `PHOTO`, ..., `OTHER` (`OBJE.FILE.FORM.MEDI`; a 5.x value outside the set is kept as is) |
 | `ASSO` role | `RELA <text>` | `ROLE <enum>` |
 | `SOUR.EVEN.ROLE` | `CHIL` ... `SPOU`, `(<descriptor>)` | `ROLE <enum>` |
 | `AGE` | `CHILD`, `INFANT`, `STILLBORN`, `<8`, `11m99y` | `< 8y`, `< 1y`, `0y` + `PHRASE <keyword>`; `< 8y`, `99y 11m` |
 
 To 7.0, a value matching an enumeration case-insensitively takes its 7.0
 spelling; a value an open set (one with `OTHER`) does not list becomes `OTHER`
-with the value as its `PHRASE`. A `RELA` or role descriptor that is a role
+with the value as its `PHRASE` when 5.x admits it as free text (`NAME.TYPE`).
+A value outside a closed 5.x set (`PEDI`, `MEDI`, such as Ancestry's
+`TYPE image`, or a lowercase `other`, which those sets lack) is not valid in the source either, so it is left unchanged (a
+5.5.1 `FORM.TYPE` still becomes `FORM.MEDI`), a `Preserved` note only, and a
+downgrade gives it back as the source wrote it. A `RELA` or role descriptor that is a role
 name (`friend` → `FRIEND`) maps to it directly; one that is a role's word
 (`neighbor`, `godparent`, `witness`) maps to that role with the word kept as
 `PHRASE` (`NGHBR` + `PHRASE neighbor`), as the gedcom7code `rela_1` test pair
@@ -337,7 +364,7 @@ To 5.x, a 7.0 value takes the 5.x spelling. `OTHER` + `PHRASE` in a payload
 that admits free text (`NAME.TYPE`) becomes the phrase; a 7.0 value
 5.x does not define but whose payload admits free text (`NAME.TYPE
 PROFESSIONAL`) is kept as that text. 5.x `SOURCE_MEDIA_TYPE` is closed and
-has no `OTHER`, so a `MEDI OTHER` is removed with its `PHRASE`, a `Dropped`
+has no `OTHER`, so a `MEDI OTHER` (exactly; a lowercase `other` is kept) is removed with its `PHRASE`, a `Dropped`
 note and `MEDI OTHER` data loss. `ASSO.ROLE` becomes `RELA`, written as
 its `PHRASE` when it has one and the role's word (`WITN` → `witness`)
 otherwise; a `SOUR.EVEN.ROLE` other than `CHIL`, `HUSB`, `WIFE`, `MOTH`,
@@ -348,7 +375,9 @@ counted as days. A `PHRASE` folded in this way is removed; any other is
 removed and reported as `PHRASE tags` data loss.
 
 A valid source value with no equivalent in the target -- `SEX X` or `PEDI
-OTHER` to 5.x, `SEX U` to 5.5, whose `SEX_VALUE` is `M` or `F`, or a 7.0 extension value such as `MEDI _MICROFILM` in a set 5.x closes -- is left unchanged and reported as a `Preserved` note and,
+OTHER` to 5.x, a citation's `EVEN DSCR`, `IDNO`, `NCHI`, `NMR` or `SSN`,
+which 5.x's `EVENT_TYPE_CITED_FROM` lacks, `SEX U` or `EVEN FACT` to 5.5,
+whose `SEX_VALUE` is `M` or `F`, or a 7.0 extension value such as `MEDI _MICROFILM` in a set 5.x closes -- is left unchanged and reported as a `Preserved` note and,
 once per conversion, as `Enumerated values` data loss naming the affected
 records, so `StrictDataLoss` rejects the conversion. A value the source version does not define either -- an unknown value in a
 closed set, or an age that does not parse, such as a 5.x `AGE Abt 45` -- is
@@ -444,6 +473,25 @@ The other tags 5.5.1 introduced (`EMAIL`, `FAX`, `WWW`, `FACT`, `MAP`,
 `LATI`, `LONG`) are kept, so they are not data loss, but strict 5.5 parsers
 may not recognize them. Each is a `Preserved` note per record that has it, in
 tag then record order (`Individual @I1@ > EMAIL`).
+
+Every other structure 5.5.1 defines that 5.5 does not allow where it is is
+kept too, and is a `Preserved` note at its full path: the header's
+`SOUR.CORP` `EMAIL`, `FAX` and `WWW`, an address's `ADR3`, `RELI` and `RESN`
+under an event or attribute, a family's `RESI` and `RESN`, `NAME.TYPE`,
+`FAMC.STAT`, an ordinance's `STAT.DATE`, an inline citation's `QUAY` and
+`OBJE`, an inline multimedia link's `FILE.FORM`, an `OBJE` record's `FILE`
+and `SOUR`, a submitter's `NOTE` and a submission's `NOTE` and `CHAN`
+(`Individual @I1@ > BIRT > RELI`). A 5.5 `OBJE` record embeds its object in a
+`BLOB` with a `FORM` beside it; a 5.5.1 one is kept with its `FILE` instead,
+and each of the two it lacks is a `Preserved` note (`MediaObject @O1@ >
+BLOB`).
+
+Three things are rewritten or reported as on a 7.0 -> 5.5 conversion: each
+individual's `ASSO` gets the `TYPE INDI` 5.5 requires (`ASSO_TYPE_ADDED`), and
+a value 5.5 does not define -- `RESN confidential`, `SEX U`, an ordinance's
+`STAT` 5.5 lacks for it (`EXCLUDED`) -- is kept and is a `Preserved` note and
+`RESN restriction values` or `Enumerated values` data loss. A `RESN` keyword
+in another case is written in lower case, a `Normalized` note.
 
 ### Name variations (FONE, ROMN)
 

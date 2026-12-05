@@ -4,6 +4,7 @@ package converter
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
@@ -41,6 +42,10 @@ type foreignStructures struct {
 	// pass started as (a 5.5.1 NOTE record is an SNOTE by then), so its
 	// substructures are read in their source context.
 	aliases map[gedcom.RecordType]string
+	// retagged names the source structure a tag an earlier pass renamed was
+	// (a 5.5 NOTE pointer is an SNOTE by then), so it and its substructures
+	// are read as that structure rather than kept unread.
+	retagged map[string]sourceStructure
 	// mappedElsewhere are foreign tags another pass maps rather than drops;
 	// the walk leaves them, and everything under them, for it.
 	mappedElsewhere map[string]bool
@@ -52,6 +57,17 @@ type foreignStructures struct {
 	// defines the tag only under a form of the superstructure the source's
 	// never takes, and the tables match structures by tag, not by payload.
 	byForm map[structurePair]bool
+	// formByPayload reads a tag with a pointer form and an inline one as the
+	// form its payload takes (byPayload). Only a direction that needs it sets
+	// it: elsewhere a child of the form not taken, such as a TEXT under a
+	// pointer SOUR, is still read as that form's, and dropped if foreign.
+	formByPayload bool
+}
+
+// sourceStructure is a source structure with the tag it is written with.
+type sourceStructure struct {
+	tag       string
+	structure string
 }
 
 // foreign70To551 is the 7.0 -> 5.5.1 direction.
@@ -104,6 +120,34 @@ var foreign55To70 = &foreignStructures{
 	mappedElsewhere: map[string]bool{"RELA": true},
 	// As for 5.5.1 (#793).
 	exempt: map[structurePair]bool{{"SOURCE_CITATION.SOUR#2", "TEXT"}: true},
+	// upgradeNoteRecordsForV7 has renamed each NOTE pointer to a NOTE record
+	// SNOTE by then.
+	retagged: map[string]sourceStructure{"SNOTE": {tag: "NOTE", structure: "NOTE_STRUCTURE.NOTE"}},
+	// A 7.0 SNOTE pointer has no substructures: 7.0 gives SOUR only to the
+	// inline NOTE, where 5.5 gives it to the pointer too (#1091).
+	byForm: map[structurePair]bool{{"NOTE_STRUCTURE.NOTE", "SOUR"}: true},
+}
+
+// foreign55To551 is the 5.5 -> 5.5.1 direction (#1091).
+var foreign55To551 = &foreignStructures{
+	source:    specStructures55,
+	foreign:   foreignStructures55To551,
+	foreignIn: foreignStructuresIn55To551,
+}
+
+// foreign551To55 is the 5.5.1 -> 5.5 direction, whose structures
+// noteForeignStructures notes rather than drops (#1092).
+var foreign551To55 = &foreignStructures{
+	source:    specStructures551,
+	foreign:   foreignStructures551To55,
+	foreignIn: foreignStructuresIn551To55,
+	// 5.5 gives QUAY and OBJE only to the pointer citation; 5.5.1 gives them
+	// to the inline one too.
+	byForm: map[structurePair]bool{
+		{"SOURCE_CITATION.SOUR#2", "QUAY"}: true,
+		{"SOURCE_CITATION.SOUR#2", "OBJE"}: true,
+	},
+	formByPayload: true,
 }
 
 // foreignDrop is one structure dropForeignStructures removed.
@@ -199,6 +243,9 @@ func (dir *foreignStructures) walk(tags []*gedcom.Tag, root string) (kept []*ged
 		parent := stack[len(stack)-1]
 		candidates, foreign := dir.classify(parent.candidates, tag.Tag)
 		if !foreign {
+			if dir.formByPayload {
+				candidates = byPayload(candidates, tag.Value)
+			}
 			if out != nil {
 				out = append(out, tag)
 			}
@@ -373,20 +420,25 @@ type candidate struct {
 // what the tag can be and whether it is to be dropped as foreign: some
 // parent defines it, and every parent that does defines it as a pair (or, in
 // that parent's own context, a triple) the target lacks, not exempt and not
-// mapped by another pass.
+// mapped by another pass. A tag in dir.retagged is read as the one source
+// structure it names.
 func (dir *foreignStructures) classify(parents []candidate, tag string) (candidates []candidate, foreign bool) {
 	if tag == "CONT" || tag == "CONC" {
 		return nil, false
 	}
+	source := tag
+	if r, ok := dir.retagged[tag]; ok {
+		source = r.tag
+	}
 	defined, allForeign := false, true
 	for _, p := range parents {
-		children, ok := dir.source[p.structure][tag]
-		if !ok {
+		children := dir.children(p.structure, tag)
+		if len(children) == 0 {
 			continue
 		}
 		defined = true
-		pair := structurePair{p.structure, tag}
-		lacks := dir.foreign[pair] || dir.foreignIn[structureTriple{p.parent, p.structure, tag}] || dir.byForm[pair]
+		pair := structurePair{p.structure, source}
+		lacks := dir.foreign[pair] || dir.foreignIn[structureTriple{p.parent, p.structure, source}] || dir.byForm[pair]
 		if !lacks || dir.exempt[pair] {
 			allForeign = false
 		}
@@ -398,6 +450,63 @@ func (dir *foreignStructures) classify(parents []candidate, tag string) (candida
 		return nil, !dir.mappedElsewhere[tag]
 	}
 	return candidates, false
+}
+
+// byPayload narrows candidates to the form a tag's payload takes where a 5.x
+// structure has a pointer form and an inline one, named S and S#2
+// (SOURCE_CITATION.SOUR and SOURCE_CITATION.SOUR#2): S for a pointer, S#2
+// otherwise. A candidate with no such twin is kept.
+func byPayload(candidates []candidate, value string) []candidate {
+	names := make(map[string]bool, len(candidates))
+	for _, c := range candidates {
+		names[c.structure] = true
+	}
+	pointer := isPointerValue(strings.TrimSpace(value))
+	var out []candidate
+	for _, c := range candidates {
+		base, inline := strings.CutSuffix(c.structure, "#2")
+		switch {
+		case inline && names[base] && pointer, !inline && names[c.structure+"#2"] && !pointer:
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// noteForeignStructures notes, as a Preserved note at its full path, every
+// structure in the header and records that the source version defines and
+// the target does not (dir.foreign), and keeps it: a 5.5.1 -> 5.5 conversion
+// keeps what 5.5 lacks rather than lose it (#1070, #1092), since 5.5 readers
+// skip a structure they do not know. A record's structures with a tag in
+// skip are left to the pass that notes them by tag (record551Tags). A
+// record with no Tags is written from its entity and is not walked.
+func noteForeignStructures(doc *gedcom.Document, dir *foreignStructures, skip []string, report *gedcom.ConversionReport, targetVersion gedcom.Version) {
+	reason := "Structure not defined in GEDCOM " + targetVersion.String() + "; kept, strict " + targetVersion.String() + " parsers may not recognize it"
+	note := func(recordType, xref string, blocks []removedBlock) {
+		for _, b := range blocks {
+			if recordType != "HEAD" && slices.Contains(skip, b.tag()) {
+				continue
+			}
+			report.AddPreserved(gedcom.ConversionNote{
+				Path:     BuildNestedPath(recordType, xref, b.path...),
+				Original: b.tag(),
+				Result:   b.tag(),
+				Reason:   reason,
+			})
+		}
+	}
+	if doc.Header != nil {
+		_, found := dir.walk(doc.Header.Tags, "HEAD")
+		note("HEAD", "", found)
+	}
+	for _, record := range doc.Records {
+		if record == nil || len(record.Tags) == 0 {
+			continue
+		}
+		_, found := dir.walk(record.Tags, string(record.Type))
+		note(string(record.Type), record.XRef, found)
+	}
 }
 
 // reportForeignDrops reports drops: a DataLoss item per parent.tag pair, in
@@ -438,4 +547,18 @@ func reportForeignDrops(report *gedcom.ConversionReport, drops []foreignDrop, ta
 		Description: "Dropped structures GEDCOM " + targetVersion.String() + " does not define",
 		Count:       len(drops),
 	})
+}
+
+// children returns the source structures tag can be under the source
+// structure super: the one dir.retagged names for a renamed tag, when super
+// defines it.
+func (dir *foreignStructures) children(super, tag string) []string {
+	r, ok := dir.retagged[tag]
+	if !ok {
+		return dir.source[super][tag]
+	}
+	if slices.Contains(dir.source[super][r.tag], r.structure) {
+		return []string{r.structure}
+	}
+	return nil
 }

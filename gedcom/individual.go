@@ -191,11 +191,12 @@ type PersonalName struct {
 
 	// Surname is the family name: the first SURN value, trimmed, else the
 	// text between the surname slashes in Full, kept as written
-	// (SplitPersonalName). The two readings differ on whitespace, so
-	// a name written from its entity (Record.Tags empty) may read back with
-	// a different Surname: one padded with whitespace ("Evan /van Langel /")
-	// is written on a SURN line and reads back trimmed, and an empty one is
-	// not written and reads back from Full, as a whitespace-only SURN does.
+	// (SplitPersonalName). The two readings differ on whitespace, so a
+	// name written from its entity (Record.Tags empty) writes a padded
+	// Surname that Full gives ("Evan /van Langel /") on no SURN line, so it
+	// reads back from Full as written. Any other padded one is written on a
+	// SURN line and reads back trimmed, and an empty one is not written and
+	// reads back from Full, as a whitespace-only SURN does.
 	Surname string `json:",omitempty"`
 
 	// Prefix is the name prefix (e.g., "Dr.", "Sir")
