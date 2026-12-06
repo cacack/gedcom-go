@@ -5,6 +5,48 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.27.0](https://github.com/cacack/gedcom-go/compare/v3.26.0...v3.27.0) (2026-12-05)
+
+
+### Features
+
+* **decoder:** keep extension subtags under a citation's EVEN, TEXT and ADDR ([2b20ed8](https://github.com/cacack/gedcom-go/commit/2b20ed8f1aa839d27f3e819cb6f724a928f7e688)), closes [#1081](https://github.com/cacack/gedcom-go/issues/1081)
+* **decoder:** keep extension subtags under comparable substructures ([beb824e](https://github.com/cacack/gedcom-go/commit/beb824e7ec67efbe774e7d8b9724c89043827f3f)), closes [#1111](https://github.com/cacack/gedcom-go/issues/1111)
+* **decoder:** keep extension subtags under string-held substructures ([aac46f7](https://github.com/cacack/gedcom-go/commit/aac46f7e0dfa8009c1ab4829ea5dd98ef8eb9f2b)), closes [#1110](https://github.com/cacack/gedcom-go/issues/1110)
+* **decoder:** keep extension subtags under substructures that hold none ([28e4d8e](https://github.com/cacack/gedcom-go/commit/28e4d8ea4c1df2ec132e1548c5ff072bf6891b94)), closes [#1105](https://github.com/cacack/gedcom-go/issues/1105)
+* **decoder:** type a 5.x citation's TEXT and a 5.5 BLOB ([38db012](https://github.com/cacack/gedcom-go/commit/38db012a3da41f4fac945c124fd5c302aa5c414c)), closes [#1112](https://github.com/cacack/gedcom-go/issues/1112)
+* **validator:** report citation TextTags longer than Text ([1de4d11](https://github.com/cacack/gedcom-go/commit/1de4d11e73954a125bc3b206793df88cc21de658)), closes [#1106](https://github.com/cacack/gedcom-go/issues/1106)
+
+
+### Bug Fixes
+
+* **converter:** clear and report a typed Blob dropped on upgrade to 7.0 ([bac0142](https://github.com/cacack/gedcom-go/commit/bac0142631d43a309b2ca0c33bcaaa5255c1f889)), closes [#1112](https://github.com/cacack/gedcom-go/issues/1112)
+* **converter:** fix or report 5.5.1 -&gt; 5.5 grammar errors the spec sweep found ([67b8c75](https://github.com/cacack/gedcom-go/commit/67b8c753545ce3bc04a770ff6b9da8fa2d52673b)), closes [#1092](https://github.com/cacack/gedcom-go/issues/1092)
+* **converter:** fix or report 7.0 -&gt; 5.x grammar errors the spec sweep found ([3bf71c6](https://github.com/cacack/gedcom-go/commit/3bf71c636d39d3b8dfe9d210d26bb1e2b4ad0b5c)), closes [#1094](https://github.com/cacack/gedcom-go/issues/1094)
+* **converter:** hold 5.5 upgrades to the 5.5.1 and 7.0 grammars ([d321c47](https://github.com/cacack/gedcom-go/commit/d321c476246eff859c9f584c0c6089ededb6194d)), closes [#1091](https://github.com/cacack/gedcom-go/issues/1091)
+* **converter:** keep a 5.x enum value outside its closed set on upgrade to 7.0 ([0779ff5](https://github.com/cacack/gedcom-go/commit/0779ff5e041db193cf7d727a49f9c9bc717e93bc)), closes [#1096](https://github.com/cacack/gedcom-go/issues/1096)
+* **converter:** keep a lowercase PEDI or MEDI other across a 7.0 round trip ([fa6027a](https://github.com/cacack/gedcom-go/commit/fa6027aac463af8da29a2edc7069883ea756208d)), closes [#1096](https://github.com/cacack/gedcom-go/issues/1096)
+* **converter:** read a citation's payload form on 5.5.1 -&gt; 5.5 only ([870a1e3](https://github.com/cacack/gedcom-go/commit/870a1e335ee546282b6bfca66852e9339cca6202)), closes [#1092](https://github.com/cacack/gedcom-go/issues/1092)
+* **converter:** report a typed EVEN, FACT or IDNO with no TYPE on 7.0 upgrade ([31baa70](https://github.com/cacack/gedcom-go/commit/31baa70125c85ecd0eca63e448c1fc31257ce10e)), closes [#1093](https://github.com/cacack/gedcom-go/issues/1093)
+* **converter:** report EVEN, FACT and IDNO left without a TYPE in 7.0 ([f0ad6c3](https://github.com/cacack/gedcom-go/commit/f0ad6c337aee253325fe5e3adf9b085ac98dddcc)), closes [#1093](https://github.com/cacack/gedcom-go/issues/1093)
+* **converter:** restore an identifier EXID that carries extensions on a 7.0 downgrade ([1413899](https://github.com/cacack/gedcom-go/commit/14138991e140cc083a351f77b3bbe98e7a855b7a)), closes [#1089](https://github.com/cacack/gedcom-go/issues/1089)
+* **converter:** rewrite calendar escapes at every typed date location ([b828a85](https://github.com/cacack/gedcom-go/commit/b828a852fa0476ac2cf7044960847b9501871db2)), closes [#1086](https://github.com/cacack/gedcom-go/issues/1086)
+* **decoder:** fold CONT/CONC into every typed free-text field ([dd86dac](https://github.com/cacack/gedcom-go/commit/dd86dacbaea50aed3ed09f1f4f6cefa970bd0604)), closes [#1080](https://github.com/cacack/gedcom-go/issues/1080)
+* **decoder:** keep every _APID on a repeated-_APID source citation ([2fad96e](https://github.com/cacack/gedcom-go/commit/2fad96ef2eb170c1716583a7fc0d8f49f7686a71)), closes [#1101](https://github.com/cacack/gedcom-go/issues/1101)
+* **encoder:** drop GEDC.FORM from a header retargeted to 7.0 ([a1c8bdf](https://github.com/cacack/gedcom-go/commit/a1c8bdfe07f9ced18d7cb4da1345075695d0d176)), closes [#1089](https://github.com/cacack/gedcom-go/issues/1089)
+* **encoder:** keep a padded surname from the NAME value on the typed write path ([c519d7c](https://github.com/cacack/gedcom-go/commit/c519d7cacb2834f58043a7e7ee2b003be2f7bfca)), closes [#1095](https://github.com/cacack/gedcom-go/issues/1095)
+* **encoder:** return ErrNoWriter from a zero-value StreamEncoder ([d1a7375](https://github.com/cacack/gedcom-go/commit/d1a7375d4187154af955a054132f87e84b5317c4)), closes [#1082](https://github.com/cacack/gedcom-go/issues/1082)
+* **encoder:** write a 5.5 inline link's FILE extension subtags ([1ccf8b3](https://github.com/cacack/gedcom-go/commit/1ccf8b319e80ca8506924920ae54425fa7ec153b)), closes [#1105](https://github.com/cacack/gedcom-go/issues/1105)
+* **gedcom:** check NOTE record citations in RequiresGEDCOM7 ([5287a61](https://github.com/cacack/gedcom-go/commit/5287a613a55dcb3d823c7084222a8b8e2dea3ae9)), closes [#1084](https://github.com/cacack/gedcom-go/issues/1084)
+* **gedcom:** drop whole extension blocks from record-level tag copies in Subset ([9d59951](https://github.com/cacack/gedcom-go/commit/9d5995124b9f2dbad6547999db1faa6cf9874a64)), closes [#1081](https://github.com/cacack/gedcom-go/issues/1081)
+* **gedcom:** order an invalid-day date consistently across calendars ([262b6ad](https://github.com/cacack/gedcom-go/commit/262b6adf779bb8aa509122fbf3bdf88058acb383)), closes [#1088](https://github.com/cacack/gedcom-go/issues/1088)
+* **gedcom:** read a dual date in New Style in Date.ToTime ([48becb2](https://github.com/cacack/gedcom-go/commit/48becb2a108603d6938e9e47169fd7226c38ec34)), closes [#1085](https://github.com/cacack/gedcom-go/issues/1085)
+* **gedcom:** reject a month-only Hebrew ADS date in a common year ([9a96f11](https://github.com/cacack/gedcom-go/commit/9a96f11c913ad00b578db0d8a34388536321c395)), closes [#1107](https://github.com/cacack/gedcom-go/issues/1107)
+* **parser:** report ErrNoReader from readers with no reader ([ee06566](https://github.com/cacack/gedcom-go/commit/ee065666e66f9faf1d16ab1201d3cc02842ffcbc)), closes [#1082](https://github.com/cacack/gedcom-go/issues/1082)
+* **parser:** skip a leading UTF-8 BOM in Parse and ParseWithOptions ([4fb5091](https://github.com/cacack/gedcom-go/commit/4fb5091286c9afe35982414af746d41660dee328)), closes [#1083](https://github.com/cacack/gedcom-go/issues/1083)
+* **validator:** check CHILD_BEFORE_PARENT against birth parents only ([95e073c](https://github.com/cacack/gedcom-go/commit/95e073c4a41e4e5723f503553775b78cea41686a)), closes [#1087](https://github.com/cacack/gedcom-go/issues/1087)
+* **validator:** make zero-value TagRegistry and DuplicatePair safe ([babe505](https://github.com/cacack/gedcom-go/commit/babe5056f6982c06e3b8b69ed8ce46ae97b0610e)), closes [#1082](https://github.com/cacack/gedcom-go/issues/1082)
+
 ## [3.26.0](https://github.com/cacack/gedcom-go/compare/v3.25.0...v3.26.0) (2026-12-03)
 
 
