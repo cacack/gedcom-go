@@ -50,9 +50,16 @@ updates:
     # which requires init/autobuild/analyze/upload-sarif on a matching version,
     # and leave later PRs stale once the first one merges. Majors stay separate.
     groups:
+      # hive's pin decides the code that runs the model on our issues, so its
+      # bumps arrive alone, majors included, for their own review.
+      hive:
+        patterns:
+          - "cacack/hive*"
       github-actions:
         patterns:
           - "*"
+        exclude-patterns:
+          - "cacack/hive*"
         update-types:
           - "minor"
           - "patch"
