@@ -1,0 +1,36 @@
+name: Hive Planner
+
+# Proposes labels, acceptance criteria, duplicates and questions on new
+# issues. The AI job is read-only; a scripted job applies the result.
+# See https://github.com/cacack/hive
+
+on:
+  issues:
+    types: [opened, labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number to plan
+        type: number
+        required: true
+
+permissions: {}
+
+jobs:
+  planner:
+    # New issues, or a maintainer asking for a retry with needs-triage.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.action == 'opened' ||
+      github.event.label.name == 'needs-triage'
+    uses: cacack/hive/.github/workflows/planner.yml@9ef3e236ae185ac765bce0bb31686de81046abd2 # main, pre-v0.1.0
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+    with:
+      issue-number: ${{ github.event.issue.number || inputs.issue }}
+      anthropic-organization-id: 1ad87528-1f7c-4f9c-bf30-7f02422df021
+      anthropic-federation-rule-id: fdrl_01R9AKTGnFJQn72FPYWxbDt8
+      anthropic-service-account-id: svac_01ADe242CbdQh5ReeoKruKJA
+      anthropic-workspace-id: wrkspc_01TCi4XpwKQarrBPrvVjE93Z
