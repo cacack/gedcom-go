@@ -23,7 +23,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       github.event.action == 'opened' ||
       github.event.label.name == 'needs-triage'
-    uses: cacack/hive/.github/workflows/planner.yml@9ef3e236ae185ac765bce0bb31686de81046abd2 # main, pre-v0.1.0
+    uses: cacack/hive/.github/workflows/planner.yml@b0abb134554959ab3b23255a5bf83f8556e70e58 # main, pre-v0.1.0
     permissions:
       contents: read
       issues: write
@@ -33,4 +33,4 @@ jobs:
       anthropic-organization-id: 1ad87528-1f7c-4f9c-bf30-7f02422df021
       anthropic-federation-rule-id: fdrl_01R9AKTGnFJQn72FPYWxbDt8
       anthropic-service-account-id: svac_01ADe242CbdQh5ReeoKruKJA
-      anthropic-workspace-id: wrkspc_01TCi4XpwKQarrBPrvVjE93Z
+      anthropic-workspace-id: wrkspc_01A9j6yLVqFZQREwhgaYEWqy
