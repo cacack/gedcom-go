@@ -29,7 +29,7 @@ jobs:
       issues: write
       id-token: write
     with:
-      issue-number: ${{ github.event.issue.number || inputs.issue }}
+      issue-number: ${{ fromJSON(github.event.issue.number || inputs.issue) }}
       anthropic-organization-id: 1ad87528-1f7c-4f9c-bf30-7f02422df021
       anthropic-federation-rule-id: fdrl_01R9AKTGnFJQn72FPYWxbDt8
       anthropic-service-account-id: svac_01ADe242CbdQh5ReeoKruKJA
