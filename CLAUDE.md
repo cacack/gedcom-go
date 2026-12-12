@@ -160,7 +160,7 @@ Key design decisions are documented in `docs/decisions/`:
 Effort: `effort:low`, `effort:medium`, `effort:high`
 Value: `value:low`, `value:medium`, `value:high`
 Area: `area:encoding`, `area:parsing`, `area:validation`, `area:api`, `area:tooling`, `area:dx`
-Hive state: `needs-triage`, `triaged`, `needs-human`, `agent-stop` are managed by the hive Planner (`.github/workflows/hive-planner.yml`); don't set `triaged` by hand.
+Hive state: `needs-triage`, `triaged`, `needs-human`, `agent-stop`, `in-progress`, `in-review`, `rework`, `inspected`, `human-merge` are managed by the hive roles (`.github/workflows/hive-*.yml`, policy in `.github/hive/hive.toml`); don't set `triaged` by hand. `ready` starts the Builder on an issue and is a maintainer's call — never add it unasked.
 
 ## Git Conventions
 

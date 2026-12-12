@@ -1,0 +1,40 @@
+name: Hive Judge
+
+# Rules on each Builder pull request the Inspector reviewed: merge, rework,
+# or a person decides. Scripted checks can stop a merge, never force one,
+# and .github/hive/hive.toml keeps merges with a person.
+# See https://github.com/cacack/hive
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue whose reviewed Builder pull request to rule on
+        type: number
+        required: true
+
+permissions: {}
+
+jobs:
+  judge:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'inspected'
+    uses: cacack/hive/.github/workflows/judge.yml@a48a14bf205aadb92ca4679f2a4bd2d31538fd7d # v0.5.4
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      checks: read
+      id-token: write
+    with:
+      issue-number: ${{ fromJSON(github.event.issue.number || inputs.issue) }}
+      anthropic-organization-id: 1ad87528-1f7c-4f9c-bf30-7f02422df021
+      anthropic-federation-rule-id: fdrl_01R9AKTGnFJQn72FPYWxbDt8
+      anthropic-service-account-id: svac_01ADe242CbdQh5ReeoKruKJA
+      anthropic-workspace-id: wrkspc_01A9j6yLVqFZQREwhgaYEWqy
+    # These exist only in the main-only hive-judge environment; a reusable
+    # workflow gets environment secrets only when the caller passes them.
+    secrets:
+      JUDGE_APP_ID: ${{ secrets.JUDGE_APP_ID }}
+      JUDGE_PRIVATE_KEY: ${{ secrets.JUDGE_PRIVATE_KEY }}

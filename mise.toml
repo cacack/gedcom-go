@@ -1,0 +1,29 @@
+# Toolchain and tasks for the hive Builder (.github/workflows/hive-builder.yml),
+# which builds and tests in a container that has only git and curl: no make
+# and no C compiler. CI's "Mise Tasks" job runs the same two tasks. The
+# Makefile remains the entry point for people (`make setup`, `make test`).
+# The Builder can never change this file.
+
+[tools]
+# go.mod's toolchain line. Move them together, then run `mise lock`;
+# TestMiseGoIsGoModToolchain fails until all three agree.
+go = "1.25.11"
+
+# Not scoped to the tasks: the Builder's session also runs go directly (build,
+# vet, single tests), offline, and needs the same cache. The cost is that a
+# shell with mise activated in this directory gets these two settings too.
+[env]
+# Never download another toolchain: the Builder's session has no network.
+GOTOOLCHAIN = "local"
+# The Builder runs setup and the session in separate containers that share
+# only ~/.cache, so Go's default module cache (~/go/pkg/mod) would be lost.
+GOMODCACHE = "{{env.HOME}}/.cache/go-mod"
+
+[tasks.setup]
+description = "Download the module dependencies (not `make setup`: no tools, no hooks)"
+run = "go mod download"
+
+[tasks.test]
+description = "Run the tests (no network needed after setup)"
+# Without -race, which needs cgo; `make test` and nightly.yml run with it.
+run = "go test ./..."

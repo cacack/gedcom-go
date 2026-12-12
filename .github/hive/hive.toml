@@ -1,0 +1,46 @@
+# The hive's policy for this repository (read from main only). Every role
+# but the Planner reads it; an invalid file stops them all, so watch the
+# first run after any edit. See https://github.com/cacack/hive (USAGE.md,
+# "The policy file").
+
+[apps]
+builder = "cacack-hive-builder"
+inspector = "cacack-hive-inspector"
+judge = "cacack-hive-judge"
+
+[builder]
+# Beyond hive's floor, which already covers .github/ and mise.toml.
+# Dependencies, the coverage and lint floors, and what CI and the git hooks
+# execute (Makefile, scripts/) stay with people: the Builder may not redefine
+# what passing means. Each path here is also in human_merge_paths below: add
+# a new one to both.
+protected_paths = [
+  "go.mod",
+  "go.sum",
+  "mise.lock",
+  "Makefile",
+  "scripts/",
+  ".testcoverage.yml",
+  "codecov.yml",
+  ".golangci.yml",
+]
+
+[merge]
+# Automatic merges are off: a merge ruling waits for a person.
+ordinary = "human"
+# Only a person merges these: dependencies, the build and hook scripts, the
+# quality floors, governance, and the vendored spec tables the generators
+# read.
+human_merge_paths = [
+  "go.mod",
+  "go.sum",
+  "mise.lock",
+  "Makefile",
+  "scripts/",
+  ".testcoverage.yml",
+  "codecov.yml",
+  ".golangci.yml",
+  "CONSTITUTION.md",
+  "docs/governance/",
+  "testdata/spec/",
+]
