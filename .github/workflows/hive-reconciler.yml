@@ -22,7 +22,7 @@ permissions: {}
 
 jobs:
   reconciler:
-    uses: cacack/hive/.github/workflows/reconciler.yml@f992a00c4dc87e4e9cb4e9a05706f895be167329 # v0.2.3
+    uses: cacack/hive/.github/workflows/reconciler.yml@a48a14bf205aadb92ca4679f2a4bd2d31538fd7d # v0.5.4
     permissions:
       contents: read
       issues: write
