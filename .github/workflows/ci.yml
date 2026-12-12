@@ -162,6 +162,47 @@ jobs:
     - name: Check module path matches the next release's major
       run: ./scripts/check-module-path.sh
 
+  # The hive Builder builds and tests with mise.toml's tasks, which it can
+  # never change. Running them here shows the two tasks still work on a clean
+  # runner. It is a subset of the checks above: no coverage floor, no lint.
+  mise-tasks:
+    name: Mise Tasks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - name: Harden Runner
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      with:
+        egress-policy: audit
+
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    # Read from hive at the commit hive-builder.yml pins, not copied here, so
+    # a hive bump moves this job's mise with the Builder's.
+    - name: Find the Builder's mise version
+      id: mise
+      run: |
+        sha=$(sed -n 's|.*uses: cacack/hive/.github/workflows/builder.yml@\([0-9a-f]\{40\}\).*|\1|p' .github/workflows/hive-builder.yml)
+        version=$(curl -sSfL "https://raw.githubusercontent.com/cacack/hive/$sha/.github/workflows/builder.yml" \
+          | sed -n 's/^  MISE_VERSION: *//p')
+        if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::no MISE_VERSION in hive's builder.yml at '$sha' (got '$version')"
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Install mise and the pinned tools
+      uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      with:
+        version: ${{ steps.mise.outputs.version }}
+
+    - name: Run the setup task
+      run: mise run setup
+
+    - name: Run the test task
+      run: mise run test
+
   # Dependency review - blocks PRs introducing vulnerable dependencies
   dependency-review:
     name: Dependency Review
@@ -454,7 +495,7 @@ jobs:
     name: CI Success
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [coverage, lint, format, dependency-review, security, build-examples, api-compatibility, pr-title, commit-type]
+    needs: [coverage, lint, format, mise-tasks, dependency-review, security, build-examples, api-compatibility, pr-title, commit-type]
     if: always()
     steps:
       - name: Harden Runner

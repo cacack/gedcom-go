@@ -83,6 +83,25 @@ func TestWorkflowsNameNoGoVersion(t *testing.T) {
 	}
 }
 
+// mise.toml is the one place a Go release is written out: the hive Builder
+// installs it with no network afterwards, so it cannot follow go.mod by
+// itself. GOTOOLCHAIN=local there means a stale pin is used silently, and
+// neither Dependabot nor the Builder can change mise.toml or mise.lock.
+func TestMiseGoIsGoModToolchain(t *testing.T) {
+	m := regexp.MustCompile(`(?m)^toolchain go(1\.\d+\.\d+)$`).FindStringSubmatch(readFile(t, "go.mod"))
+	if m == nil {
+		t.Fatal("go.mod has no `toolchain go1.N.P` line")
+	}
+	want := m[1]
+
+	if !strings.Contains(readFile(t, "mise.toml"), "\ngo = \""+want+"\"\n") {
+		t.Errorf("mise.toml does not pin go = %q, go.mod's toolchain; set it and run `mise lock`", want)
+	}
+	if !strings.Contains(readFile(t, "mise.lock"), "[[tools.go]]\nversion = \""+want+"\"\n") {
+		t.Errorf("mise.lock does not lock go %s, go.mod's toolchain; run `mise lock`", want)
+	}
+}
+
 // The Dependabot rule that holds golang.org/x/text below v0.42.0 exists only
 // because that release needs Go 1.26. Raising the floor to 1.26 ends its
 // reason, and this fails until the rule is removed with it.

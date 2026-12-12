@@ -1,0 +1,43 @@
+name: Hive Builder
+
+# Turns an issue a maintainer marks `ready` into a pull request, and reworks
+# it when a review adds `rework`. The AI runs in a container with no GitHub
+# credentials; a scripted job checks the patch before the Builder App pushes.
+# See https://github.com/cacack/hive
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number to build
+        type: number
+        required: true
+
+permissions: {}
+
+jobs:
+  builder:
+    # ready starts a build; rework (a maintainer, the Inspector or the Judge) a rework.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(fromJSON('["ready", "rework"]'), github.event.label.name)
+    uses: cacack/hive/.github/workflows/builder.yml@a48a14bf205aadb92ca4679f2a4bd2d31538fd7d # v0.5.4
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      id-token: write
+    with:
+      issue-number: ${{ fromJSON(github.event.issue.number || inputs.issue) }}
+      anthropic-organization-id: 1ad87528-1f7c-4f9c-bf30-7f02422df021
+      anthropic-federation-rule-id: fdrl_01R9AKTGnFJQn72FPYWxbDt8
+      anthropic-service-account-id: svac_01ADe242CbdQh5ReeoKruKJA
+      anthropic-workspace-id: wrkspc_01A9j6yLVqFZQREwhgaYEWqy
+    # These exist only in the main-only hive-builder environment. A reusable
+    # workflow gets environment secrets only when the caller passes them by
+    # name; hive's act job, which names that environment, receives them.
+    secrets:
+      BUILDER_APP_ID: ${{ secrets.BUILDER_APP_ID }}
+      BUILDER_PRIVATE_KEY: ${{ secrets.BUILDER_PRIVATE_KEY }}

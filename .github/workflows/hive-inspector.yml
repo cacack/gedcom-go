@@ -1,0 +1,46 @@
+name: Hive Inspector
+
+# Reviews each Builder pull request independently, read-only and on a
+# different model. Posts the review as the Inspector App, asks the Builder
+# for a rework on serious findings, and marks human-merge paths.
+# See https://github.com/cacack/hive
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue whose Builder pull request to review
+        type: number
+        required: false
+      pr:
+        # Refused at the gate until hive.toml sets review.human_prs = true.
+        description: Or a pull request with no hive issue to review (off in hive.toml)
+        type: number
+        required: false
+
+permissions: {}
+
+jobs:
+  inspector:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'in-review'
+    uses: cacack/hive/.github/workflows/inspector.yml@a48a14bf205aadb92ca4679f2a4bd2d31538fd7d # v0.5.4
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      id-token: write
+    with:
+      # Exactly one of the two is set; the other is 0.
+      issue-number: ${{ fromJSON(github.event.issue.number || inputs.issue || '0') }}
+      pr-number: ${{ fromJSON(inputs.pr || '0') }}
+      anthropic-organization-id: 1ad87528-1f7c-4f9c-bf30-7f02422df021
+      anthropic-federation-rule-id: fdrl_01R9AKTGnFJQn72FPYWxbDt8
+      anthropic-service-account-id: svac_01ADe242CbdQh5ReeoKruKJA
+      anthropic-workspace-id: wrkspc_01A9j6yLVqFZQREwhgaYEWqy
+    # These exist only in the main-only hive-inspector environment; a reusable
+    # workflow gets environment secrets only when the caller passes them.
+    secrets:
+      INSPECTOR_APP_ID: ${{ secrets.INSPECTOR_APP_ID }}
+      INSPECTOR_PRIVATE_KEY: ${{ secrets.INSPECTOR_PRIVATE_KEY }}
