@@ -78,9 +78,10 @@ make test            # Verify tests pass
 ```
 
 **The mise tasks.** `mise.toml` defines two tasks, `mise run setup` and
-`mise run test`. They are run by the hive Builder and by CI's "Mise Tasks"
-job, which work in an environment with no `make`. Contributors use
-`make setup` and `make test`; the Makefile remains the entry point for people.
+`mise run test`. They are run by the hive Builder, whose container has no
+`make`, and by CI's "Mise Tasks" job, which runs the same two tasks to check
+that they still work. Contributors use `make setup` and `make test`; the
+Makefile remains the entry point for people.
 The mise tasks differ in two ways:
 
 - `mise run test` runs without the race detector, which `make test` uses.
