@@ -24,6 +24,10 @@ protected_paths = [
   "codecov.yml",
   ".golangci.yml",
 ]
+# Hosts setup may reach beyond hive's fixed ones: Go's toolchain download
+# (mise install) and the module proxy and checksum database (go mod
+# download). The session itself still reaches only the Claude API.
+setup_hosts = ["dl.google.com", "proxy.golang.org", "sum.golang.org"]
 
 [merge]
 # Automatic merges are off: a merge ruling waits for a person.
