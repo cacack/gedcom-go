@@ -14,6 +14,10 @@ on:
         description: Issue number to build
         type: number
         required: true
+      review:
+        description: Set by the review relay
+        type: string
+        required: false
 
 permissions: {}
 
@@ -23,7 +27,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       contains(fromJSON('["ready", "rework"]'), github.event.label.name)
-    uses: cacack/hive/.github/workflows/builder.yml@970625c3f16cf39bbba7daadd6344336e1462064 # v0.5.6
+    uses: cacack/hive/.github/workflows/builder.yml@128cb6a0758c6245d15b40959d7e08ad393971e5 # v0.5.14
     permissions:
       contents: read
       issues: write
@@ -31,6 +35,7 @@ jobs:
       id-token: write
     with:
       issue-number: ${{ fromJSON(github.event.issue.number || inputs.issue) }}
+      review-url: ${{ inputs.review || '' }}
       anthropic-organization-id: 1ad87528-1f7c-4f9c-bf30-7f02422df021
       anthropic-federation-rule-id: fdrl_01R9AKTGnFJQn72FPYWxbDt8
       anthropic-service-account-id: svac_01ADe242CbdQh5ReeoKruKJA
