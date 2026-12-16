@@ -28,6 +28,9 @@ protected_paths = [
 # (mise install) and the module proxy and checksum database (go mod
 # download). The session itself still reaches only the Claude API.
 setup_hosts = ["dl.google.com", "proxy.golang.org", "sum.golang.org"]
+# PR titles must not use conventional-commit format (CLAUDE.md): strip any
+# prefix the Builder leaves in.
+pr_title = "plain"
 
 [merge]
 # Automatic merges are off: a merge ruling waits for a person.

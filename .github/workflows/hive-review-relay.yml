@@ -1,0 +1,24 @@
+name: Hive Review Relay
+
+# Turns a maintainer's "Request changes" review on a Builder pull request
+# into its issue's `rework` state and dispatches the Builder. No AI, no App
+# token, GITHUB_TOKEN only.
+# See https://github.com/cacack/hive
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+jobs:
+  relay:
+    if: github.event.review.state == 'changes_requested' && startsWith(github.event.pull_request.head.ref, 'hive/issue-')
+    uses: cacack/hive/.github/workflows/review-relay.yml@128cb6a0758c6245d15b40959d7e08ad393971e5 # v0.5.14
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      actions: write
+    with:
+      builder-workflow: hive-builder.yml
