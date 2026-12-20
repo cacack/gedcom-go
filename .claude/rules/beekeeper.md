@@ -1,0 +1,1 @@
+In this repository, a question about what to work on next, the hive's status, or what to mark `ready` goes to the `beekeeper` skill, not a general what's-next or todo skill. The backlog here is the hive's labels, and the beekeeper reads them.

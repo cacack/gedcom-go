@@ -1,0 +1,14 @@
+{
+  "enabledPlugins": {
+    "beekeeper@hive": true
+  },
+  "extraKnownMarketplaces": {
+    "hive": {
+      "source": {
+        "source": "github",
+        "repo": "cacack/hive",
+        "ref": "v0.5.17"
+      }
+    }
+  }
+}
