@@ -78,7 +78,7 @@ between the typical and worst cases;
 
 | Dimension | Limited only by | Measured cost |
 |-----------|-----------------|---------------|
-| File size and record count, batch | Your input limit | `Decode`: peak about 18× the input and 15× retained for typical records (98 MB → 1.8 GB peak). Worst case, short lines: about 35× peak (20 MB of 4-byte lines → 696 MB). |
+| File size and record count, batch | Your input limit | `Decode`: peak about 18× the input and 15× retained for typical records (98 MB → 1.8 GB peak). Worst case, short lines: about 35× peak (20 MB of 4-byte lines → 696 MB). A file of 16-byte lines (people with events and family links) retained 28× and allocated 44× over one call (4.4 MB → 124 MB retained); `BenchmarkDecodeMemory` reports both, and the [1139 record](../archive/decode-memory-1139.md) has the heap profile. |
 | Lines in one record | Your input limit | Streaming APIs hold one whole record, and one record can be the whole file. `parser.Records` peaked at 11× the record's size for a 2 M-line record (18 MB → 206 MB), and 20× for 4-byte lines; adding `DecodeRecord` raised those to 35× and 45×. |
 | `CONC`/`CONT` chain length | Your input limit | Each line is under 1 MiB, but a chain has no length limit, and its joined value is held next to its raw lines. `Decode` of one note with 2 M `CONC` lines: 36 MB → 453 MB peak, 214 MB retained. |
 | Name and value length | `MaxLineBytes`, or a `CONC` chain | Duplicate detection compares only `MaxNameRunes`; nothing else shortens them. |

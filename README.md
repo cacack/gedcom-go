@@ -578,6 +578,8 @@ go vet ./...
 The library is designed for high performance with efficient memory usage. See
 [docs/guides/performance.md](docs/guides/performance.md) for measured benchmarks and the
 environment they were run on — run `make bench` to reproduce figures on your own hardware.
+For the memory to expect per megabyte of input, see the table in
+[docs/guides/untrusted-input.md](docs/guides/untrusted-input.md#unbounded-dimensions).
 
 ### Benchmarking
 
