@@ -195,7 +195,7 @@ jobs:
         output-file: govulncheck-results.sarif
 
     - name: Upload govulncheck results
-      uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
       if: success() || failure()
       with:
         sarif_file: govulncheck-results.sarif
@@ -207,7 +207,7 @@ jobs:
         args: '-no-fail -fmt sarif -out gosec-results.sarif ./...'
 
     - name: Upload gosec results
-      uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
       if: success() || failure()
       with:
         sarif_file: gosec-results.sarif
@@ -224,7 +224,7 @@ jobs:
         severity: 'CRITICAL,HIGH,MEDIUM'
 
     - name: Upload Trivy results
-      uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
       if: (success() || failure()) && hashFiles('trivy-results.sarif') != ''
       with:
         sarif_file: trivy-results.sarif
