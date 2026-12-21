@@ -65,8 +65,8 @@ Two things stay with the caller:
 - **Decode memory.** `Reader.Decode` passes `gedcom.ged` to the ordinary
   decoder, so the dataset costs what any decode costs. Set `MaxDocumentBytes`
   by the rule in [Sizing `io.LimitReader`](#sizing-iolimitreader): for a memory
-  budget *M*, *M* / 40. The 256 MiB default is a ceiling against decompression
-  bombs, not a memory budget; by that rule it allows for about 10 GiB.
+  budget *M*, *M* / 225. The 256 MiB default is a ceiling against decompression
+  bombs, not a memory budget; by that rule it allows for about 56 GiB.
 
 ## Unbounded Dimensions
 
@@ -74,15 +74,20 @@ Each of these grows with the input. The costs were measured on synthetic
 files with Go 1.27 on arm64: peak is the highest in-use heap sampled during
 the call, retained is the heap still held after it returns. Real exports fall
 between the typical and worst cases;
-[performance](performance.md) has benchmarks on real files.
+[performance](performance.md) has benchmarks on real files. The worst-case
+figures for `Decode`, `DecodeRecord`, the parser and the index were measured
+again on 2026-12-21 with Go 1.25, and two tests in
+`decoder/memory_claims_test.go` hold the decoder to the retained ones: a
+change that makes a typed value larger fails them until the figures and the
+rule below are raised.
 
 | Dimension | Limited only by | Measured cost |
 |-----------|-----------------|---------------|
-| File size and record count, batch | Your input limit | `Decode`: peak about 18× the input and 15× retained for typical records (98 MB → 1.8 GB peak). Worst case, short lines: about 35× peak (20 MB of 4-byte lines → 696 MB). A file of 16-byte lines (people with events and family links) retained 28× and allocated 44× over one call (4.4 MB → 124 MB retained); `BenchmarkDecodeMemory` reports both, and the [1139 record](../archive/decode-memory-1139.md) has the heap profile. |
-| Lines in one record | Your input limit | Streaming APIs hold one whole record, and one record can be the whole file. `parser.Records` peaked at 11× the record's size for a 2 M-line record (18 MB → 206 MB), and 20× for 4-byte lines; adding `DecodeRecord` raised those to 35× and 45×. |
+| File size and record count, batch | Your input limit | `Decode`: peak about 18× the input and 15× retained for typical records (98 MB → 1.8 GB peak). Worst case, a short line that becomes a typed value: 20 MB of `1 CHR` lines in one individual, each an event, peaked at 197× and retained 183× (3.9 GB peak). One-line attributes reached 176×, bare `0 FAM` records 135×, and bare `0 INDI` records and `1 NAME` lines about 116×. Short lines the decoder has no type for cost far less: 20 MB of 4-byte lines peaked at about 44×. A file of 16-byte lines (people with events and family links) retained 28× and allocated 44× over one call (4.4 MB → 124 MB retained); `BenchmarkDecodeMemory` reports both, and the [1139 record](../archive/decode-memory-1139.md) has the heap profile. |
+| Lines in one record | Your input limit | Streaming APIs hold one whole record, and one record can be the whole file. `parser.Records` peaked at 11× the record's size for a 2 M-line record (18 MB → 206 MB), and 25× for 4-byte lines; adding `DecodeRecord` raised those to 35× and 55×, and one record of `1 CHR` lines to 199× (20 MB → 4.0 GB), with 195× still held by the raw record and its typed form. |
 | `CONC`/`CONT` chain length | Your input limit | Each line is under 1 MiB, but a chain has no length limit, and its joined value is held next to its raw lines. `Decode` of one note with 2 M `CONC` lines: 36 MB → 453 MB peak, 214 MB retained. |
 | Name and value length | `MaxLineBytes`, or a `CONC` chain | Duplicate detection compares only `MaxNameRunes`; nothing else shortens them. |
-| `LazyParser` index entries | Your input limit | About 170 bytes per record with an XRef. 2 M minimal records (27 MB) → 466 MB peak, 333 MB retained. Records without an XRef are not indexed. |
+| `LazyParser` index entries | Your input limit | About 170 bytes per record with an XRef. 2 M minimal records (27 MB) → 466 MB peak, 333 MB retained. Records without an XRef are not indexed. Building the index over one 20 MB record of 4-byte lines peaked at 39×, none of it retained. |
 | Parse errors for XRefs containing a space, held while decoding | Your input limit | Held past `MaxDiagnostics` until decoding ends, as the parser keeps their lines; the returned `Diagnostics` are still capped at `MaxDiagnostics+1`. |
 
 Validation, conversion, encoding and merging work on a decoded `Document`, so
@@ -126,12 +131,12 @@ differs by API because what is held differs:
 
 | API | Holds | Worst case measured | Input limit for a memory budget *M* |
 |-----|-------|---------------------|-------------------------------------|
-| `decoder.Decode`, `DecodeWithOptions`, `DecodeWithDiagnostics` | The whole document | 35× | *M* / 40 |
-| `decoder.DecodeRecords`, `DecodeHeader` | The whole fragment's records or header, and, when the target document's encoding is single-byte (ANSEL, a code page), the fragment's bytes as read | As `Decode`, plus 1× for those bytes | *M* / 40 |
-| `parser.Parse`, `ParseWithOptions` | Every line | 19× | *M* / 25 |
-| `parser.Records`, `RecordIterator`, `RecordsWithOffset`, `LazyParser.FindRecord` | One record at a time | 20× | *M* / 25 |
-| The same, each record passed to `decoder.DecodeRecord` | One record and its typed form | 45× | *M* / 50 |
-| `parser.LazyParser.BuildIndex` | One index entry per record with an XRef | 17× | *M* / 20 |
+| `decoder.Decode`, `DecodeWithOptions`, `DecodeWithDiagnostics` | The whole document | 200× peak, 185× retained | *M* / 225 |
+| `decoder.DecodeRecords`, `DecodeHeader` | The whole fragment's records or header, and, when the target document's encoding is single-byte (ANSEL, a code page), the fragment's bytes as read | As `Decode`, plus 1× for those bytes | *M* / 225 |
+| `parser.Parse`, `ParseWithOptions` | Every line | 25× | *M* / 30 |
+| `parser.Records`, `RecordIterator`, `RecordsWithOffset`, `LazyParser.FindRecord` | One record at a time | 25× | *M* / 30 |
+| The same, each record passed to `decoder.DecodeRecord` | One record and its typed form | 200× peak, 195× retained | *M* / 225 |
+| `parser.LazyParser.BuildIndex` | One index entry per record with an XRef | 39× | *M* / 45 |
 
 The streaming rows need a limit as strict as the batch ones. They hold one
 record at a time, but nothing stops one record being the whole input, so only
@@ -142,7 +147,7 @@ against 443 MB through `Decode`.
 
 ```go
 const budget = 512 << 20 // 512 MiB per request
-const limit = budget / 40
+const limit = budget / 225
 
 lr := &io.LimitedReader{R: upload, N: limit + 1}
 doc, err := decoder.DecodeWithOptions(lr, opts)
