@@ -3,9 +3,13 @@ package validator
 import (
 	"fmt"
 	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/cacack/gedcom-go/v3/decoder"
 )
@@ -126,13 +130,14 @@ func TestStreamingValidator_CrossRecordChecksOffByDefault(t *testing.T) {
 	for _, r := range doc.Records {
 		sv.ValidateRecord(r)
 	}
-	if len(sv.summaries) != 0 {
-		t.Errorf("option off kept %d summaries", len(sv.summaries))
+	if sv.cross.order.len() != 0 {
+		t.Errorf("option off kept %d summaries", sv.cross.order.len())
 	}
 }
 
-// TestStreamingValidator_CrossRecordChecksKeepNoRecord checks a summary holds
-// no pointer to the decoded record it came from, and that Reset drops them.
+// TestStreamingValidator_CrossRecordChecksKeepNoRecord checks the summaries
+// share no date with the decoded records they came from, and that Reset
+// drops them.
 func TestStreamingValidator_CrossRecordChecksKeepNoRecord(t *testing.T) {
 	t.Parallel()
 	doc, err := decoder.Decode(strings.NewReader(linksFile(true)))
@@ -142,71 +147,217 @@ func TestStreamingValidator_CrossRecordChecksKeepNoRecord(t *testing.T) {
 	sv := NewStreamingValidator(StreamingOptions{CrossRecordChecks: true})
 	for _, r := range doc.Records {
 		sv.ValidateRecord(r)
-		sum := sv.summaries[len(sv.summaries)-1]
-		if sum.Entity == r.Entity {
-			t.Fatalf("%s: summary is the decoded entity", r.XRef)
+	}
+	if got := sv.cross.order.len(); got != 18 {
+		t.Fatalf("kept %d summaries, want 18", got)
+	}
+	for _, ind := range doc.Individuals() {
+		for _, sum := range []*personSum{sv.cross.people.at(0), sv.cross.people.at(3)} {
+			if sum.birth != nil && sum.birth == ind.BirthDate() {
+				t.Fatalf("%s: summary shares the decoded birth date", ind.XRef)
+			}
 		}
 	}
-	if len(sv.summaries) != 18 {
-		t.Fatalf("kept %d summaries, want 18", len(sv.summaries))
-	}
 	sv.Reset()
-	if len(sv.summaries) != 0 {
+	if sv.cross.order.len() != 0 {
 		t.Error("Reset kept summaries")
 	}
 }
 
-// TestStreamingValidator_CrossRecordMemory reports the heap each summary
-// holds, the figure docs/guides/untrusted-input.md states, and fails if it
-// grows well past it.
-func TestStreamingValidator_CrossRecordMemory(t *testing.T) {
-	if testing.Short() || raceDetectorEnabled {
-		t.Skip("heap measurement is not meaningful in -short mode or under the race detector")
+// TestStreamingValidator_CrossRecordChecksDuplicateXRef checks a reused XRef
+// reads as ValidateAll reads it: the first record of the XRef is the one
+// links resolve to, whatever its kind.
+func TestStreamingValidator_CrossRecordChecksDuplicateXRef(t *testing.T) {
+	t.Parallel()
+	for name, body := range map[string]string{
+		"source then person":             "0 @I1@ INDI\n1 FAMC @S1@\n0 @S1@ SOUR\n1 TITL t\n0 @S1@ FAM\n1 CHIL @I1@\n",
+		"person then person":             "0 @I1@ INDI\n1 BIRT\n2 DATE 1900\n1 FAMS @F1@\n0 @F1@ FAM\n1 HUSB @I1@\n0 @I1@ INDI\n1 FAMS @F1@\n1 BIRT\n2 DATE 1800\n",
+		"family then person":             "0 @F1@ FAM\n1 CHIL @I1@\n0 @F1@ INDI\n1 FAMC @F1@\n",
+		"child and spouse of one family": "0 @I1@ INDI\n1 BIRT\n2 DATE 1900\n1 FAMC @F1@\n1 FAMS @F1@\n0 @I2@ INDI\n1 BIRT\n2 DATE 1905\n1 FAMC @F1@\n0 @F1@ FAM\n1 HUSB @I1@\n1 CHIL @I1@\n1 CHIL @I2@\n",
+	} {
+		text := "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n" + body + "0 TRLR\n"
+		doc, err := decoder.Decode(strings.NewReader(text))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		batch := linkKeys(NewWithOptions(&ValidateOptions{Strictness: StrictnessStrict, SkipDuplicateDetection: true}).ValidateAll(doc), crossRecordCodes)
+		streamed, ok := streamIssues(strings.NewReader(text), true)
+		if !ok {
+			t.Fatalf("%s: stream failed", name)
+		}
+		if name == "child and spouse of one family" && len(batch) == 0 {
+			t.Errorf("%s: ValidateAll reports nothing, so the case tests nothing", name)
+		}
+		if got := linkKeys(streamed, crossRecordCodes); strings.Join(got, "\n") != strings.Join(batch, "\n") {
+			t.Errorf("%s: streaming %v, ValidateAll %v", name, got, batch)
+		}
 	}
-	const n = 20000
+}
+
+// TestStreamingValidator_CrossRecordChecksLargeFamily checks one family of
+// many children, each with a FAMS to it that the family does not return,
+// finishes in time: the checks read a family's children only for its spouses.
+func TestStreamingValidator_CrossRecordChecksLargeFamily(t *testing.T) {
+	t.Parallel()
+	const kids = 20000
+	var b strings.Builder
+	b.WriteString("0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n0 @I0@ INDI\n1 SEX M\n1 BIRT\n2 DATE 1800\n1 FAMS @F@\n0 @F@ FAM\n1 HUSB @I0@\n")
+	for i := 1; i <= kids; i++ {
+		fmt.Fprintf(&b, "1 CHIL @I%d@\n", i)
+	}
+	for i := 1; i <= kids; i++ {
+		fmt.Fprintf(&b, "0 @I%d@ INDI\n1 BIRT\n2 DATE 1830\n1 FAMC @F@\n1 FAMS @F@\n", i)
+	}
+	b.WriteString("0 TRLR\n")
+	issues, ok := streamIssues(strings.NewReader(b.String()), true)
+	if !ok {
+		t.Fatal("stream failed")
+	}
+	if got := linkKeys(issues, crossRecordCodes); len(got) != kids {
+		t.Errorf("reported %d findings, want one stray FAMS each (%d)", len(got), kids)
+	}
+}
+
+// crossMemoryFile returns n people in n families: each person has a birth,
+// a death, a FAMC and a FAMS, each family two partners, two children and a
+// marriage.
+func crossMemoryFile(n int) string {
 	var b strings.Builder
 	b.WriteString("0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n")
 	for i := 0; i < n; i++ {
-		fmt.Fprintf(&b, "0 @I%d@ INDI\n1 NAME A /B/\n1 SEX M\n1 BIRT\n2 DATE 1 JAN 1800\n1 DEAT\n2 DATE 1 JAN 1870\n1 FAMC @FC%d@\n1 FAMS @F%d@\n", i, i, i)
+		fmt.Fprintf(&b, "0 @I%d@ INDI\n1 NAME A /B/\n1 SEX M\n1 BIRT\n2 DATE 1 JAN 1800\n1 DEAT\n2 DATE 1 JAN 1870\n1 FAMC @F%d@\n1 FAMS @F%d@\n", i, (i+n-1)%n, i)
 	}
 	for i := 0; i < n; i++ {
 		fmt.Fprintf(&b, "0 @F%d@ FAM\n1 HUSB @I%d@\n1 WIFE @I%d@\n1 CHIL @I%d@\n1 CHIL @I%d@\n1 MARR\n2 DATE 1 JAN 1820\n", i, i, (i+1)%n, (i+2)%n, (i+3)%n)
 	}
-	doc, err := decoder.Decode(strings.NewReader(b.String()))
+	return b.String()
+}
+
+// liveHeap returns the heap in use after a full collection.
+func liveHeap() int64 {
+	for range 4 {
+		runtime.GC()
+	}
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return int64(m.HeapAlloc) // #nosec G115 -- a heap size fits int64
+}
+
+// retainedPerRecord streams the records of text of one kind through a
+// validator, decoding each from its own text and dropping it, as a streaming
+// caller does, and returns the heap the validator's summaries hold per
+// record: the heap with them less the heap after they are dropped, so the
+// XRef table the validator keeps either way is not counted.
+func retainedPerRecord(t *testing.T, text, kind string) (perRecord int64) {
+	t.Helper()
+	var records []string
+	for _, chunk := range strings.Split(text, "\n0 ")[1:] {
+		if strings.Contains(strings.SplitN(chunk, "\n", 2)[0], " "+kind) {
+			records = append(records, "0 "+chunk)
+		}
+	}
+	sv := NewStreamingValidator(StreamingOptions{CrossRecordChecks: true})
+	for _, r := range records {
+		doc, err := decoder.Decode(strings.NewReader("0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n" + strings.TrimSuffix(r, "\n") + "\n0 TRLR\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, rec := range doc.Records {
+			if string(rec.Type) == kind {
+				sv.ValidateRecord(rec)
+			}
+		}
+	}
+	with := liveHeap()
+	sv.cross = crossRecordState{}
+	without := liveHeap()
+	runtime.KeepAlive(sv)
+	return (with - without) / int64(len(records))
+}
+
+// TestStreamingValidator_CrossRecordMemory reports the heap each summary
+// holds, the figures docs/guides/untrusted-input.md states, and fails if they
+// grow past them.
+func TestStreamingValidator_CrossRecordMemory(t *testing.T) {
+	if testing.Short() || raceDetectorEnabled {
+		t.Skip("heap measurement is not meaningful in -short mode or under the race detector")
+	}
+	text := crossMemoryFile(20000)
+	ind := retainedPerRecord(t, text, "INDI")
+	fam := retainedPerRecord(t, text, "FAM")
+	t.Logf("%d bytes retained per individual, %d per family", ind, fam)
+	if ind > 600 || fam > 400 {
+		t.Errorf("summaries grew: %d bytes per individual, %d per family; update the guide", ind, fam)
+	}
+}
+
+// TestStreamingValidator_CrossRecordFinalizeMemory reports how far Finalize
+// raises the heap above the summaries, per individual, the figure
+// docs/guides/untrusted-input.md states.
+func TestStreamingValidator_CrossRecordFinalizeMemory(t *testing.T) {
+	if testing.Short() || raceDetectorEnabled {
+		t.Skip("heap measurement is not meaningful in -short mode or under the race detector")
+	}
+	const n = 100000 // enough that fixed costs, such as the first blocks, vanish per individual
+	sv := NewStreamingValidator(StreamingOptions{CrossRecordChecks: true})
+	doc, err := decoder.Decode(strings.NewReader(crossCleanFile(n)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	heap := func() uint64 {
-		runtime.GC()
-		runtime.GC()
-		var m runtime.MemStats
-		runtime.ReadMemStats(&m)
-		return m.HeapAlloc
+	for _, r := range doc.Records {
+		sv.ValidateRecord(r)
 	}
-	var indSum, famSum uint64
-	for _, kind := range []string{"INDI", "FAM"} {
-		sv := NewStreamingValidator(StreamingOptions{CrossRecordChecks: true})
-		before := heap()
-		count := 0
-		for _, r := range doc.Records {
-			if string(r.Type) == kind {
-				sv.ValidateRecord(r)
-				count++
+	doc = nil
+	base := liveHeap()
+
+	// Collect often and read what each collection found live, so garbage a busy
+	// machine is slow to collect does not count.
+	old := debug.SetGCPercent(5)
+	defer debug.SetGCPercent(old)
+	var peak atomic.Int64
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+			metrics.Read(live)
+			if h := int64(live[0].Value.Uint64()); h > peak.Load() { // #nosec G115 -- a heap size fits int64
+				peak.Store(h)
+			}
+			select {
+			case <-stop:
+				return
+			case <-time.After(200 * time.Microsecond):
 			}
 		}
-		after := heap()
-		per := (after - before) / uint64(count)
-		t.Logf("%s: %d bytes retained per record", kind, per)
-		if kind == "INDI" {
-			indSum = per
-		} else {
-			famSum = per
-		}
-		runtime.KeepAlive(sv)
+	}()
+	if issues := sv.Finalize(); len(issues) != 0 {
+		t.Errorf("the clean file drew %d findings, first %v", len(issues), issues[0])
 	}
-	// The figures in docs/guides/untrusted-input.md, with headroom for the
-	// xref tracker both runs include.
-	if indSum > 5000 || famSum > 4000 {
-		t.Errorf("summaries grew: %d bytes per individual, %d per family; update the guide", indSum, famSum)
+	close(stop)
+	<-done
+	per := (peak.Load() - base) / n
+	t.Logf("Finalize raised the heap by %d bytes per individual at most", per)
+	if per > 150 {
+		t.Errorf("Finalize raised the heap by %d bytes per individual; update the guide", per)
 	}
+	runtime.KeepAlive(sv)
+}
+
+// crossCleanFile returns n people, as n/2 parents and n/2 children, and n/4
+// families of two parents and two children, with nothing to report, so what
+// Finalize holds is its working memory and not its findings.
+func crossCleanFile(n int) string {
+	var b strings.Builder
+	b.WriteString("0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n")
+	for i := 0; i < n/2; i++ {
+		fmt.Fprintf(&b, "0 @I%d@ INDI\n1 NAME A /B/\n1 SEX M\n1 BIRT\n2 DATE 1 JAN 1800\n1 DEAT\n2 DATE 1 JAN 1870\n1 FAMS @F%d@\n", i, i/2)
+	}
+	for i := n / 2; i < n; i++ {
+		fmt.Fprintf(&b, "0 @I%d@ INDI\n1 NAME A /B/\n1 SEX F\n1 BIRT\n2 DATE 1 JAN 1830\n1 DEAT\n2 DATE 1 JAN 1900\n1 FAMC @F%d@\n", i, (i-n/2)/2)
+	}
+	for f := 0; f < n/4; f++ {
+		fmt.Fprintf(&b, "0 @F%d@ FAM\n1 HUSB @I%d@\n1 WIFE @I%d@\n1 CHIL @I%d@\n1 CHIL @I%d@\n1 MARR\n2 DATE 1 JAN 1825\n", f, 2*f, 2*f+1, n/2+2*f, n/2+2*f+1)
+	}
+	return b.String()
 }

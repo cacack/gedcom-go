@@ -8,7 +8,9 @@
 //
 // Memory usage is proportional to the number of declared XRefs plus the
 // references to XRefs not yet declared, not to the total file size: a
-// reference to a record already seen is checked at once and not kept.
+// reference to a record already seen is checked at once and not kept. With
+// [StreamingOptions.CrossRecordChecks] set it also grows with the number of
+// individuals and families.
 //
 // # Basic Usage
 //
@@ -69,6 +71,9 @@ type StreamingOptions struct {
 	// keeps a summary of every individual and family until Finalize; see
 	// docs/guides/untrusted-input.md for what each costs. No decoded record
 	// is kept.
+	//
+	// A record with no decoded entity (one built from raw lines alone) is not
+	// summarized, so its links and dates take no part, as in ValidateAll.
 	CrossRecordChecks bool
 }
 
@@ -115,9 +120,9 @@ type StreamingValidator struct {
 	// structure tracks the stream's HEAD and TRLR records.
 	structure fileStructure
 
-	// summaries holds a summary of each individual and family, in stream
-	// order, when opts.CrossRecordChecks is set; see summarize.
-	summaries []*gedcom.Record
+	// cross holds a summary of each individual and family, in stream order,
+	// when opts.CrossRecordChecks is set; see keepSummary.
+	cross crossRecordState
 }
 
 // NewStreamingValidator creates a new StreamingValidator with the given options.
@@ -218,18 +223,19 @@ func (sv *StreamingValidator) ValidateRecord(record *gedcom.Record) []Issue {
 
 	// Register this record's XRef as declared. A redefinition is reported
 	// at once, and the first declaration stays registered.
+	firstDecl := false
 	if record.XRef != "" {
 		if firstLine, dup := sv.refs.declare(record.XRef, record.LineNumber, kindOf(record)); dup {
 			issues = append(issues, duplicateXRefIssue(record, firstLine))
+		} else {
+			firstDecl = true
 		}
 	}
 
 	issues = appendRecordDateIssues(issues, sv.opts.Version, record)
 
 	if sv.opts.CrossRecordChecks {
-		if sum := summarize(record); sum != nil {
-			sv.summaries = append(sv.summaries, sum)
-		}
+		sv.keepSummary(record, firstDecl)
 	}
 
 	// The pointer checks walk what ValidateAll walks: the typed pointers
@@ -378,7 +384,7 @@ func (sv *StreamingValidator) Finalize() []Issue {
 func (sv *StreamingValidator) Reset() {
 	sv.refs = newXRefTracker()
 	sv.structure = fileStructure{}
-	sv.summaries = nil
+	sv.cross = crossRecordState{}
 }
 
 // filterByStrictness filters issues based on the configured strictness level.
