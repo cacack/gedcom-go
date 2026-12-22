@@ -891,6 +891,8 @@ func parseExternalID(tags []*gedcom.Tag, exidIdx int, collector *diagnosticColle
 }
 
 // parseSourceCitation extracts a source citation from tags starting at sourIdx.
+//
+//nolint:gocyclo // Child-tag parsing handles many tag types, plus the MaxValues stop
 func parseSourceCitation(tags []*gedcom.Tag, sourIdx, baseLevel int, collector *diagnosticCollector) *gedcom.SourceCitation {
 	collector.count()
 	cite := &gedcom.SourceCitation{}
@@ -1457,6 +1459,8 @@ func parseEventFamilyLink(event *gedcom.Event, tags []*gedcom.Tag, famcIdx int, 
 // alone, so neither overwrites the other. ADDR's extension subtags, with their
 // subordinates, are returned apart at levels relative to ADDR, for the owner's
 // AddressTags: Address stays comparable (#1081).
+//
+//nolint:gocyclo // Child-tag parsing handles many tag types, plus the MaxValues stop
 func parseEventAddress(tags []*gedcom.Tag, addrIdx, baseLevel int, collector *diagnosticCollector) (*gedcom.Address, []*gedcom.Tag) {
 	// A payload already folded into one value (Tags rewritten by the
 	// converter, #772) drops its leading empty lines, as the CONT case below
@@ -1516,6 +1520,8 @@ func parseEventAddress(tags []*gedcom.Tag, addrIdx, baseLevel int, collector *di
 }
 
 // parsePlaceDetail extracts a place structure with optional coordinates from tags starting at placIdx.
+//
+//nolint:gocyclo // Child-tag parsing handles many tag types, plus the MaxValues stop
 func parsePlaceDetail(tags []*gedcom.Tag, placIdx, baseLevel int, collector *diagnosticCollector) *gedcom.PlaceDetail {
 	place := &gedcom.PlaceDetail{
 		Name: collector.textAt(tags, placIdx),
@@ -2974,6 +2980,8 @@ func parseMediaTranslation(tags []*gedcom.Tag, tranIdx, baseLevel int, collector
 // read as on the OBJE record (#733). 5.5.1 writes FORM under FILE; 5.5 writes
 // it beside FILE, and that FORM fills the Form of each file that has none (or,
 // with no FILE, of a file with no FileRef).
+//
+//nolint:gocyclo // Child-tag parsing handles many tag types, plus the MaxValues stop
 func parseMediaLink(tags []*gedcom.Tag, objeIdx, baseLevel int, collector *diagnosticCollector) *gedcom.MediaLink {
 	link := &gedcom.MediaLink{
 		MediaXRef: tagToken(tags[objeIdx].Value),
