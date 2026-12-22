@@ -2,6 +2,7 @@ package decoder
 
 import (
 	"context"
+	"errors"
 
 	"github.com/cacack/gedcom-go/v3/charset"
 )
@@ -135,6 +136,26 @@ type DecodeOptions struct {
 	// decoded: for a source that is not UTF-8 it is the UTF-8 the encoder
 	// writes, not the original bytes.
 	PreserveLayout bool
+
+	// MaxValues stops a decode once it has built more than this many typed
+	// values, and returns an error wrapping [ErrTooManyValues] with no
+	// document, in strict and lenient mode alike. Zero means no limit. A
+	// negative value is treated as zero.
+	//
+	// It counts the typed structs built from lines: each record, event,
+	// attribute, personal name, family link, source citation, association
+	// and LDS ordinance. It does not count notes, media links, addresses or
+	// other values inside those. A file of short lines each of which becomes
+	// a typed value ("1 CHR", "1 SSN", "0 FAM") costs the most memory per
+	// input byte; this bound lets an operator set the input limit for
+	// ordinary files and reject hostile ones. See docs/guides/untrusted-input.md.
+	//
+	// The count is per call for [Decode], [DecodeWithOptions],
+	// [DecodeWithDiagnostics] and [DecodeRecords], and per record for
+	// [DecodeRecord], so a streaming caller holds one record at a time. The
+	// decode stops building as soon as it passes the limit: every loop over a
+	// record's or value's child lines checks it, so one record cannot build more.
+	MaxValues int
 }
 
 // DefaultMaxDiagnostics is the number of diagnostics a lenient decode reports
@@ -171,3 +192,8 @@ func DefaultOptions() *DecodeOptions {
 		StrictMode: false,
 	}
 }
+
+// ErrTooManyValues is wrapped by the error a decode returns when it builds
+// more typed values than [DecodeOptions.MaxValues] allows. Match it with
+// errors.Is.
+var ErrTooManyValues = errors.New("too many typed values")

@@ -295,6 +295,7 @@ func decode(r io.Reader, opts *DecodeOptions, collect bool, target *gedcom.Docum
 		textVersion: detectedVersion,
 		discard:     opts.StrictMode || !collect,
 		budget:      budget,
+		maxValues:   opts.MaxValues,
 	}
 
 	// Lenient mode: recover from malformed indentation in real-world exports by

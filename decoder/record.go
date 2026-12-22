@@ -23,7 +23,9 @@ import (
 // text rule, the version [Decode] falls back to, though [Decode] can also guess
 // from tags elsewhere in the file and DecodeRecord sees only this record.
 //
-// opts is read for StrictMode and Context only; nil means [DefaultOptions].
+// opts is read for StrictMode, Context and MaxValues only; nil means
+// [DefaultOptions]. MaxValues bounds this one record: a record with more typed
+// values returns an error wrapping [ErrTooManyValues] and a nil Record.
 // When StrictMode is false, over-jumped levels are clamped as [Decode] clamps
 // them, on a copy: raw is never modified. When it is true, levels are kept as
 // written, as [Decode] keeps them in strict mode, and no error is returned for
@@ -60,7 +62,7 @@ func DecodeRecord(raw *parser.RawRecord, ver gedcom.Version, opts *DecodeOptions
 	if textVersion == "" {
 		textVersion = gedcom.Version55
 	}
-	collector := &diagnosticCollector{version: ver, textVersion: textVersion, discard: true}
+	collector := &diagnosticCollector{version: ver, textVersion: textVersion, discard: true, maxValues: opts.MaxValues}
 
 	lines := raw.Lines
 	if !opts.StrictMode {
@@ -70,6 +72,9 @@ func DecodeRecord(raw *parser.RawRecord, ver gedcom.Version, opts *DecodeOptions
 
 	record := recordFromLines(lines)
 	populateRecordEntity(record, collector)
+	if err := collector.limitErr(); err != nil {
+		return nil, err
+	}
 	return record, nil
 }
 
