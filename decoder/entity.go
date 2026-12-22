@@ -73,6 +73,41 @@ type diagnosticCollector struct {
 	scopeRoot string
 	scopeTags []*gedcom.Tag
 	parents   map[int]lineParent
+
+	// maxValues is DecodeOptions.MaxValues; zero is no limit. values counts
+	// the typed values built so far, and over is set by the first one past
+	// maxValues, which stops the parse loops (exceeded).
+	maxValues int
+	values    int
+	over      bool
+}
+
+// count records one typed value built. It does nothing without a limit.
+//
+// The rule for MaxValues: every parser that allocates a counted struct calls
+// count first, and every loop over a record's or value's child tags checks
+// exceeded, so a record stops building once over the limit.
+func (c *diagnosticCollector) count() {
+	if c == nil || c.maxValues <= 0 {
+		return
+	}
+	c.values++
+	if c.values > c.maxValues {
+		c.over = true
+	}
+}
+
+// exceeded reports whether more values than the limit have been built, so a
+// parse loop stops building more.
+func (c *diagnosticCollector) exceeded() bool { return c != nil && c.over }
+
+// limitErr returns the error a decode that went over its limit returns, or
+// nil.
+func (c *diagnosticCollector) limitErr() error {
+	if !c.exceeded() {
+		return nil
+	}
+	return fmt.Errorf("decode: more than %d typed values: %w", c.maxValues, ErrTooManyValues)
 }
 
 // MaxUnknownTagDiagnosticsPerTag is the number of CodeUnknownTag diagnostics a
@@ -305,6 +340,9 @@ func populateEntities(ctx context.Context, doc *gedcom.Document, collector *diag
 			return err
 		}
 		populateRecordEntity(record, collector)
+		if err := collector.limitErr(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -312,6 +350,7 @@ func populateEntities(ctx context.Context, doc *gedcom.Document, collector *diag
 // populateRecordEntity sets record.Entity to the entity its type parses into
 // from its Tags. A record type with no entity is left as it is.
 func populateRecordEntity(record *gedcom.Record, collector *diagnosticCollector) {
+	collector.count()
 	collector.enterScope(string(record.Type), record.Tags)
 	switch record.Type {
 	case gedcom.RecordTypeIndividual:
@@ -345,6 +384,9 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 	}
 
 	for i := 0; i < len(record.Tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := record.Tags[i]
 		if tag.Level != 1 {
 			continue
@@ -489,6 +531,7 @@ func parseIndividual(record *gedcom.Record, collector *diagnosticCollector) *ged
 //
 //nolint:gocyclo // Name parsing requires handling many tag types and edge cases
 func parsePersonalName(tags []*gedcom.Tag, nameIdx int, collector *diagnosticCollector) *gedcom.PersonalName {
+	collector.count()
 	name := &gedcom.PersonalName{
 		Full: collector.text(tags[nameIdx].Value),
 	}
@@ -500,6 +543,9 @@ func parsePersonalName(tags []*gedcom.Tag, nameIdx int, collector *diagnosticCol
 
 	// Look for subordinate tags (level 2)
 	for i := nameIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= 1 {
 			break
@@ -585,6 +631,9 @@ func parseNameTransliteration(tags []*gedcom.Tag, tranIdx int, collector *diagno
 
 	// Look for subordinate tags at baseLevel+1 (level 3 for NAME.TRAN)
 	for i := tranIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -626,6 +675,9 @@ func parseNameVariation(tags []*gedcom.Tag, varIdx int, collector *diagnosticCol
 	}
 
 	for i := varIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -667,12 +719,16 @@ func parseNameVariation(tags []*gedcom.Tag, varIdx int, collector *diagnosticCol
 // FAM-LINK shape in both 5.5.1 and 7.0, so one parser serves both; they differ
 // in a single substructure, PEDI, which only a child link may carry.
 func parseFamilyLink(tags []*gedcom.Tag, linkIdx int, tagName string, collector *diagnosticCollector) gedcom.FamilyLink {
+	collector.count()
 	famLink := gedcom.FamilyLink{
 		FamilyXRef: tagToken(tags[linkIdx].Value),
 	}
 
 	// Look for subordinate tags (level 2)
 	for i := linkIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= 1 {
 			break
@@ -715,6 +771,7 @@ func parseFamilyLink(tags []*gedcom.Tag, linkIdx int, tagName string, collector 
 
 // parseAssociation extracts an association from tags starting at assoIdx.
 func parseAssociation(tags []*gedcom.Tag, assoIdx int, collector *diagnosticCollector) *gedcom.Association {
+	collector.count()
 	baseLevel := tags[assoIdx].Level
 
 	assoc := &gedcom.Association{
@@ -723,6 +780,9 @@ func parseAssociation(tags []*gedcom.Tag, assoIdx int, collector *diagnosticColl
 
 	// Look for subordinate tags at baseLevel+1
 	for i := assoIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -815,6 +875,9 @@ func parseExternalID(tags []*gedcom.Tag, exidIdx int, collector *diagnosticColle
 
 	// Look for TYPE subordinate at baseLevel+1
 	for i := exidIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -829,12 +892,16 @@ func parseExternalID(tags []*gedcom.Tag, exidIdx int, collector *diagnosticColle
 
 // parseSourceCitation extracts a source citation from tags starting at sourIdx.
 func parseSourceCitation(tags []*gedcom.Tag, sourIdx, baseLevel int, collector *diagnosticCollector) *gedcom.SourceCitation {
+	collector.count()
 	cite := &gedcom.SourceCitation{}
 	cite.SourceXRef, cite.InlineText = pointerOrText(tags, sourIdx, collector)
 	inline := cite.SourceXRef == ""
 
 	// Look for subordinate tags at baseLevel+1
 	for i := sourIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -921,6 +988,9 @@ func parseSourceCitationEvent(
 	event = &gedcom.SourceCitationEvent{Type: collector.text(tags[evenIdx].Value)}
 
 	for i := evenIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -954,6 +1024,9 @@ func parseSourceCitationData(tags []*gedcom.Tag, dataIdx, baseLevel int, collect
 
 	// Look for subordinate tags at baseLevel+1
 	for i := dataIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -1299,6 +1372,7 @@ func parseDateValue(tags []*gedcom.Tag, i int, collector *diagnosticCollector) *
 // event's payload other than "Y" becomes its Description (spec-interpretation
 // policy SI-004).
 func parseEvent(tags []*gedcom.Tag, eventIdx int, eventTag string, owner detailOwner, collector *diagnosticCollector) *gedcom.Event {
+	collector.count()
 	event := &gedcom.Event{
 		Type:       gedcom.EventType(eventTag),
 		LineNumber: tags[eventIdx].LineNumber,
@@ -1325,6 +1399,9 @@ func parseEvent(tags []*gedcom.Tag, eventIdx int, eventTag string, owner detailO
 
 	// Look for subordinate tags at baseLevel+1
 	for i := eventIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -1391,6 +1468,9 @@ func parseEventAddress(tags []*gedcom.Tag, addrIdx, baseLevel int, collector *di
 
 	// Look for subordinate tags at baseLevel+1
 	for i := addrIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -1443,6 +1523,9 @@ func parsePlaceDetail(tags []*gedcom.Tag, placIdx, baseLevel int, collector *dia
 
 	// Look for subordinate tags at baseLevel+1
 	for i := placIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -1509,6 +1592,9 @@ func parseCoordinates(tags []*gedcom.Tag, mapIdx, baseLevel int, collector *diag
 
 	// Look for subordinate tags at baseLevel+1
 	for i := mapIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -1551,6 +1637,7 @@ func validateCoordinate(tag *gedcom.Tag, parse func(string) (float64, error), co
 
 // parseAttribute extracts an attribute from tags starting at attrIdx.
 func parseAttribute(tags []*gedcom.Tag, attrIdx int, attrTag string, owner detailOwner, collector *diagnosticCollector) *gedcom.Attribute {
+	collector.count()
 	attr := &gedcom.Attribute{
 		Type:       gedcom.AttributeType(attrTag),
 		Value:      collector.text(foldedValue(tags, attrIdx)),
@@ -1562,6 +1649,9 @@ func parseAttribute(tags []*gedcom.Tag, attrIdx int, attrTag string, owner detai
 
 	// Look for subordinate tags at baseLevel+1
 	for i := attrIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -1604,6 +1694,7 @@ func ldsOrdinanceType(tag string) gedcom.LDSOrdinanceType {
 
 // parseLDSOrdinance extracts an LDS ordinance from tags starting at ordIdx.
 func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinanceType, collector *diagnosticCollector) *gedcom.LDSOrdinance {
+	collector.count()
 	ord := &gedcom.LDSOrdinance{
 		Type: ordType,
 	}
@@ -1612,6 +1703,9 @@ func parseLDSOrdinance(tags []*gedcom.Tag, ordIdx int, ordType gedcom.LDSOrdinan
 
 	// Look for subordinate tags at baseLevel+1
 	for i := ordIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -1669,6 +1763,9 @@ func parseFamily(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 	}
 
 	for i := 0; i < len(record.Tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := record.Tags[i]
 		if tag.Level != 1 {
 			continue
@@ -1785,6 +1882,9 @@ func parseSource(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 	}
 
 	for i := 0; i < len(record.Tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := record.Tags[i]
 		if tag.Level != 1 {
 			continue
@@ -1846,6 +1946,9 @@ func parseSource(record *gedcom.Record, collector *diagnosticCollector) *gedcom.
 func parseTextQualifiers(tags []*gedcom.Tag, textIdx int, collector *diagnosticCollector) (mime, lang string, extensions []*gedcom.Tag) {
 	baseLevel := tags[textIdx].Level
 	for i := textIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -1879,6 +1982,9 @@ func parseSourceData(tags []*gedcom.Tag, dataIdx int, collector *diagnosticColle
 	data := &gedcom.SourceData{}
 
 	for i := dataIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -1922,6 +2028,9 @@ func parseSourceDataEvent(
 	event = &gedcom.SourceDataEvent{Types: collector.text(tags[evenIdx].Value)}
 
 	for i := evenIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -1964,6 +2073,9 @@ func parseSourceRepositoryLink(tags []*gedcom.Tag, repoIdx int, collector *diagn
 	}
 
 	for i := repoIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -2057,6 +2169,9 @@ func parseChangeDate(tags []*gedcom.Tag, chanIdx int, collector *diagnosticColle
 
 	// Look for subordinate tags at baseLevel+1
 	for i := chanIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -2104,6 +2219,9 @@ func parseSubmitter(record *gedcom.Record, collector *diagnosticCollector) *gedc
 	}
 
 	for i := 0; i < len(record.Tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := record.Tags[i]
 		if tag.Level != 1 {
 			continue
@@ -2178,6 +2296,9 @@ func parseSubmission(record *gedcom.Record, collector *diagnosticCollector) *ged
 	}
 
 	for i := 0; i < len(record.Tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := record.Tags[i]
 		if tag.Level != 1 {
 			continue
@@ -2231,6 +2352,9 @@ func parseRepository(record *gedcom.Record, collector *diagnosticCollector) *ged
 	}
 
 	for i := 0; i < len(record.Tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := record.Tags[i]
 		if tag.Level != 1 {
 			continue
@@ -2512,6 +2636,9 @@ func parseNote(record *gedcom.Record, collector *diagnosticCollector) *gedcom.No
 	b.WriteString(record.Value)
 
 	for i := 0; i < len(record.Tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := record.Tags[i]
 		if tag.Level != 1 {
 			continue
@@ -2573,6 +2700,9 @@ func parseSharedNote(record *gedcom.Record, collector *diagnosticCollector) *ged
 	b.WriteString(record.Value)
 
 	for i := 0; i < len(record.Tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := record.Tags[i]
 		if tag.Level != 1 {
 			continue
@@ -2644,6 +2774,9 @@ func parseSharedNoteTranslation(tags []*gedcom.Tag, tranIdx int, collector *diag
 
 	// Look for subordinate tags at baseLevel+1
 	for i := tranIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -2675,6 +2808,9 @@ func parseMediaObject(record *gedcom.Record, collector *diagnosticCollector) *ge
 	}
 
 	for i := 0; i < len(record.Tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := record.Tags[i]
 		if tag.Level != 1 {
 			continue
@@ -2757,6 +2893,9 @@ func parseMediaFile(tags []*gedcom.Tag, fileIdx, baseLevel int, collector *diagn
 	}
 
 	for i := fileIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -2807,6 +2946,9 @@ func parseMediaTranslation(tags []*gedcom.Tag, tranIdx, baseLevel int, collector
 	}
 
 	for i := tranIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -2840,6 +2982,9 @@ func parseMediaLink(tags []*gedcom.Tag, objeIdx, baseLevel int, collector *diagn
 	var formTags []*gedcom.Tag
 
 	for i := objeIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break
@@ -2898,6 +3043,9 @@ func parseCropRegion(tags []*gedcom.Tag, cropIdx, baseLevel int, collector *diag
 	crop := &gedcom.CropRegion{}
 
 	for i := cropIdx + 1; i < len(tags); i++ {
+		if collector.exceeded() {
+			break
+		}
 		tag := tags[i]
 		if tag.Level <= baseLevel {
 			break

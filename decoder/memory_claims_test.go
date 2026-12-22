@@ -208,3 +208,76 @@ func TestDecodeRecordMemoryWithinDocumentedWorstCase(t *testing.T) {
 		return largest
 	})
 }
+
+// maxValuesRow reads the guide's row for decodes with MaxValues set, written
+// as "| With `MaxValues` set to *M* / N, … | … | N× peak, N× retained on an
+// error | *M* / N |": the divisors of its two rules and its peak figure.
+func maxValuesRow(t *testing.T) (valuesDivisor, inputDivisor, peak float64) {
+	t.Helper()
+	guide, err := os.ReadFile(untrustedInputGuide)
+	if err != nil {
+		t.Fatalf("reading the guide: %v", err)
+	}
+	row := regexp.MustCompile("(?m)^\\| With `MaxValues` set to \\*M\\* / (\\d+),[^\\n]*\\| (\\d+)× peak, 0× retained on an error \\| \\*M\\* / (\\d+) \\|$").FindSubmatch(guide)
+	if row == nil {
+		t.Fatalf("%s has no sizing row for MaxValues stating \"With `MaxValues` set to *M* / N, … | N× peak, 0× retained on an error | *M* / N\"", untrustedInputGuide)
+	}
+	number := func(b []byte) float64 {
+		n, err := strconv.ParseFloat(string(b), 64)
+		if err != nil {
+			t.Fatalf("parsing %q: %v", b, err)
+		}
+		return n
+	}
+	return number(row[1]), number(row[3]), number(row[2])
+}
+
+// TestMaxValuesMemoryWithinDocumentedRule holds a decode with MaxValues to
+// the guide's rule: a budget M, an input of M / input divisor bytes and
+// MaxValues of M / values divisor. Each hostile shape, at exactly the input
+// limit, must peak under M and, as it is rejected, retain nothing.
+func TestMaxValuesMemoryWithinDocumentedRule(t *testing.T) {
+	skipMemoryClaims(t)
+	valuesDivisor, inputDivisor, peakClaim := maxValuesRow(t)
+	if inputDivisor < peakClaim {
+		t.Errorf("the guide's input rule M / %.0f does not cover its stated peak of %.0f×", inputDivisor, peakClaim)
+	}
+	budget := float64(memoryClaimBytes) * inputDivisor
+	maxValues := int(budget / valuesDivisor)
+	decodeRecord := func(data []byte) any {
+		for raw, err := range parser.Records(bytes.NewReader(data)) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := DecodeRecord(raw, gedcom.Version551, &DecodeOptions{MaxValues: maxValues}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	decode := func(data []byte) any {
+		doc, err := DecodeWithOptions(bytes.NewReader(data), &DecodeOptions{MaxValues: maxValues})
+		if doc != nil {
+			return doc
+		}
+		return err
+	}
+	shapes := append([]struct{ name, prefix, line string }{}, nestedShapes...)
+	for _, s := range hostileShapes {
+		shapes = append(shapes, struct{ name, prefix, line string }{s.name, s.prefix, s.line})
+	}
+	for _, shape := range shapes {
+		data := repeatedLineFile(shape.prefix, shape.line, memoryClaimBytes)
+		for name, hold := range map[string]func([]byte) any{"Decode": decode, "DecodeRecord": decodeRecord} {
+			var held any
+			retained, peak := heapCost(func() any { held = hold(data); return held })
+			t.Logf("%-32s %-12s retained %6.0f bytes, peak %5.1f× the input", shape.name, name, retained, peak/float64(len(data)))
+			if peak > peakClaim*float64(len(data)) {
+				t.Errorf("%s via %s peaked at %.1f× the input; the guide states %.0f×", shape.name, name, peak/float64(len(data)), peakClaim)
+			}
+			if _, rejected := held.(error); rejected && retained > float64(len(data))/10 {
+				t.Errorf("%s via %s retained %.0f bytes after its error", shape.name, name, retained)
+			}
+		}
+	}
+}

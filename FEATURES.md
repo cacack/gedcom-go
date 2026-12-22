@@ -45,7 +45,7 @@ Each core operation exposes a dedicated options struct with safe defaults and an
 
 | Operation | Options type | Facade entry point | Common knobs |
 |-----------|--------------|--------------------|--------------|
-| Decode | `decoder.DecodeOptions` | `gedcomgo.DecodeWithOptions` | `Context`, `StrictMode`, `OnProgress`, `TotalSize`, `ANSIEncoding`, `PreserveLayout` |
+| Decode | `decoder.DecodeOptions` | `gedcomgo.DecodeWithOptions` | `Context`, `StrictMode`, `OnProgress`, `TotalSize`, `ANSIEncoding`, `PreserveLayout`, `MaxValues` |
 | Encode | `encoder.EncodeOptions` | `gedcomgo.EncodeWithOptions` | `LineEnding`, `MaxLineLength`, `DisableLineWrap`, `TargetVersion`, `DropUnknownTags`, `Context`, `PreserveLayout` |
 | Validate | `validator.ValidateOptions` | `gedcomgo.ValidateAllWithOptions` | `Strictness`, `MaxErrors`, `SkipRules`, `DateLogic`, `Duplicates`, `TagRegistry`, `ValidateCustomTags`, `SkipEncodingValidation`, `SkipDuplicateDetection`, `Context` |
 
@@ -2495,6 +2495,7 @@ Full control over decoding behavior with `DecodeOptions`:
 | `ANSIEncoding` | `charset.Encoding` | Code page for `CHAR ANSI` (zero: Windows-1252, with an `AMBIGUOUS_CODEPAGE` warning when bytes differ from Windows-1250) |
 | `MaxDiagnostics` | `int` | Cap on diagnostics a lenient decode reports (zero: 100,000; `decoder.UnlimitedDiagnostics` removes it) |
 | `PreserveLayout` | `bool` | Record the input's physical layout in `Document.Layout` for a layout-preserving encode |
+| `MaxValues` | `int` | Stop with `decoder.ErrTooManyValues` once a decode builds more typed values (records, events, attributes, names, family links, citations, associations, LDS ordinances); zero is no limit; per call, or per record for `DecodeRecord` |
 
 The nesting ceiling is not an option: the GEDCOM grammar's two-digit level
 field fixes it at `parser.MaxNestingDepth-1` (99).

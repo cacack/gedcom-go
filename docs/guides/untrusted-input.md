@@ -27,6 +27,7 @@ yours to set.
 | Charset header probe | 64 KiB | No | `CHAR` is looked for in the first 64 KiB only. A `CHAR` line past that is not seen, so the encoding falls back to detection from the bytes ([ADR 0004](../decisions/0004-encoding-detection-cascade.md)). The rest of the file is still read. |
 | ANSEL combining marks held | `charset.MaxPendingCombining` (16) | No | A longer run of marks is written out standalone in groups of 16, not rejected. |
 | Diagnostics returned | `DecodeOptions.MaxDiagnostics`, default `decoder.DefaultMaxDiagnostics` (100,000) | Yes; a negative value (`decoder.UnlimitedDiagnostics`) removes it | The first ones are kept and one `DIAGNOSTICS_TRUNCATED` diagnostic counts the rest. Errors for an XRef containing a space are held past the cap while decoding, but the returned list is still capped. See [Bounds on Diagnostics](decoding.md#bounds-on-diagnostics). |
+| Typed values built from one input | `DecodeOptions.MaxValues`, default 0 (no limit) | Yes; zero or a negative value | The decode stops with no document and an error wrapping `decoder.ErrTooManyValues`. Per call for `Decode*` and `DecodeRecords`; per record for `DecodeRecord`. See [Sizing `io.LimitReader`](#sizing-iolimitreader). |
 | Unknown-tag diagnostics per tag name | `decoder.MaxUnknownTagDiagnosticsPerTag` (10) | No | The rest of that tag's lines are counted in one closing diagnostic. Every line stays in `Record.Tags`. Unknown level-0 record types are not capped. |
 | Empty-line diagnostics | `decoder.MaxEmptyLineDiagnostics` (10) | No | Every blank line is still skipped; the rest are counted in one closing diagnostic. |
 | Invalid-UTF-8 diagnostics | `decoder.MaxInvalidEncodingDiagnostics` (100) | No | Every invalid byte is still replaced; the rest are counted in one closing diagnostic. |
@@ -134,11 +135,25 @@ differs by API because what is held differs:
 | API | Holds | Worst case measured | Input limit for a memory budget *M* |
 |-----|-------|---------------------|-------------------------------------|
 | `decoder.Decode`, `DecodeWithOptions`, `DecodeWithDiagnostics` | The whole document | 200× peak, 185× retained | *M* / 225 |
+| With `MaxValues` set to *M* / 2048, `decoder.Decode`, `DecodeWithOptions`, `DecodeWithDiagnostics`, `DecodeRecords` and each `DecodeRecord` | The input's lines, and at most that many typed values | 100× peak, 0× retained on an error | *M* / 100 |
 | `decoder.DecodeRecords`, `DecodeHeader` | The whole fragment's records or header, and, when the target document's encoding is single-byte (ANSEL, a code page), the fragment's bytes as read | As `Decode`, plus 1× for those bytes | *M* / 225 |
 | `parser.Parse`, `ParseWithOptions` | Every line | 25× | *M* / 30 |
 | `parser.Records`, `RecordIterator`, `RecordsWithOffset`, `LazyParser.FindRecord` | One record at a time | 25× | *M* / 30 |
 | The same, each record passed to `decoder.DecodeRecord` | One record and its typed form | 200× peak, 195× retained | *M* / 225 |
 | `parser.LazyParser.BuildIndex` | One index entry per record with an XRef | 39× | *M* / 45 |
+
+The "225" rule exists because a file of short lines that each become a typed
+value (`1 CHR`, `1 SSN`, `1 NAME`, a bare `0 FAM`) costs up to 200× its size,
+and it rejects large honest files, which cost 15–20×. `DecodeOptions.MaxValues`
+removes that trade. It counts the typed records, events, attributes, names,
+family links, citations, associations and LDS ordinances a decode builds, and
+stops with `decoder.ErrTooManyValues` and no document once it passes the
+limit. Set it to *M* / 2048 (a typed value measured at most about 1 KiB) and
+the input limit to *M* / 100: the hostile shapes peaked at up to 77× the input (at
+that setting, parsed lines included), under 100×. A 1 GB budget then allows a 10 MB input and 500,000
+values, not 4.4 MB. `decoder/memory_claims_test.go` holds the decoder to that
+row. The option does not count unknown tags, which stay raw lines at the
+parser's 25× cost, or values nested in a value that is not counted.
 
 The streaming rows need a limit as strict as the batch ones. They hold one
 record at a time, but nothing stops one record being the whole input, so only
