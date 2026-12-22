@@ -44,7 +44,12 @@ const (
 	kindDateExact     = "payloadDateExact"
 	kindTime          = "payloadTime"
 	kindAge           = "payloadAge"
-	kindMediaType     = "payloadMediaType"
+	kindName          = "payloadName"
+	kindLatitude      = "payloadLatitude"
+	kindLongitude     = "payloadLongitude"
+	kindTagDef        = "payloadTagDef"
+
+	kindMediaType = "payloadMediaType"
 )
 
 // Enumeration openness, named as the validator's constants are.
@@ -339,6 +344,14 @@ func payload70(p string) string {
 		return kindMediaType
 	case "type-Age":
 		return kindAge
+	case "type-Name":
+		return kindName
+	case "type-Latitude":
+		return kindLatitude
+	case "type-Longitude":
+		return kindLongitude
+	case "type-TagDef":
+		return kindTagDef
 	}
 	return kindText
 }

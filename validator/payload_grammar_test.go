@@ -73,3 +73,35 @@ func hasExtensionToken(o *payloadgrammar.Oracle, s string) bool {
 	}
 	return false
 }
+
+func TestGrammarCheckNameMatchesGrammar(t *testing.T) {
+	payloadgrammar.Compare(t, payloadgrammar.PersonalName, payloadAccepts(payloadName), noDepartures)
+}
+
+func TestGrammarCheckLatitudeMatchesGrammar(t *testing.T) {
+	payloadgrammar.Compare(t, payloadgrammar.Latitude, payloadAccepts(payloadLatitude), noDepartures)
+}
+
+func TestGrammarCheckLongitudeMatchesGrammar(t *testing.T) {
+	payloadgrammar.Compare(t, payloadgrammar.Longitude, payloadAccepts(payloadLongitude), noDepartures)
+}
+
+// TestGrammarCheckTagDefMatchesGrammar holds the tag definition check to
+// extTag for its tag. The grammar has no rule for URI-reference, so the URI
+// is held only to be non-empty and free of spaces.
+func TestGrammarCheckTagDefMatchesGrammar(t *testing.T) {
+	o := payloadgrammar.Load(t)
+	accepts := payloadAccepts(payloadTagDef)
+	for _, tag := range []string{"_A", "_a", "_A1_b", "_", "A", "_A-B", "_É", " _A", ""} {
+		for _, uri := range []string{"https://example.com/x", "x"} {
+			if got, want := accepts(tag+" "+uri), o.Match("extTag", tag); got != want {
+				t.Errorf("tag definition %q = %v, the extTag rule says %v", tag+" "+uri, got, want)
+			}
+		}
+	}
+	for _, s := range []string{"", "_A", "_A ", "_A a b", "_A\thttp://x", "_A  x"} {
+		if accepts(s) {
+			t.Errorf("tag definition %q accepted", s)
+		}
+	}
+}
