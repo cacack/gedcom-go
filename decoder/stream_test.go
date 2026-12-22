@@ -365,7 +365,8 @@ func TestDecodeStream_ContextCancelled(t *testing.T) {
 			got = e
 			break
 		}
-		if n++; n == 1 {
+		n++
+		if n == 1 {
 			cancel()
 		}
 	}

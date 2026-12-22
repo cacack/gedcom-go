@@ -528,8 +528,8 @@ func (s *recordStream) finish(yield func(*StreamItem, error) bool) bool {
 			fmt.Sprintf("%d further invalid UTF-8 bytes, from this line on, replaced with U+FFFD and not reported individually", s.invalidSuppress), ""))
 	}
 	diags = append(diags, s.blankLines.summary()...)
-	diags = append(s.carry, s.limit(diags)...)
-	diags = s.budget.apply(diags)
+	s.carry = append(s.carry, s.limit(diags)...)
+	diags = s.budget.apply(s.carry)
 	if len(diags) == 0 {
 		return true
 	}
