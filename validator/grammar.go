@@ -26,6 +26,13 @@ import (
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
+// Pieces of the 7.0 MediaType grammar.
+const (
+	mediaName   = `[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}`
+	mediaToken  = "[-A-Za-z0-9!#$%&'*+.^_`|~]+"
+	mediaQuoted = `"(?:[\t \x21\x23-\x5B\x5D-\x7E\x{80}-\x{10FFFF}]|\\[\t \x21-\x7E\x{80}-\x{10FFFF}])*"`
+)
+
 // payloadKind is the datatype a structure's payload must have.
 type payloadKind int
 
@@ -55,6 +62,8 @@ const (
 	payloadTime
 	// payloadAge is an age at an event.
 	payloadAge
+	// payloadMediaType is a media type, as 7.0 FORM and MIME carry.
+	payloadMediaType
 )
 
 // enumOpenness says which values beyond its list an enumeration accepts.
@@ -173,8 +182,13 @@ var (
 	dateExact70 = regexp.MustCompile(`^(\d+) (JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) (\d+)$`)
 	// dateExact55 is DATE_EXACT, whose year may be a dual year (1699/00).
 	dateExact55 = regexp.MustCompile(`(?i)^(\d{1,2}) (JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) (\d{3,4})(/\d{2})?$`)
-	time70      = regexp.MustCompile(`^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?Z?$`)
-	time55      = regexp.MustCompile(`^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?$`)
+	// mediaType70 is MediaType: a type, "/", a subtype and optional
+	// parameters, as the 7.0 grammar derives them from RFC 2045, RFC 6838
+	// and RFC 9110. Whether the type is registered is not checked.
+	mediaType70 = regexp.MustCompile(`^(?:` + mediaName + `|x-` + mediaToken + `)/(?:` + mediaName + `|x-` + mediaToken + `)` +
+		`(?:[ \t]*;[ \t]*(?:` + mediaToken + `=(?:` + mediaToken + `|` + mediaQuoted + `))?)*$`)
+	time70 = regexp.MustCompile(`^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?Z?$`)
+	time55 = regexp.MustCompile(`^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?$`)
 	// age70 is Age: an optional bound and space, then years, months, weeks
 	// and days in that order, each optional but at least one present.
 	age70 = regexp.MustCompile(`^([<>] )?(\d+y( \d+m)?( \d+w)?( \d+d)?|\d+m( \d+w)?( \d+d)?|\d+w( \d+d)?|\d+d)$`)
@@ -560,6 +574,8 @@ func (c *grammarChecker) payloadValid(kind payloadKind, v string) (datatype stri
 		return "time", c.byVersion(time70, time55).MatchString(v)
 	case payloadAge:
 		return "age", v == "" || c.byVersion(age70, age55).MatchString(v)
+	case payloadMediaType:
+		return "media type", mediaType70.MatchString(v)
 	}
 	return "", true
 }
