@@ -68,16 +68,23 @@ func DecodeRecord(raw *parser.RawRecord, ver gedcom.Version, opts *DecodeOptions
 		normalizeLevelJumps(lines, collector)
 	}
 
+	record := recordFromLines(lines)
+	populateRecordEntity(record, collector)
+	return record, nil
+}
+
+// recordFromLines assembles the record lines hold, a level-0 line and its
+// subordinates, with no Entity. A record with no subordinate lines keeps nil
+// Tags, as in Decode.
+func recordFromLines(lines []*parser.Line) *gedcom.Record {
 	record := newRecord(lines[0])
 	if len(lines) > 1 {
-		// A record with no subordinate lines keeps nil Tags, as in Decode.
 		record.Tags = make([]*gedcom.Tag, 0, len(lines)-1)
 	}
 	for _, line := range lines[1:] {
 		record.Tags = append(record.Tags, newTag(line))
 	}
-	populateRecordEntity(record, collector)
-	return record, nil
+	return record
 }
 
 // copyLines returns copies of lines, so normalizeLevelJumps can clamp levels

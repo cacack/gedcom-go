@@ -13,38 +13,65 @@ import (
 // counts, as in buildHeader and buildRecords. lines is every line the decode
 // kept, so empty input yields both missing diagnostics.
 func structureDiagnostics(lines []*parser.Line) Diagnostics {
+	var t structureTracker
 	var ds Diagnostics
-	var head, trlr *parser.Line
-	afterReported := false
 	for _, line := range lines {
-		if trlr != nil && !afterReported {
-			ds = append(ds, NewDiagnostic(line.LineNumber, SeverityError, CodeContentAfterTRLR,
-				fmt.Sprintf("line after TRLR (line %d), which ends the file", trlr.LineNumber),
-				lineContext(line)))
-			afterReported = true
-		}
-		if line.Level != 0 || line.XRef != "" {
-			continue
-		}
-		switch {
-		case line.Tag == "HEAD" && head == nil:
-			head = line
-		case line.Tag == "HEAD":
-			ds = append(ds, NewDiagnostic(line.LineNumber, SeverityError, CodeDuplicateHEAD,
-				fmt.Sprintf("second HEAD: the header starts at line %d; this one's lines are read into the same header", head.LineNumber),
-				lineContext(line)))
-		case line.Tag == "TRLR" && trlr == nil:
-			trlr = line
-		}
+		ds = append(ds, t.add(line)...)
 	}
-	if head == nil {
+	return append(ds, t.finish()...)
+}
+
+// structureTracker is structureDiagnostics one line at a time, for a decode
+// that does not hold the lines (DecodeStream). Feed it every line the decode
+// kept, in order, with add, then call finish once.
+type structureTracker struct {
+	headLine      int
+	hasHead       bool
+	trlrLine      int
+	hasTrlr       bool
+	afterReported bool
+	lastLine      int
+	lines         int
+}
+
+// add returns the diagnostics line raises.
+func (t *structureTracker) add(line *parser.Line) Diagnostics {
+	var ds Diagnostics
+	t.lines++
+	t.lastLine = line.LineNumber
+	if t.hasTrlr && !t.afterReported {
+		ds = append(ds, NewDiagnostic(line.LineNumber, SeverityError, CodeContentAfterTRLR,
+			fmt.Sprintf("line after TRLR (line %d), which ends the file", t.trlrLine),
+			lineContext(line)))
+		t.afterReported = true
+	}
+	if line.Level != 0 || line.XRef != "" {
+		return ds
+	}
+	switch {
+	case line.Tag == "HEAD" && !t.hasHead:
+		t.headLine, t.hasHead = line.LineNumber, true
+	case line.Tag == "HEAD":
+		ds = append(ds, NewDiagnostic(line.LineNumber, SeverityError, CodeDuplicateHEAD,
+			fmt.Sprintf("second HEAD: the header starts at line %d; this one's lines are read into the same header", t.headLine),
+			lineContext(line)))
+	case line.Tag == "TRLR" && !t.hasTrlr:
+		t.trlrLine, t.hasTrlr = line.LineNumber, true
+	}
+	return ds
+}
+
+// finish returns the diagnostics for what the lines added lacked.
+func (t *structureTracker) finish() Diagnostics {
+	var ds Diagnostics
+	if !t.hasHead {
 		ds = append(ds, NewDiagnostic(0, SeverityError, CodeMissingHEAD,
 			"no 0 HEAD line: the file has no header, so it declares no GEDCOM version", ""))
 	}
-	if trlr == nil {
+	if !t.hasTrlr {
 		msg := "no 0 TRLR line: the input holds no lines"
-		if len(lines) > 0 {
-			msg = fmt.Sprintf("no 0 TRLR line: the file ends at line %d and may be truncated", lines[len(lines)-1].LineNumber)
+		if t.lines > 0 {
+			msg = fmt.Sprintf("no 0 TRLR line: the file ends at line %d and may be truncated", t.lastLine)
 		}
 		ds = append(ds, NewDiagnostic(0, SeverityError, CodeMissingTRLR, msg, ""))
 	}

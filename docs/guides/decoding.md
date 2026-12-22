@@ -585,6 +585,7 @@ Tags with empty values are preserved: `1 BIRT` becomes `1 BIRT` (not `1 BIRT ` w
 | `DecodeRecords(r, doc, opts)` | `opts.StrictMode=true`: returns error on first issue | `opts.StrictMode=false`: returns the fragment's records and their diagnostics |
 | `DecodeHeader(r, doc, opts)` | `opts.StrictMode=true`: returns error on first issue | `opts.StrictMode=false`: returns the fragment's header and its diagnostics |
 | `DecodeRecord(raw, ver, opts)` | `opts.StrictMode=true`: level jumps kept as written | `opts.StrictMode=false`: level jumps clamped; one typed record, no diagnostics |
+| `DecodeStream(r, opts)` | `opts.StrictMode=true`: yields an error at the first syntax error, no diagnostics | `opts.StrictMode=false`: yields each record with its diagnostics, past a malformed line |
 
 `DecodeRecords` decodes a records-only fragment (no `HEAD` or `TRLR`) against an
 existing document, returning `ErrNotRecords` for anything else; `DecodeHeader`
@@ -594,6 +595,51 @@ does the same for a header-only fragment (`0 HEAD` and its lines), returning
 `DecodeRecord` decodes one `*parser.RawRecord` from a streaming parser into the
 typed `*gedcom.Record` `Decode` would produce for it; see
 [Typed Streaming](performance.md#typed-streaming-decoderdecoderecord).
+
+`DecodeStream` is the way to read a file one record at a time and still get
+what `DecodeWithDiagnostics` reports. `parser.Records` stops at the first line
+it cannot parse and `DecodeRecord` reports no diagnostics; `DecodeStream` reads
+leniently, reports a malformed line as a diagnostic with its line number,
+and goes on:
+
+```go
+for item, err := range decoder.DecodeStream(r, nil) {
+    if err != nil {
+        return err // the input could not be read; nothing follows
+    }
+    for _, d := range item.Diagnostics {
+        report(d)
+    }
+    if item.Header != nil {
+        useEncodingAndVersion(item.Header) // the HEAD, as Decode builds it
+    }
+    if item.Record != nil && item.Record.Type != "HEAD" && item.Record.Type != "TRLR" {
+        store(item.Record)
+    }
+}
+```
+
+Each item holds one typed record and the diagnostics for it, with their `XRef`
+and `Path`. The last item has a nil `Record` and carries the diagnostics that
+belong to no record: a missing `HEAD` or `TRLR`, the closing counts of
+repeated unknown tags, and the `DIAGNOSTICS_TRUNCATED` notice. The same file
+read through `DecodeStream` and `DecodeWithDiagnostics` reports the same
+diagnostics, and the same records and header, with these differences, all
+because a stream cannot look ahead:
+
+- When the header declares no recognized version, `Decode` may guess one from
+  tags anywhere in the file. `DecodeStream` guesses from the header's own tags,
+  and otherwise reads as GEDCOM 5.5, as `DecodeRecord` does.
+- A second `HEAD` yields its own item and `Header`; `Decode` merges its lines
+  into one header. Both report `DUPLICATE_HEAD`.
+- The order of diagnostics follows the records, not the order `Decode` lists
+  them in, so the caps (`MaxDiagnostics`, the per-tag allowance) cut a different
+  set when they are reached. The counting diagnostics at the end have no `XRef`
+  or `Path`.
+- `PreserveLayout` is ignored.
+
+A redefined XRef is found by holding every XRef seen so far; see the
+[memory cost](untrusted-input.md#unbounded-dimensions).
 
 ## Related Documentation
 

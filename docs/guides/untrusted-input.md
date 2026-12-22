@@ -89,6 +89,7 @@ rule below are raised.
 | Name and value length | `MaxLineBytes`, or a `CONC` chain | Duplicate detection compares only `MaxNameRunes`; nothing else shortens them. |
 | `LazyParser` index entries | Your input limit | About 170 bytes per record with an XRef. 2 M minimal records (27 MB) → 466 MB peak, 333 MB retained. Records without an XRef are not indexed. Building the index over one 20 MB record of 4-byte lines peaked at 39×, none of it retained. |
 | Parse errors for XRefs containing a space, held while decoding | Your input limit | Held past `MaxDiagnostics` until decoding ends, as the parser keeps their lines; the returned `Diagnostics` are still capped at `MaxDiagnostics+1`. |
+| XRefs held by `DecodeStream` | Your input limit | One map entry per record with an XRef, kept so a redefined XRef is reported exactly, as `Decode` does. About 50 bytes per XRef at 50,000 records and 72 at 1,000,000 for identifiers like `@I1234@` (a map of cloned strings to line numbers, Go 1.25, amd64), so 50,000 people cost about 2.5 MB. Everything else `DecodeStream` holds is one record and the bounded diagnostics. |
 
 Validation, conversion, encoding and merging work on a decoded `Document`, so
 their memory follows the document's; give them a `Context` deadline.
