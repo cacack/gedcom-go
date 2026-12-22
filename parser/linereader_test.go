@@ -34,7 +34,7 @@ func TestLineReader_KeepsGoingPastBadLines(t *testing.T) {
 		if l := lr.Line(); l != nil {
 			g.num, g.tag = l.LineNumber, l.Tag
 		}
-		if e := lr.LineErr(); e != nil {
+		if e, ok := lr.LineErr().(*ParseError); ok {
 			g.num, g.errMsg = e.Line, e.Message
 		}
 		out = append(out, g)
@@ -98,5 +98,19 @@ func TestLineReader_ZeroValue(t *testing.T) {
 	var lr LineReader
 	if lr.Next() || !errors.Is(lr.Err(), ErrNoReader) {
 		t.Errorf("zero value: Err = %v, want ErrNoReader", lr.Err())
+	}
+}
+
+func TestLineReader_LineErrNilIsSafeForErrorsIs(t *testing.T) {
+	lr := NewLineReader(strings.NewReader("0 HEAD\n"))
+	if !lr.Next() {
+		t.Fatal("no line")
+	}
+	err := lr.LineErr()
+	if err != nil {
+		t.Fatalf("LineErr = %v, want a nil error", err)
+	}
+	if errors.Is(err, ErrXRefContainsSpace) {
+		t.Error("errors.Is matched a nil error")
 	}
 }

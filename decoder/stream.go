@@ -116,11 +116,20 @@ func DecodeStream(r io.Reader, opts *DecodeOptions) iter.Seq2[*StreamItem, error
 	}
 }
 
-// keepAllErrors is the parser.ErrorFilter that keeps every error.
-type keepAllErrors struct{}
+// streamErrors is the parser.ErrorFilter of a lenient stream. It counts each
+// parse error against the stream's budget as it is read, so a hostile file of
+// bad lines cannot grow the errors held for a record without bound. An XRef
+// with a space is kept whatever the budget, as the batch decoder keeps it: its
+// line is held anyway, so these errors grow with the record, not beyond it.
+type streamErrors struct{ budget *diagnosticBudget }
 
 // KeepError implements parser.ErrorFilter.
-func (keepAllErrors) KeepError(*parser.ParseError, string) bool { return true }
+func (f streamErrors) KeepError(pe *parser.ParseError, _ string) bool {
+	if errors.Is(pe, parser.ErrXRefContainsSpace) {
+		return true
+	}
+	return f.budget.keepParseError(pe)
+}
 
 type blockKind int
 
@@ -202,7 +211,7 @@ func newRecordStream(r io.Reader, opts *DecodeOptions) *recordStream {
 		budget:      newDiagnosticBudget(opts.diagnosticsLimit()),
 		textVersion: gedcom.Version55,
 	}
-	s.blankLines = &emptyLines{next: keepAllErrors{}}
+	s.blankLines = &emptyLines{next: streamErrors{budget: s.budget}}
 	s.collector = &diagnosticCollector{textVersion: s.textVersion, discard: s.strict}
 	if !s.strict {
 		s.xrefs = make(map[string]int)
@@ -243,12 +252,15 @@ func (s *recordStream) onInvalidUTF8(e *charset.InvalidUTF8Error) {
 // run reads the input, yielding an item for each record.
 func (s *recordStream) run(yield func(*StreamItem, error) bool) {
 	for s.reader.Next() {
-		line, pe, text := s.reader.Line(), s.reader.LineErr(), s.reader.Text()
+		line, text := s.reader.Line(), s.reader.Text()
+		pe, _ := s.reader.LineErr().(*parser.ParseError)
 
 		// A rejected line is dropped silently, beyond the first
 		// MaxEmptyLineDiagnostics blank lines, which are only counted.
 		report := pe != nil && (s.strict || s.blankLines.KeepError(pe, text))
-		droppedLevelZero := report && line == nil && isDroppedLevelZero(text)
+		// A level-0 line begins a skipped record whether or not its error is
+		// kept, as in a whole-file decode.
+		droppedLevelZero := pe != nil && line == nil && isDroppedLevelZero(text)
 
 		switch {
 		case line != nil && line.Level == 0:
@@ -381,11 +393,13 @@ func (s *recordStream) flushRecord(b *streamBlock, diags Diagnostics, yield func
 		}
 		locateDiagnostics(diags, kept, dropped)
 	}
-	s.carry = append(s.carry, diags...)
+	// The stream's budget applies as diagnostics are carried, so a run of
+	// skipped records holds no more than the limit.
+	s.carry = append(s.carry, s.limit(diags)...)
 	if item == nil {
 		return true
 	}
-	item.Diagnostics = s.limit(s.carry)
+	item.Diagnostics = s.carry
 	s.carry = nil
 	return yield(item, nil)
 }
@@ -467,7 +481,7 @@ func (s *recordStream) finish(yield func(*StreamItem, error) bool) bool {
 	if s.strict {
 		return true
 	}
-	diags := append(Diagnostics(nil), s.carry...)
+	var diags Diagnostics
 	diags = append(diags, s.takeReaderDiags(int(^uint(0)>>1))...)
 	// A file whose every line was rejected is reported by those lines'
 	// diagnostics instead, as in a whole-file decode.
@@ -480,7 +494,8 @@ func (s *recordStream) finish(yield func(*StreamItem, error) bool) bool {
 			fmt.Sprintf("%d further invalid UTF-8 bytes, from this line on, replaced with U+FFFD and not reported individually", s.invalidSuppress), ""))
 	}
 	diags = append(diags, s.blankLines.summary()...)
-	diags = s.budget.apply(s.limit(diags))
+	diags = append(s.carry, s.limit(diags)...)
+	diags = s.budget.apply(diags)
 	if len(diags) == 0 {
 		return true
 	}

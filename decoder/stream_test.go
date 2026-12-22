@@ -530,3 +530,58 @@ func (c *countingReader) Read(p []byte) (int, error) {
 }
 
 var errDiskOnFire = errors.New("disk on fire")
+
+func TestDecodeStream_ParseErrorsAreBoundedWhileRead(t *testing.T) {
+	const limit = 5
+	input := "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n0 @I1@ INDI\n1 NAME A /B/\n" +
+		strings.Repeat("garbage line\n", 1000) +
+		strings.Repeat("x0 @S1@ SOUR\n", 1000) +
+		"0 TRLR\n"
+	opts := DefaultOptions()
+	opts.MaxDiagnostics = limit
+	items, err := streamCollect(t, input, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := 0
+	for _, it := range items {
+		total += len(it.Diagnostics)
+	}
+	// The limit, plus the one DIAGNOSTICS_TRUNCATED notice.
+	if total > limit+1 {
+		t.Errorf("stream reported %d diagnostics, want at most %d", total, limit+1)
+	}
+	var truncated bool
+	for _, it := range items {
+		for _, d := range it.Diagnostics {
+			truncated = truncated || d.Code == CodeDiagnosticsTruncated
+		}
+	}
+	if !truncated {
+		t.Error("no DIAGNOSTICS_TRUNCATED notice")
+	}
+}
+
+func TestDecodeStream_MatchesBatchOnEncodingAndBlankLines(t *testing.T) {
+	head := "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n"
+	assertStreamMatchesBatch(t, head+"0 @I1@ INDI\n1 NAME A\xff /B/\n\n\n0 TRLR\n", nil)
+	// The summary of blank lines past the cap has no XRef or Path in a stream.
+	input := head + "0 @I1@ INDI\n" + strings.Repeat("\n", 30) + "0 TRLR\n"
+	res, err := DecodeWithDiagnostics(strings.NewReader(input), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := streamCollect(t, input, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var diags Diagnostics
+	for _, it := range items {
+		diags = append(diags, it.Diagnostics...)
+	}
+	stripSummaryLocation(diags)
+	stripSummaryLocation(res.Diagnostics)
+	if got, want := sortedDiagnostics(diags), sortedDiagnostics(res.Diagnostics); !reflect.DeepEqual(got, want) {
+		t.Errorf("diagnostics differ:\nstream %v\nbatch  %v", got, want)
+	}
+}

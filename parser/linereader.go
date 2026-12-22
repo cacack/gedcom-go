@@ -84,8 +84,13 @@ func (lr *LineReader) Line() *Line {
 }
 
 // LineErr returns the syntax error of the line [LineReader.Next] just read, or
-// nil when it parsed cleanly. Its Line is the line's number in the input.
-func (lr *LineReader) LineErr() *ParseError {
+// nil when it parsed cleanly. Its Line is the line's number in the input. It is a
+// *[ParseError], and a nil error interface when there is none, so errors.Is and
+// errors.As are safe on it.
+func (lr *LineReader) LineErr() error {
+	if lr.lineErr == nil {
+		return nil
+	}
 	return lr.lineErr
 }
 

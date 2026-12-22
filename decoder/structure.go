@@ -53,7 +53,7 @@ func (t *structureTracker) add(line *parser.Line) Diagnostics {
 		t.headLine, t.hasHead = line.LineNumber, true
 	case line.Tag == "HEAD":
 		ds = append(ds, NewDiagnostic(line.LineNumber, SeverityError, CodeDuplicateHEAD,
-			fmt.Sprintf("second HEAD: the header starts at line %d; this one's lines are read into the same header", t.headLine),
+			fmt.Sprintf("second HEAD: the header starts at line %d", t.headLine),
 			lineContext(line)))
 	case line.Tag == "TRLR" && !t.hasTrlr:
 		t.trlrLine, t.hasTrlr = line.LineNumber, true
