@@ -63,7 +63,7 @@ func parityKey(i *Issue) string {
 
 // streamIssues runs the streaming pipeline over r at strict strictness. It
 // returns ok false when the file does not parse or a record does not decode.
-func streamIssues(r io.Reader) (issues []Issue, ok bool) {
+func streamIssues(r io.Reader, cross bool) (issues []Issue, ok bool) {
 	var sv *StreamingValidator
 	for raw, err := range parser.Records(charset.NewReader(r)) {
 		if err != nil {
@@ -74,7 +74,7 @@ func streamIssues(r io.Reader) (issues []Issue, ok bool) {
 			if raw.Type == "HEAD" {
 				ver = version.DeclaredVersion(raw.Lines)
 			}
-			sv = NewStreamingValidator(StreamingOptions{Version: ver, Strictness: StrictnessStrict})
+			sv = NewStreamingValidator(StreamingOptions{Version: ver, Strictness: StrictnessStrict, CrossRecordChecks: cross})
 		}
 		rec, err := decoder.DecodeRecord(raw, ver, nil)
 		if err != nil {
@@ -92,6 +92,14 @@ func streamIssues(r io.Reader) (issues []Issue, ok bool) {
 // fails on any issue one validator reports and the other does not, outside
 // the codes listed as one validator's alone.
 func TestStreamingValidator_ParityWithValidateAll(t *testing.T) {
+	t.Parallel()
+	t.Run("default", func(t *testing.T) { checkParity(t, false, inMemoryOnlyCodes) })
+	t.Run("cross-record", func(t *testing.T) { checkParity(t, true, inMemoryOnlyCodesWithCrossRecord) })
+}
+
+// checkParity compares the two validators over the corpus, leaving out the
+// codes in skip from ValidateAll's side.
+func checkParity(t *testing.T, cross bool, skip map[string]bool) {
 	t.Parallel() // #846: overlaps the other corpus-wide walks
 	if testing.Short() {
 		t.Skip("skipping full-corpus scan in -short mode")
@@ -127,7 +135,7 @@ func TestStreamingValidator_ParityWithValidateAll(t *testing.T) {
 				if err != nil {
 					return // malformed fixtures exercise the decoder, not this
 				}
-				streamed, ok := streamIssues(strings.NewReader(string(data)))
+				streamed, ok := streamIssues(strings.NewReader(string(data)), cross)
 				if !ok {
 					return
 				}
@@ -138,7 +146,7 @@ func TestStreamingValidator_ParityWithValidateAll(t *testing.T) {
 
 				count := map[string]int{}
 				for i := range batch {
-					if !inMemoryOnlyCodes[batch[i].Code] {
+					if !skip[batch[i].Code] {
 						count[parityKey(&batch[i])]++
 						shared.Add(1)
 					}
@@ -173,3 +181,24 @@ func TestStreamingValidator_ParityWithValidateAll(t *testing.T) {
 	}
 	t.Logf("compared %d issues across %d of %d fixtures", shared.Load(), compared.Load(), len(files))
 }
+
+// crossRecordCodes are the codes StreamingOptions.CrossRecordChecks adds.
+var crossRecordCodes = []string{
+	CodeChildBeforeParent, CodeMarriageBeforeBirth, CodeUnreasonableParentAge,
+	CodeMarriageAfterDeath, CodeBirthAfterParentDeath, CodeAncestryCycle,
+	CodeUnreciprocatedFAMC, CodeUnreciprocatedFAMS, CodeUnreciprocatedHUSB,
+	CodeUnreciprocatedWIFE, CodeUnreciprocatedCHIL,
+}
+
+// inMemoryOnlyCodesWithCrossRecord is inMemoryOnlyCodes less the codes the
+// option covers.
+var inMemoryOnlyCodesWithCrossRecord = func() map[string]bool {
+	set := map[string]bool{}
+	for code := range inMemoryOnlyCodes {
+		set[code] = true
+	}
+	for _, code := range crossRecordCodes {
+		delete(set, code)
+	}
+	return set
+}()

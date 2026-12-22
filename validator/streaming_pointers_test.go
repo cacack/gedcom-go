@@ -20,7 +20,7 @@ import (
 // inMemoryOnlyCodes.
 func sharedIssueKeys(t *testing.T, text string) (streamed, batch []string) {
 	t.Helper()
-	issues, ok := streamIssues(strings.NewReader(text))
+	issues, ok := streamIssues(strings.NewReader(text), false)
 	if !ok {
 		t.Fatal("streaming pipeline failed")
 	}

@@ -56,6 +56,20 @@ type StreamingOptions struct {
 	// version skips them, as ValidateAll does for a document whose version
 	// it cannot tell.
 	Version gedcom.Version
+
+	// CrossRecordChecks turns on the checks that compare two records, so a
+	// streamed file gets the findings ValidateAll gives it: the date logic
+	// across records (CodeChildBeforeParent, CodeMarriageBeforeBirth,
+	// CodeUnreasonableParentAge, CodeMarriageAfterDeath,
+	// CodeBirthAfterParentDeath), CodeAncestryCycle, and a family link only one
+	// side records (CodeUnreciprocatedFAMC, CodeUnreciprocatedFAMS,
+	// CodeUnreciprocatedHUSB, CodeUnreciprocatedWIFE,
+	// CodeUnreciprocatedCHIL). They are reported by Finalize, whatever order
+	// the records arrive in. It is off by default because ValidateRecord then
+	// keeps a summary of every individual and family until Finalize; see
+	// docs/guides/untrusted-input.md for what each costs. No decoded record
+	// is kept.
+	CrossRecordChecks bool
 }
 
 // usageLocation records where an XRef is referenced.
@@ -100,6 +114,10 @@ type StreamingValidator struct {
 
 	// structure tracks the stream's HEAD and TRLR records.
 	structure fileStructure
+
+	// summaries holds a summary of each individual and family, in stream
+	// order, when opts.CrossRecordChecks is set; see summarize.
+	summaries []*gedcom.Record
 }
 
 // NewStreamingValidator creates a new StreamingValidator with the given options.
@@ -164,13 +182,22 @@ func (sv *StreamingValidator) ready() {
 //   - every other pointer in the raw Tags, reported by Finalize as
 //     CodeBrokenXRef when it names no record
 //
+// With [StreamingOptions.CrossRecordChecks] set, ValidateRecord also keeps a
+// small summary of each individual and family (birth and death, sex, family
+// links with pedigree; partners, children and marriages), never the decoded
+// record, and Finalize reports from the summaries what ValidateAll reports
+// for date logic across records (CodeChildBeforeParent,
+// CodeMarriageBeforeBirth, CodeUnreasonableParentAge, CodeMarriageAfterDeath,
+// CodeBirthAfterParentDeath), CodeAncestryCycle, and the Unreciprocated*
+// codes (CodeUnreciprocatedFAMC, FAMS, HUSB, WIFE and CHIL), the same
+// whether a family comes before or after its people. The option costs memory
+// per individual and per family; docs/guides/untrusted-input.md gives it.
+//
 // ValidateAll's other checks need the whole document or are not per-record
 // conformance checks, and do not run here: the header and encoding checks
 // (CodeMissingSUBM, CodeInvalidEncodingForVersion,
-// CodeBannedControlCharacter); date logic across records
-// (CodeChildBeforeParent, CodeMarriageBeforeBirth,
-// CodeUnreasonableParentAge, CodeMarriageAfterDeath,
-// CodeBirthAfterParentDeath, CodeAncestryCycle); the Unreciprocated* codes; CodeMissingName,
+// CodeBannedControlCharacter); with the option off, the cross-record checks
+// above; CodeMissingName,
 // CodeEmptyFamily, CodeXRefTooLong, CodeOverlappingNotePointers,
 // CodeNilElement, CodeUnpairedTextTags and CodeUnpairedTags; duplicate
 // detection (CodePotentialDuplicate and CodeDuplicateDetectionLimited); and
@@ -198,6 +225,12 @@ func (sv *StreamingValidator) ValidateRecord(record *gedcom.Record) []Issue {
 	}
 
 	issues = appendRecordDateIssues(issues, sv.opts.Version, record)
+
+	if sv.opts.CrossRecordChecks {
+		if sum := summarize(record); sum != nil {
+			sv.summaries = append(sv.summaries, sum)
+		}
+	}
 
 	// The pointer checks walk what ValidateAll walks: the typed pointers
 	// ReferenceValidator checks, then every other raw pointer, as
@@ -333,6 +366,9 @@ func (sv *StreamingValidator) Finalize() []Issue {
 		}
 		issues = append(issues, orphaned(ReferenceType(usage.Context), usage.RecordXRef, xref, usage.Line, usage.Field))
 	})
+	if sv.opts.CrossRecordChecks {
+		issues = append(issues, sv.crossRecordIssues()...)
+	}
 	issues = append(issues, sv.structure.finish()...)
 
 	return sv.filterByStrictness(issues)
@@ -342,6 +378,7 @@ func (sv *StreamingValidator) Finalize() []Issue {
 func (sv *StreamingValidator) Reset() {
 	sv.refs = newXRefTracker()
 	sv.structure = fileStructure{}
+	sv.summaries = nil
 }
 
 // filterByStrictness filters issues based on the configured strictness level.

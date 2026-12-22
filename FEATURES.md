@@ -2415,12 +2415,11 @@ the same file: the same code for the same record and line, which a test holds
 over every testdata file. The rest of `ValidateAll` needs the whole document or
 is not a per-record conformance check, and does not run in streaming mode: the
 header and encoding checks (`MISSING_SUBM`, `INVALID_ENCODING_FOR_VERSION`,
-`BANNED_CONTROL_CHARACTER`), date logic across records (`CHILD_BEFORE_PARENT`,
-`MARRIAGE_BEFORE_BIRTH`, `UNREASONABLE_PARENT_AGE`, `MARRIAGE_AFTER_DEATH`,
-`BIRTH_AFTER_PARENT_DEATH`, `ANCESTRY_CYCLE`), the `UNRECIPROCATED_*`
-codes, `MISSING_NAME`, `EMPTY_FAMILY`, `XREF_TOO_LONG`,
+`BANNED_CONTROL_CHARACTER`), `MISSING_NAME`, `EMPTY_FAMILY`, `XREF_TOO_LONG`,
 `OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, `UNPAIRED_TEXT_TAGS`, `UNPAIRED_TAGS`, duplicate detection
 and the opt-in checks.
+
+**Checks across records (opt-in)**: set `StreamingOptions.CrossRecordChecks` and `Finalize()` also reports `CHILD_BEFORE_PARENT`, `MARRIAGE_BEFORE_BIRTH`, `UNREASONABLE_PARENT_AGE`, `MARRIAGE_AFTER_DEATH`, `BIRTH_AFTER_PARENT_DEATH`, `ANCESTRY_CYCLE`, and `UNRECIPROCATED_FAMC`, `_FAMS`, `_HUSB`, `_WIFE` and `_CHIL`, the same code for the same record and line as `ValidateAll`, whether a family comes before or after its people. `ValidateRecord` keeps a small summary of each individual and family (never the decoded record) until `Finalize`; this costs about 3.5 KB per individual and 2.2 KB per family (see [Decoding Untrusted Input](docs/guides/untrusted-input.md)), so it is off by default, and with it off findings and memory are unchanged.
 
 **Memory**: O(declared XRefs) not O(records) - keeps each declared XRef once, compactly, and only the references to XRefs not yet declared; a reference to a record already seen is checked and dropped. About 136 MB peak RSS for a 1.5 M-record file (see `docs/guides/performance.md`).
 
