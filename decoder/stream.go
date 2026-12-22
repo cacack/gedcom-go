@@ -147,6 +147,8 @@ type streamBlock struct {
 	kind  blockKind
 	lines []*parser.Line // not kept for a skipped block
 	errs  []blockError
+	// hasHardErr is set in strict mode once errs holds an error no version excuses.
+	hasHardErr bool
 
 	// first is the line number of a skipped block's rejected level-0 line,
 	// skipLast the last kept line number beneath it, and context the text of
@@ -254,42 +256,10 @@ func (s *recordStream) run(yield func(*StreamItem, error) bool) {
 	for s.reader.Next() {
 		line, text := s.reader.Line(), s.reader.Text()
 		pe, _ := s.reader.LineErr().(*parser.ParseError)
-
-		// A rejected line is dropped silently, beyond the first
-		// MaxEmptyLineDiagnostics blank lines, which are only counted.
-		report := pe != nil && (s.strict || s.blankLines.KeepError(pe, text))
-		// A level-0 line begins a skipped record whether or not its error is
-		// kept, as in a whole-file decode.
-		droppedLevelZero := pe != nil && line == nil && isDroppedLevelZero(text)
-
-		switch {
-		case line != nil && line.Level == 0:
-			if !s.flush(yield) {
-				return
-			}
-			s.cur = &streamBlock{kind: blockRecord}
-		case droppedLevelZero:
-			if !s.flush(yield) {
-				return
-			}
-			s.cur = &streamBlock{kind: blockSkipped, first: pe.Line, skipLast: pe.Line, context: pe.Context}
-		case s.cur == nil:
-			s.cur = &streamBlock{kind: blockPreamble}
+		if !s.startBlock(line, pe, text, yield) {
+			return
 		}
-		if pe != nil {
-			s.cur.last = max(s.cur.last, pe.Line)
-			if report {
-				s.cur.errs = append(s.cur.errs, blockError{err: pe, recovered: line})
-			}
-		}
-		if line != nil {
-			s.cur.last = max(s.cur.last, line.LineNumber)
-			if s.cur.kind == blockSkipped {
-				s.cur.skipLast = line.LineNumber
-			} else {
-				s.cur.lines = append(s.cur.lines, line)
-			}
-		}
+		s.addToBlock(line, pe, text)
 	}
 
 	// A done context stopped the read: report it, not the read error it caused.
@@ -306,6 +276,70 @@ func (s *recordStream) run(yield func(*StreamItem, error) bool) {
 	if err := s.reader.Err(); err != nil {
 		yield(nil, err)
 	}
+}
+
+// startBlock flushes the block being read and opens a new one when the line
+// begins a record, or a skipped record, or when none is open. It reports false
+// when the stream is to end.
+func (s *recordStream) startBlock(line *parser.Line, pe *parser.ParseError, text string, yield func(*StreamItem, error) bool) bool {
+	// A level-0 line begins a skipped record whether or not its error is
+	// kept, as in a whole-file decode.
+	droppedLevelZero := pe != nil && line == nil && isDroppedLevelZero(text)
+	switch {
+	case line != nil && line.Level == 0:
+		if !s.flush(yield) {
+			return false
+		}
+		s.cur = &streamBlock{kind: blockRecord}
+	case droppedLevelZero:
+		if !s.flush(yield) {
+			return false
+		}
+		s.cur = &streamBlock{kind: blockSkipped, first: pe.Line, skipLast: pe.Line, context: pe.Context}
+	case s.cur == nil:
+		s.cur = &streamBlock{kind: blockPreamble}
+	}
+	return true
+}
+
+// addToBlock records the line and its error in the block being read.
+func (s *recordStream) addToBlock(line *parser.Line, pe *parser.ParseError, text string) {
+	if pe != nil {
+		s.cur.last = max(s.cur.last, pe.Line)
+		s.holdError(pe, line, text)
+	}
+	if line != nil {
+		s.cur.last = max(s.cur.last, line.LineNumber)
+		if s.cur.kind == blockSkipped {
+			s.cur.skipLast = line.LineNumber
+		} else {
+			s.cur.lines = append(s.cur.lines, line)
+		}
+	}
+}
+
+// holdError keeps a rejected line's error for the block. A rejected line is
+// dropped silently, beyond the first MaxEmptyLineDiagnostics blank lines,
+// which are only counted. In strict mode the first error that stands ends the
+// stream, so once one is held no later error is kept: only an XRef with a
+// space can be excused, and that is held with its recovered line.
+func (s *recordStream) holdError(pe *parser.ParseError, line *parser.Line, text string) {
+	if !s.strict && !s.blankLines.KeepError(pe, text) {
+		return
+	}
+	if s.strict {
+		if s.cur.hasHardErr {
+			return
+		}
+		s.cur.hasHardErr = !isExcusableXRefSpace(pe, line)
+	}
+	s.cur.errs = append(s.cur.errs, blockError{err: pe, recovered: line})
+}
+
+// isExcusableXRefSpace reports whether the error is an XRef with a space, which
+// a declared version may allow.
+func isExcusableXRefSpace(pe *parser.ParseError, line *parser.Line) bool {
+	return errors.Is(pe, parser.ErrXRefContainsSpace) && line != nil
 }
 
 // flush decodes the block being read and yields its record. It reports false

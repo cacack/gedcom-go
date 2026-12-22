@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/cacack/gedcom-go/v3/gedcom"
+	"github.com/cacack/gedcom-go/v3/parser"
 )
 
 const streamIssueFile = "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n0 @I1@ INDI\n1 NAME A /B/\nthis is not a line\n0 @I2@ INDI\n1 NAME C /D/\n0 TRLR\n"
@@ -583,5 +584,31 @@ func TestDecodeStream_MatchesBatchOnEncodingAndBlankLines(t *testing.T) {
 	stripSummaryLocation(res.Diagnostics)
 	if got, want := sortedDiagnostics(diags), sortedDiagnostics(res.Diagnostics); !reflect.DeepEqual(got, want) {
 		t.Errorf("diagnostics differ:\nstream %v\nbatch  %v", got, want)
+	}
+}
+
+func TestDecodeStream_StrictHoldsOneErrorPerBlock(t *testing.T) {
+	opts := DefaultOptions()
+	opts.StrictMode = true
+	input := "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n0 @I1@ INDI\n1 NAME A /B/\n" +
+		strings.Repeat("garbage line\n", 1000) + "0 TRLR\n"
+	s := newRecordStream(strings.NewReader(input), opts)
+	s.cur = &streamBlock{kind: blockRecord}
+	for s.reader.Next() {
+		if pe, _ := s.reader.LineErr().(*parser.ParseError); pe != nil {
+			s.holdError(pe, s.reader.Line(), s.reader.Text())
+		}
+	}
+	if got := len(s.cur.errs); got != 1 {
+		t.Errorf("strict block holds %d errors, want 1", got)
+	}
+
+	// The stream still stops with the first error.
+	items, err := streamCollect(t, input, opts)
+	if err == nil || !strings.Contains(err.Error(), "line 6") {
+		t.Fatalf("error = %v, want one naming line 6", err)
+	}
+	if len(items) != 1 {
+		t.Errorf("got %d items before the error, want 1 (the HEAD)", len(items))
 	}
 }
