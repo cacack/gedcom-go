@@ -9,6 +9,9 @@ inspector = "cacack-hive-inspector"
 judge = "cacack-hive-judge"
 
 [builder]
+# At most two issues between claim and merge; more `ready` issues wait, and
+# the hourly reconciler starts the lowest-numbered as slots free.
+max_in_flight = 2
 # Beyond hive's floor, which already covers .github/ and mise.toml.
 # Dependencies, the coverage and lint floors, and what CI and the git hooks
 # execute (Makefile, scripts/) stay with people: the Builder may not redefine
