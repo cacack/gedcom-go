@@ -31,26 +31,38 @@ func checkAncestryCycles(ctx context.Context, doc *gedcom.Document) []Issue {
 		return nil
 	}
 
+	return cycleIssues(parents, func(i int) (string, int) {
+		return people[i].XRef, doc.GetRecord(people[i].XRef).LineNumber
+	})
+}
+
+// cycleIssues returns one CodeAncestryCycle issue for each person on a cycle
+// of the parent graph, in order. parents lists each person's parents by
+// number, and node gives a person's XRef and record line. It is the rule
+// checkAncestryCycles and the StreamingValidator's cross-record check share.
+func cycleIssues(parents [][]int, node func(i int) (xref string, line int)) []Issue {
 	component := stronglyConnected(parents)
-	size := map[int]int{}
+	size := make([]int, len(parents)) // people in each component, which are numbered below len(parents)
 	for _, c := range component {
 		size[c]++
 	}
 
 	var issues []Issue
-	for i, ind := range people {
+	for i := range parents {
 		for _, j := range parents[i] {
 			if component[j] != component[i] || (j != i && size[component[i]] == 1) {
 				continue
 			}
+			xref, line := node(i)
+			related, _ := node(j)
 			issues = append(issues, NewIssue(
 				SeverityError,
 				CodeAncestryCycle,
 				"individual is their own ancestor",
-				ind.XRef,
+				xref,
 			).
-				WithLineNumber(doc.GetRecord(ind.XRef).LineNumber).
-				WithRelatedXRef(people[j].XRef))
+				WithLineNumber(line).
+				WithRelatedXRef(related))
 			break
 		}
 	}

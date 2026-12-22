@@ -416,7 +416,7 @@ of a streaming pass.
 A record built from raw lines alone has its dates and raw pointers checked,
 but not its typed pointers or date logic.
 
-Stream validator memory scales with the number of declared XRefs, plus the references to XRefs not yet declared (needed for orphan-reference detection at `Finalize()`), not with total record count. Each distinct XRef is stored once, in a few dozen bytes; a reference to a record already seen is checked at once and not kept; and a forward reference is kept as four 32-bit integers until its record arrives. A file that writes all individuals before all families therefore holds every individual-to-family reference until the families come. [Large-File Measurements](#large-file-measurements) has the figures for a 1.5 M-record file.
+With `StreamingOptions.CrossRecordChecks` off (the default), stream validator memory scales with the number of declared XRefs, plus the references to XRefs not yet declared (needed for orphan-reference detection at `Finalize()`), not with total record count. Each distinct XRef is stored once, in a few dozen bytes; a reference to a record already seen is checked at once and not kept; and a forward reference is kept as four 32-bit integers until its record arrives. A file that writes all individuals before all families therefore holds every individual-to-family reference until the families come. [Large-File Measurements](#large-file-measurements) has the figures for a 1.5 M-record file. With `CrossRecordChecks` on, memory also grows with the number of individuals and families, by about 520 and 310 bytes each ([Decoding Untrusted Input](untrusted-input.md) has the figures).
 
 Streaming validation checks every record's dates and pointers, and the date logic of each individual alone, reporting what `ValidateAll` reports for those checks; the checks that need the whole document do not run in streaming mode (see [Streaming Validator](../../FEATURES.md#streaming-validator)) — use batch `validator.ValidateAll()` if you need them.
 
@@ -500,7 +500,7 @@ Encoding detection in `charset.NewReader` reads only the header (at most 64 KiB)
    }
    enc.WriteTrailer()
 
-   // Streaming validate - O(declared XRefs) memory. ValidateRecord needs
+   // Streaming validate - O(declared XRefs) memory (with CrossRecordChecks off). ValidateRecord needs
    // typed records: decode each raw record first.
    v := validator.NewStreamingValidator(opts)
    for raw, err := range parser.Records(reader) {
@@ -545,7 +545,7 @@ Encoding detection in `charset.NewReader` reads only the header (at most 64 KiB)
 3. **Memory Budget**:
    - Batch APIs: memory grows with the input; size the limit from
      [Decoding Untrusted Input](untrusted-input.md#sizing-iolimitreader)
-   - Streaming APIs: O(1) to O(declared XRefs) regardless of file size
+   - Streaming APIs: O(1) to O(declared XRefs) regardless of file size (O(individuals + families) with CrossRecordChecks on)
 
 4. **Processing Time**: Budget 13–31 ms per MB for `Decode`
    ([Decoder Performance](#decoder-performance))
