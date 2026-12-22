@@ -74,9 +74,16 @@ func (b *diagnosticBudget) drop(sev Severity) {
 func (b *diagnosticBudget) KeepError(pe *parser.ParseError, text string) bool {
 	if isDroppedLevelZero(text) {
 		b.levelZero = append(b.levelZero, pe.Line)
-	} else if errors.Is(pe, parser.ErrXRefContainsSpace) {
+		return b.keepParseError(pe)
+	}
+	if errors.Is(pe, parser.ErrXRefContainsSpace) {
 		return true
 	}
+	return b.keepParseError(pe)
+}
+
+// keepParseError counts pe against the budget and reports whether it is kept.
+func (b *diagnosticBudget) keepParseError(pe *parser.ParseError) bool {
 	if !b.keep(b.parseKept, parseErrorSeverity(classifyParseError(pe.Message))) {
 		return false
 	}

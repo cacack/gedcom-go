@@ -2927,6 +2927,28 @@ person, _ := record.GetIndividual()
 | Errors | Nil or empty record, or a first line that is not level 0 |
 | Diagnostics | Not reported; use `DecodeWithDiagnostics` for those |
 
+### Lenient Streaming with Diagnostics
+
+`parser.Records` stops at the first line it cannot parse, and `DecodeRecord`
+reports no diagnostics. `decoder.DecodeStream` reads a file one record at a
+time as `DecodeWithDiagnostics` reads it whole: a malformed line becomes a
+diagnostic with its line number and reading goes on. Each `StreamItem` holds a
+typed record, the diagnostics for it, and on the `HEAD` the decoded `Header`
+(encoding from `CHAR`, declared version). It reports the same findings as the
+batch decoder, including duplicate XRefs, which it finds by holding every XRef
+seen so far. See [Decoding](docs/guides/decoding.md#api-summary).
+
+```go
+for item, err := range decoder.DecodeStream(r, nil) {
+    if err != nil {
+        return err
+    }
+    for _, d := range item.Diagnostics {
+        log.Print(d)
+    }
+}
+```
+
 Costs are in [the performance guide](docs/guides/performance.md#typed-streaming-decoderdecoderecord).
 
 ### Record Index

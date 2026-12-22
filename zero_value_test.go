@@ -53,6 +53,7 @@ var zeroValueTypes = []reflect.Type{
 	reflect.TypeFor[converter.ConvertOptions](),
 	reflect.TypeFor[decoder.DecodeOptions](),
 	reflect.TypeFor[decoder.DecodeResult](),
+	reflect.TypeFor[decoder.StreamItem](),
 	reflect.TypeFor[decoder.Diagnostic](),
 	reflect.TypeFor[encoder.EncodeOptions](),
 	reflect.TypeFor[encoder.StreamEncoder](),
@@ -166,6 +167,7 @@ var zeroValueTypes = []reflect.Type{
 	reflect.TypeFor[gparser.Parser](),
 	reflect.TypeFor[gparser.RawRecord](),
 	reflect.TypeFor[gparser.RecordIndex](),
+	reflect.TypeFor[gparser.LineReader](),
 	reflect.TypeFor[gparser.RecordIterator](),
 	reflect.TypeFor[gparser.RecordIteratorWithOffset](), //nolint:staticcheck // deprecated types are swept too
 	reflect.TypeFor[validator.DateLogicConfig](),
