@@ -364,6 +364,46 @@ func (s *scene) addAround(p *personSum) {
 	s.addPeople(people...)
 }
 
+// summaryGraph is who is whose parent, for the ancestry cycle check, as person
+// indexes. Only the individuals a pointer can reach have a node.
+type summaryGraph struct {
+	nodes     []int32  // 1 + the node of a person, or 0 for none
+	nodeOf    []uint32 // the person of each node
+	edgeStart []uint32 // the parents of node i are edges[edgeStart[i]:edgeStart[i+1]]
+	edges     []uint32
+}
+
+// add gives person idx a node with the parents ind has in doc.
+func (g *summaryGraph) add(f *crossFinalizer, idx uint32, ind *gedcom.Individual, doc *gedcom.Document) {
+	g.nodes[idx] = int32(len(g.nodeOf)) + 1 // #nosec G115 -- bounded by the number of individuals
+	g.nodeOf = append(g.nodeOf, idx)
+	g.edgeStart = append(g.edgeStart, u32(len(g.edges)))
+	for _, parent := range ind.Parents(doc) {
+		if id, ok := f.sv.refs.xrefs.lookup(parent.XRef); ok {
+			if e, ok := f.lookup(id); ok && e&1 == 0 {
+				g.edges = append(g.edges, e>>1)
+			}
+		}
+	}
+}
+
+// cycles returns the ancestry cycle issues. Call it once, after every add.
+func (g *summaryGraph) cycles(f *crossFinalizer) []Issue {
+	g.edgeStart = append(g.edgeStart, u32(len(g.edges)))
+	parents := make([][]int, len(g.nodeOf))
+	for i := range g.nodeOf {
+		for _, p := range g.edges[g.edgeStart[i]:g.edgeStart[i+1]] {
+			if g.nodes[p] > 0 {
+				parents[i] = append(parents[i], int(g.nodes[p])-1)
+			}
+		}
+	}
+	return cycleIssues(parents, func(i int) (string, int) {
+		p := f.st.people.at(int(g.nodeOf[i]))
+		return f.xref(p.id), int(p.line)
+	})
+}
+
 // crossRecordIssues runs the checks across records over the summaries kept
 // by ValidateRecord, as ValidateAll runs them over a Document: the date
 // logic over each individual in stream order, the ancestry cycles, then the
@@ -371,15 +411,17 @@ func (s *scene) addAround(p *personSum) {
 // pointers the reference check also finds are dropped: Finalize reports the
 // typed ones already.
 func (sv *StreamingValidator) crossRecordIssues() []Issue {
-	st := &sv.cross
-	f := &crossFinalizer{sv: sv, st: st}
+	f := &crossFinalizer{sv: sv, st: &sv.cross}
+	dateIssues, linkIssues, graph := f.checkRecords()
+	return slices.Concat(dateIssues, graph.cycles(f), linkIssues)
+}
+
+// checkRecords runs every check but the ancestry cycles, one record at a
+// time, and returns their issues and the graph the cycle check reads.
+func (f *crossFinalizer) checkRecords() (dateIssues, linkIssues []Issue, graph *summaryGraph) {
+	sv, st := f.sv, f.st
 	refs := NewReferenceValidator()
-
-	var dateIssues, linkIssues []Issue
-	nodes := make([]int32, st.people.len()) // 1 + the cycle graph node of a person
-	var nodeOf []uint32                     // person index of each cycle graph node
-	var edgeStart, edges []uint32           // parents of node i: edges[edgeStart[i]:edgeStart[i+1]], as person indexes
-
+	graph = &summaryGraph{nodes: make([]int32, st.people.len())}
 	for n := range st.order.len() {
 		entry := *st.order.at(n)
 		idx := entry >> 1
@@ -408,35 +450,12 @@ func (sv *StreamingValidator) crossRecordIssues() []Issue {
 		dateIssues = append(dateIssues, sv.dateLogic.checkMarriageAfterDeath(s.doc, ind)...)
 		dateIssues = append(dateIssues, sv.dateLogic.checkBirthAfterParentDeath(s.doc, ind)...)
 		if isFirst {
-			nodes[idx] = int32(len(nodeOf)) + 1 // #nosec G115 -- bounded by the number of individuals
-			nodeOf = append(nodeOf, idx)
-			edgeStart = append(edgeStart, u32(len(edges)))
-			for _, parent := range ind.Parents(s.doc) {
-				if id, ok := sv.refs.xrefs.lookup(parent.XRef); ok {
-					if e, ok := f.lookup(id); ok && e&1 == 0 {
-						edges = append(edges, e>>1)
-					}
-				}
-			}
+			graph.add(f, idx, ind, s.doc)
 		}
 		linkIssues = append(linkIssues, keepLinks(refs.checkIndividualReferences(s.doc, rec, ind, newLinkIndex()))...)
 	}
 
-	edgeStart = append(edgeStart, u32(len(edges)))
-	parents := make([][]int, len(nodeOf))
-	for i := range nodeOf {
-		for _, p := range edges[edgeStart[i]:edgeStart[i+1]] {
-			if nodes[p] > 0 {
-				parents[i] = append(parents[i], int(nodes[p])-1)
-			}
-		}
-	}
-	cycles := cycleIssues(parents, func(i int) (string, int) {
-		p := st.people.at(int(nodeOf[i]))
-		return f.xref(p.id), int(p.line)
-	})
-
-	return slices.Concat(dateIssues, cycles, linkIssues)
+	return dateIssues, linkIssues, graph
 }
 
 // subjectPerson decodes a person as the record being checked: with the

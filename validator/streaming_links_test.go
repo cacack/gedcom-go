@@ -3,15 +3,12 @@ package validator
 import (
 	"fmt"
 	"runtime"
-	"runtime/debug"
-	"runtime/metrics"
 	"sort"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/cacack/gedcom-go/v3/decoder"
+	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
 // linksFile holds each of the eleven codes StreamingOptions.CrossRecordChecks
@@ -151,12 +148,38 @@ func TestStreamingValidator_CrossRecordChecksKeepNoRecord(t *testing.T) {
 	if got := sv.cross.order.len(); got != 18 {
 		t.Fatalf("kept %d summaries, want 18", got)
 	}
+	decoded := map[*gedcom.Date]bool{}
 	for _, ind := range doc.Individuals() {
-		for _, sum := range []*personSum{sv.cross.people.at(0), sv.cross.people.at(3)} {
-			if sum.birth != nil && sum.birth == ind.BirthDate() {
-				t.Fatalf("%s: summary shares the decoded birth date", ind.XRef)
-			}
+		for _, event := range ind.Events {
+			decoded[event.ParsedDate] = true
 		}
+	}
+	for _, fam := range doc.Families() {
+		for _, event := range fam.Events {
+			decoded[event.ParsedDate] = true
+		}
+	}
+	var kept []*gedcom.Date
+	for i := range sv.cross.people.len() {
+		kept = append(kept, sv.cross.people.at(i).birth, sv.cross.people.at(i).death)
+	}
+	for i := range sv.cross.families.len() {
+		for _, m := range sv.cross.families.at(i).marriages {
+			kept = append(kept, m.date)
+		}
+	}
+	dates := 0
+	for _, date := range kept {
+		if date == nil {
+			continue
+		}
+		dates++
+		if decoded[date] {
+			t.Errorf("a summary shares the decoded date %q", date.Original)
+		}
+	}
+	if dates != 10 {
+		t.Errorf("summaries keep %d dates, want 10: 5 births, 2 deaths and 3 marriages", dates)
 	}
 	sv.Reset()
 	if sv.cross.order.len() != 0 {
@@ -291,14 +314,16 @@ func TestStreamingValidator_CrossRecordMemory(t *testing.T) {
 	}
 }
 
-// TestStreamingValidator_CrossRecordFinalizeMemory reports how far Finalize
-// raises the heap above the summaries, per individual, the figure
-// docs/guides/untrusted-input.md states.
+// TestStreamingValidator_CrossRecordFinalizeMemory bounds what Finalize holds
+// above the summaries, per individual, the figure
+// docs/guides/untrusted-input.md states. It adds the parent graph kept while
+// records are checked to everything the cycle check allocates, so it samples
+// no running heap and does not depend on the machine's speed.
 func TestStreamingValidator_CrossRecordFinalizeMemory(t *testing.T) {
 	if testing.Short() || raceDetectorEnabled {
 		t.Skip("heap measurement is not meaningful in -short mode or under the race detector")
 	}
-	const n = 100000 // enough that fixed costs, such as the first blocks, vanish per individual
+	const n = 20000
 	sv := NewStreamingValidator(StreamingOptions{CrossRecordChecks: true})
 	doc, err := decoder.Decode(strings.NewReader(crossCleanFile(n)))
 	if err != nil {
@@ -308,40 +333,27 @@ func TestStreamingValidator_CrossRecordFinalizeMemory(t *testing.T) {
 		sv.ValidateRecord(r)
 	}
 	doc = nil
-	base := liveHeap()
 
-	// Collect often and read what each collection found live, so garbage a busy
-	// machine is slow to collect does not count.
-	old := debug.SetGCPercent(5)
-	defer debug.SetGCPercent(old)
-	var peak atomic.Int64
-	stop, done := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
-			metrics.Read(live)
-			if h := int64(live[0].Value.Uint64()); h > peak.Load() { // #nosec G115 -- a heap size fits int64
-				peak.Store(h)
-			}
-			select {
-			case <-stop:
-				return
-			case <-time.After(200 * time.Microsecond):
-			}
-		}
-	}()
-	if issues := sv.Finalize(); len(issues) != 0 {
-		t.Errorf("the clean file drew %d findings, first %v", len(issues), issues[0])
-	}
-	close(stop)
-	<-done
-	per := (peak.Load() - base) / n
-	t.Logf("Finalize raised the heap by %d bytes per individual at most", per)
-	if per > 150 {
-		t.Errorf("Finalize raised the heap by %d bytes per individual; update the guide", per)
-	}
+	f := &crossFinalizer{sv: sv, st: &sv.cross}
+	base := liveHeap()
+	dates, links, graph := f.checkRecords()
+	held := liveHeap() - base
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	cycles := graph.cycles(f)
+	runtime.ReadMemStats(&after)
+	held += int64(after.TotalAlloc - before.TotalAlloc) // #nosec G115 -- a small difference
 	runtime.KeepAlive(sv)
+
+	if found := len(dates) + len(links) + len(cycles); found != 0 {
+		t.Errorf("the clean file drew %d findings", found)
+	}
+	per := held / n
+	t.Logf("Finalize holds at most %d bytes per individual", per)
+	if per > 150 {
+		t.Errorf("Finalize holds %d bytes per individual; update the guide", per)
+	}
 }
 
 // crossCleanFile returns n people, as n/2 parents and n/2 children, and n/4
