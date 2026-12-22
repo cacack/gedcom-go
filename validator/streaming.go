@@ -173,9 +173,14 @@ func (sv *StreamingValidator) ready() {
 // CodeBirthAfterParentDeath, CodeAncestryCycle); the Unreciprocated* codes; CodeMissingName,
 // CodeEmptyFamily, CodeXRefTooLong, CodeOverlappingNotePointers,
 // CodeNilElement, CodeUnpairedTextTags and CodeUnpairedTags; duplicate
-// detection; and the opt-in checks (custom tags, entity tags, grammar, name
-// style). Use [Validator.ValidateAll] for them —
-// it trades memory for completeness.
+// detection (CodePotentialDuplicate and CodeDuplicateDetectionLimited); and
+// the opt-in checks (custom tags, entity tags, grammar, name style). Use
+// [Validator.ValidateAll] for them — it trades memory for completeness.
+//
+// Duplicate detection is in-memory only by design: it would keep a summary
+// of every person, about 0.45 to 0.7 KB each, so memory would grow with the
+// file (ADR 0009). To find duplicates, decode the file and use
+// [DuplicateDetector.FindDuplicatesReport] (from [NewDuplicateDetector]).
 func (sv *StreamingValidator) ValidateRecord(record *gedcom.Record) []Issue {
 	if record == nil {
 		return nil

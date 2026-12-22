@@ -237,6 +237,51 @@ surname are each cut to `MaxNameRunes` runes. Name normalization is then linear 
 and the rest of the relatives work is bounded by the links read. Building the spouse groups
 checks the context, as the surname pass does.
 
+### Streaming Validation (`StreamingValidator`)
+
+[#1150](https://github.com/cacack/gedcom-go/issues/1150) asked whether `StreamingValidator`
+should report `POTENTIAL_DUPLICATE` and `DUPLICATE_DETECTION_LIMITED` as `ValidateAll` does.
+**Decision: do not build it. Duplicate detection stays in-memory only, by design.** The
+`ValidateRecord` godoc says so.
+
+A stream could keep one summary per person and compare at `Finalize`. The summary holds what
+`comparePair` reads: XRef, normalized surname, given name (cut to `MaxNameRunes`), sex, birth
+and death dates, and birth and death place keys. Under `CompareRelatives` it also holds each
+person's `FAMS` XRefs and each family's `HUSB`, `WIFE` and `CHIL` XRefs, resolved at
+`Finalize`, because a relative's name can arrive after the person.
+
+Measured as retained heap after a forced collection, with every string copied so none pins
+the decoded document. The synthetic file has 100,000 people and 50,000 families.
+`longsword.ged` has 203,154 people and 90,085 families.
+
+| File | Decoded `Document` | Summary per person | Plus `CompareRelatives` | Summary total (with relatives) |
+|------|--------------------|--------------------|-------------------------|--------------------------------|
+| Synthetic, 100,000 people | 6,026 B | 591 B | +104 B | ~70 MB |
+| `longsword.ged`, 203,154 people | 7,449 B | 447 B | +95 B | ~110 MB |
+
+The summary is about 9 to 17 times smaller than the document, but it grows with the number
+of people. A `StreamingValidator` already keeps a small entry per XRef, so its memory grows
+with the record count; this check would add a much larger entry per person. The synthetic
+names are short and its dates complete, so a file with long names or many places costs more
+per person (names are cut at 64 runes, which bounds that). Unmeasured: the cost of the state `StreamingValidator` already keeps, and the
+`Finalize` time, which is the ~1.1s the in-memory detector takes on `longsword.ged`.
+
+Why not build it:
+
+1. **No caller needs it.** my-family's
+   [ADR-017](https://github.com/cacack/my-family/blob/main/docs/adr/017-gedcom-import-shape.md)
+   allows running duplicate detection after the import, on the stored people, if keeping it
+   in the first pass costs more than that pass's index, so nothing is blocked.
+2. **It undoes the point of streaming.** About 0.45 to 0.7 KB per person, retained until
+   `Finalize`, is a new cost that scales with the file.
+3. **It needs a second result path.** `Finalize` would have to return pairs with the
+   individuals' own records, and a stream no longer holds those.
+
+A caller who wants duplicates from a large file decodes it into a `Document` and calls
+`FindDuplicatesReport`, or runs the detector on the people it has stored. No follow-up issue
+is needed. Reopen this if a caller shows it must find duplicates without a `Document`; the
+summary above is the design to cost.
+
 ### What Was Left Out
 
 A document-level `MaxIndividuals` gate was considered and deliberately omitted. That gate is
@@ -253,4 +298,5 @@ the caller does not already have.
 - `validator/duplicates.go` - `MaxGroupSize`, `maxGroupSize()`, `MaxNameRunes`, `maxNameRunes()`, `FindDuplicatesReport`
 - `validator/issue.go` - `CodeDuplicateDetectionLimited`
 - `validator/validator.go` - `SkipDuplicateDetection`, limit issues in `ValidateAll`
+- [#1150](https://github.com/cacack/gedcom-go/issues/1150) - streaming duplicate detection
 - [ADR-008](0008-validator-architecture.md) - validator architecture, strictness levels
