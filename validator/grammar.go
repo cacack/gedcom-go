@@ -29,7 +29,7 @@ import (
 // Pieces of the 7.0 MediaType grammar.
 const (
 	mediaName   = `[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}`
-	mediaToken  = "[-A-Za-z0-9!#$%&'*+.^_`|~]+"
+	mediaToken  = "[-A-Za-z0-9!#$%&'*+.^_`|~]+" // #nosec G101 -- a regexp character class, not a credential
 	mediaQuoted = `"(?:[\t \x21\x23-\x5B\x5D-\x7E\x{80}-\x{10FFFF}]|\\[\t \x21-\x7E\x{80}-\x{10FFFF}])*"`
 )
 
@@ -185,7 +185,7 @@ var (
 	// mediaType70 is MediaType: a type, "/", a subtype and optional
 	// parameters, as the 7.0 grammar derives them from RFC 2045, RFC 6838
 	// and RFC 9110. Whether the type is registered is not checked.
-	mediaType70 = regexp.MustCompile(`^(?:` + mediaName + `|x-` + mediaToken + `)/(?:` + mediaName + `|x-` + mediaToken + `)` +
+	mediaType70 = regexp.MustCompile(`^(?:` + mediaName + `|(?i:x-)` + mediaToken + `)/(?:` + mediaName + `|(?i:x-)` + mediaToken + `)` +
 		`(?:[ \t]*;[ \t]*(?:` + mediaToken + `=(?:` + mediaToken + `|` + mediaQuoted + `))?)*$`)
 	time70 = regexp.MustCompile(`^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?Z?$`)
 	time55 = regexp.MustCompile(`^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?$`)

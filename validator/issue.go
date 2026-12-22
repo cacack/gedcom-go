@@ -446,7 +446,8 @@ const (
 
 	// CodeInvalidPayload indicates a payload that is not of its structure's
 	// datatype (an Error): an exact date (CHAN.DATE, HEAD.DATE), a time, an
-	// age, a language tag, a non-negative integer, a record pointer, or Y.
+	// age, a media type (7.0 FORM, MIME), a language tag, a non-negative
+	// integer, a record pointer, or Y.
 	// Details["datatype"] names the datatype and Details["value"] the payload.
 	// Dates other than exact dates are CodeInvalidDate's.
 	CodeInvalidPayload = "INVALID_PAYLOAD"
