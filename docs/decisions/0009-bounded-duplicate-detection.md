@@ -260,17 +260,18 @@ the decoded document. The synthetic file has 100,000 people and 50,000 families.
 | `longsword.ged`, 203,154 people | 7,449 B | 447 B | +95 B | ~110 MB |
 
 The summary is about 9 to 17 times smaller than the document, but it grows with the number
-of people. A `StreamingValidator` is used so memory does not grow with the file; this check
-alone would make it do so. The synthetic names are short and its dates complete, so a file
-with long names or many places costs more per person (names are cut at 64 runes, which bounds
-that). Unmeasured: the cost of the state `StreamingValidator` already keeps, and the
+of people. A `StreamingValidator` already keeps a small entry per XRef, so its memory grows
+with the record count; this check would add a much larger entry per person. The synthetic
+names are short and its dates complete, so a file with long names or many places costs more
+per person (names are cut at 64 runes, which bounds that). Unmeasured: the cost of the state `StreamingValidator` already keeps, and the
 `Finalize` time, which is the ~1.1s the in-memory detector takes on `longsword.ged`.
 
 Why not build it:
 
 1. **No caller needs it.** my-family's
    [ADR-017](https://github.com/cacack/my-family/blob/main/docs/adr/017-gedcom-import-shape.md)
-   runs duplicate detection after the import, on the stored people, so nothing is blocked.
+   allows running duplicate detection after the import, on the stored people, if keeping it
+   in the first pass costs more than that pass's index, so nothing is blocked.
 2. **It undoes the point of streaming.** About 0.45 to 0.7 KB per person, retained until
    `Finalize`, is a new cost that scales with the file.
 3. **It needs a second result path.** `Finalize` would have to return pairs with the
