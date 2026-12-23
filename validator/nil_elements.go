@@ -83,30 +83,6 @@ func validateNilElements(ctx context.Context, doc *gedcom.Document) []Issue {
 	return w.issues
 }
 
-// walkHeader walks h, naming its path from "Header".
-func (w *nilWalker) walkHeader(h *gedcom.Header) {
-	w.xref = ""
-	w.steps = append(w.steps[:0], nilStep{name: "Header"})
-	w.walk(reflect.ValueOf(h).Elem())
-}
-
-// walkRecord walks record, the i-th of a document's Records. A record named
-// by an XRef no other record shares (uniqueXRef) is reached by it; any other
-// by its index, so the path still locates it.
-func (w *nilWalker) walkRecord(i int, record *gedcom.Record, uniqueXRef bool) {
-	w.xref = ""
-	w.steps = append(w.steps[:0], nilStep{name: "Records"}, nilStep{index: i, isIndex: true})
-	if record == nil {
-		w.report()
-		return
-	}
-	w.xref = record.XRef
-	if uniqueXRef {
-		w.steps = w.steps[:0]
-	}
-	w.walk(reflect.ValueOf(record).Elem())
-}
-
 // nilStep is one step of the path to the value being walked: a field name, or
 // an index into the slice or array the step before it names.
 type nilStep struct {
@@ -146,6 +122,30 @@ type nilWalker struct {
 	// position. A hand-built value can be cyclic (a Date whose EndDate is
 	// itself); without this the walk would never end.
 	onPath map[uintptr]bool
+}
+
+// walkHeader walks h, naming its path from "Header".
+func (w *nilWalker) walkHeader(h *gedcom.Header) {
+	w.xref = ""
+	w.steps = append(w.steps[:0], nilStep{name: "Header"})
+	w.walk(reflect.ValueOf(h).Elem())
+}
+
+// walkRecord walks record, the i-th of a document's Records. A record named
+// by an XRef no other record shares (uniqueXRef) is reached by it; any other
+// by its index, so the path still locates it.
+func (w *nilWalker) walkRecord(i int, record *gedcom.Record, uniqueXRef bool) {
+	w.xref = ""
+	w.steps = append(w.steps[:0], nilStep{name: "Records"}, nilStep{index: i, isIndex: true})
+	if record == nil {
+		w.report()
+		return
+	}
+	w.xref = record.XRef
+	if uniqueXRef {
+		w.steps = w.steps[:0]
+	}
+	w.walk(reflect.ValueOf(record).Elem())
 }
 
 // path renders steps as Details["field"] spells it: "Events[2].Tags[0]".
