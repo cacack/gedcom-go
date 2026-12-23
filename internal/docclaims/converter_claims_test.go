@@ -7,10 +7,11 @@ package docclaims
 // removes structures, and each removal is a Dropped note carrying its lines.
 
 import (
-	gedcomgo "github.com/cacack/gedcom-go/v3"
 	"os"
 	"strings"
 	"testing"
+
+	gedcomgo "github.com/cacack/gedcom-go/v3"
 )
 
 func TestConverterDataLossClaims(t *testing.T) {

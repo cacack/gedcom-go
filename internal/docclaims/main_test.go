@@ -1,3 +1,5 @@
+// Package docclaims holds test-only checks that the repository documentation
+// (README, FEATURES, USAGE, SECURITY and others) still matches the code.
 package docclaims
 
 import (
