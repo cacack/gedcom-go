@@ -1,4 +1,4 @@
-package gedcomgo
+package docclaims
 
 // The Go version this module needs is stated once, in go.mod's `go` line, and
 // repeated in prose, in CI and in a Dependabot rule. Each copy drifted (#746):

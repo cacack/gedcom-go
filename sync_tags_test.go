@@ -3,6 +3,7 @@ package gedcomgo
 import (
 	"bytes"
 	"errors"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -121,4 +122,15 @@ func TestFacadeSyncTagsErrors(t *testing.T) {
 	if ErrSyncBaseline != encoder.ErrSyncBaseline || ErrSyncReorder != encoder.ErrSyncReorder {
 		t.Error("ErrSyncBaseline and ErrSyncReorder must be the encoder sentinels")
 	}
+}
+
+// readFile reads a repository file, failing the test if it cannot, and
+// normalizes CRLF line endings.
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return strings.ReplaceAll(string(data), "\r\n", "\n")
 }

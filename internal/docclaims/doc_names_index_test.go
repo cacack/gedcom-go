@@ -1,4 +1,4 @@
-package gedcomgo
+package docclaims
 
 // Quick starts used to read a person's name as x.Names[0].Full, which panics
 // on a nameless individual -- and real exports have them (#714). Copied into

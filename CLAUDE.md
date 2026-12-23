@@ -57,6 +57,7 @@ version/    # GEDCOM version detection (5.5, 5.5.1, 7.0)
 merge/      # Combine documents (XRef remap, collision strategies, header merge), merge two records
 converter/  # Convert documents between GEDCOM versions (5.5 ↔ 5.5.1 ↔ 7.0)
 gedzip/     # Read and write GEDZIP (.gdz) archives: bounded reads, lazy media
+internal/docclaims/  # Test-only: checks README, FEATURES, USAGE, SECURITY and other docs against the code
 ```
 
 ### Data Flow

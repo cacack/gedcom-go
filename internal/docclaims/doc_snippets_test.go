@@ -1,4 +1,4 @@
-package gedcomgo
+package docclaims
 
 // README.md's Go blocks and the code in each package overview (doc.go, and
 // gedcom_api.go for this package) are the first code a pkg.go.dev visitor
