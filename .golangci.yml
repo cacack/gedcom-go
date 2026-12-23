@@ -1,12 +1,14 @@
 # golangci-lint v2 config
 # IMPORTANT: v2 config is NOT compatible with v1
-# Version is pinned in two places and Dependabot covers neither -- the gomod
-# ecosystem cannot see a Makefile variable, and the github-actions ecosystem
-# bumps the action's `uses:` SHA, not its `version:` input. Bump both by hand:
+# Version is pinned in three places and Dependabot covers none -- the gomod
+# ecosystem cannot see a Makefile variable, the github-actions ecosystem bumps
+# the action's `uses:` SHA, not its `version:` input, and no ecosystem reads
+# mise.toml. Bump all three by hand:
 #   Makefile                   GOLANGCI_LINT_VERSION
 #   .github/workflows/ci.yml   golangci-lint-action `version:`
+#   mise.toml                  golangci-lint (no "v"; then run `mise lock`)
 # scripts/check-lint-version.sh fails `make lint` and the CI lint job if they
-# disagree.
+# or mise.lock disagree.
 version: "2"
 run:
   modules-download-mode: readonly
