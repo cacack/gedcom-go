@@ -80,14 +80,16 @@ type StreamItem struct {
 // [MaxInvalidEncodingDiagnostics].
 //
 // opts is read for StrictMode, Context, MaxDiagnostics, ANSIEncoding,
-// OnProgress and TotalSize; PreserveLayout is ignored. nil means
-// [DefaultOptions]. In strict mode no diagnostics are reported, levels are kept
+// OnProgress, TotalSize and MaxValues; PreserveLayout is ignored. nil means
+// [DefaultOptions]. MaxValues bounds each record, not the stream: in strict and
+// lenient mode alike, a record with more typed values yields an error wrapping
+// [ErrTooManyValues] with a nil item, after which the stream ends. In strict mode no diagnostics are reported, levels are kept
 // as written, and the first syntax error that stands is yielded as an error with
 // a nil item, after which the stream ends, as it is for a read failure, a line
 // longer than [parser.MaxLineBytes] and a done context (the context's own
 // error). An error that ends the stream is always the last thing yielded. In
-// lenient mode only reading failures end it; the records before one are
-// yielded first.
+// lenient mode only reading failures, a done context and a record over MaxValues
+// end it; the records before one are yielded first.
 //
 //	for item, err := range decoder.DecodeStream(r, nil) {
 //	    if err != nil {
@@ -214,7 +216,7 @@ func newRecordStream(r io.Reader, opts *DecodeOptions) *recordStream {
 		textVersion: gedcom.Version55,
 	}
 	s.blankLines = &emptyLines{next: streamErrors{budget: s.budget}}
-	s.collector = &diagnosticCollector{textVersion: s.textVersion, discard: s.strict}
+	s.collector = &diagnosticCollector{textVersion: s.textVersion, discard: s.strict, maxValues: opts.MaxValues}
 	if !s.strict {
 		s.xrefs = make(map[string]int)
 	}
@@ -414,6 +416,10 @@ func (s *recordStream) flushRecord(b *streamBlock, diags Diagnostics, yield func
 	var item *StreamItem
 	if b.kind == blockRecord {
 		item = s.build(b.lines)
+		if err := s.collector.limitErr(); err != nil {
+			yield(nil, err)
+			return false
+		}
 	}
 	diags = append(diags, s.collector.diagnostics...)
 	s.collector.diagnostics = nil
@@ -442,6 +448,7 @@ func (s *recordStream) flushRecord(b *streamBlock, diags Diagnostics, yield func
 // in the collector. The lines' levels are already normalized.
 func (s *recordStream) build(lines []*parser.Line) *StreamItem {
 	c := s.collector
+	c.resetCount() // MaxValues bounds each record, not the stream
 	first := lines[0]
 	record := recordFromLines(lines)
 	item := &StreamItem{Record: record}

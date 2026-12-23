@@ -97,6 +97,9 @@ func (c *diagnosticCollector) count() {
 	}
 }
 
+// resetCount starts the count over, for a caller that bounds each record.
+func (c *diagnosticCollector) resetCount() { c.values, c.over = 0, false }
+
 // exceeded reports whether more values than the limit have been built, so a
 // parse loop stops building more.
 func (c *diagnosticCollector) exceeded() bool { return c != nil && c.over }

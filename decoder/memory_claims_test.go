@@ -262,13 +262,21 @@ func TestMaxValuesMemoryWithinDocumentedRule(t *testing.T) {
 		}
 		return err
 	}
+	decodeStream := func(data []byte) any {
+		for _, err := range DecodeStream(bytes.NewReader(data), &DecodeOptions{MaxValues: maxValues}) {
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	shapes := append([]struct{ name, prefix, line string }{}, nestedShapes...)
 	for _, s := range hostileShapes {
 		shapes = append(shapes, struct{ name, prefix, line string }{s.name, s.prefix, s.line})
 	}
 	for _, shape := range shapes {
 		data := repeatedLineFile(shape.prefix, shape.line, memoryClaimBytes)
-		for name, hold := range map[string]func([]byte) any{"Decode": decode, "DecodeRecord": decodeRecord} {
+		for name, hold := range map[string]func([]byte) any{"Decode": decode, "DecodeRecord": decodeRecord, "DecodeStream": decodeStream} {
 			var held any
 			retained, peak := heapCost(func() any { held = hold(data); return held })
 			t.Logf("%-32s %-12s retained %6.0f bytes, peak %5.1f× the input", shape.name, name, retained, peak/float64(len(data)))

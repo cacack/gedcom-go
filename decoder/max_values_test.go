@@ -162,3 +162,63 @@ func TestMaxValuesStopsInsideNestedValues(t *testing.T) {
 		}
 	}
 }
+
+func TestMaxValuesDecodeStream(t *testing.T) {
+	// One INDI record plus n events is n+1 values.
+	indi := func(xref string, n int) string {
+		return "0 " + xref + " INDI\n" + strings.Repeat("1 CHR\n", n)
+	}
+	const head = "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n"
+	for _, strict := range []bool{false, true} {
+		opts := &DecodeOptions{MaxValues: 10, StrictMode: strict}
+
+		// Each record is exactly at the limit; together they are far over it.
+		input := head + indi("@I1@", 9) + indi("@I2@", 9) + indi("@I3@", 9) + "0 TRLR\n"
+		items, err := streamCollect(t, input, opts)
+		if err != nil {
+			t.Errorf("strict=%v: records at the limit: %v", strict, err)
+		}
+		if len(items) != 5 {
+			t.Errorf("strict=%v: %d items, want HEAD, 3 individuals and TRLR", strict, len(items))
+		}
+
+		// The record over the limit ends the stream, after the ones before it.
+		input = head + indi("@I1@", 9) + indi("@I2@", 10) + indi("@I3@", 1) + "0 TRLR\n"
+		var xrefs []string
+		var errs []error
+		for item, err := range DecodeStream(strings.NewReader(input), opts) {
+			if err != nil {
+				if item != nil {
+					t.Errorf("strict=%v: item yielded with the error", strict)
+				}
+				errs = append(errs, err)
+				continue
+			}
+			if len(errs) > 0 {
+				t.Errorf("strict=%v: item yielded after the error", strict)
+			}
+			xrefs = append(xrefs, item.Record.XRef)
+		}
+		if len(errs) != 1 || !errors.Is(errs[0], ErrTooManyValues) {
+			t.Errorf("strict=%v: errors = %v, want one ErrTooManyValues", strict, errs)
+		}
+		if got := strings.Join(xrefs, ","); got != ",@I1@" {
+			t.Errorf("strict=%v: records before the error = %q, want HEAD and @I1@", strict, got)
+		}
+	}
+}
+
+func TestMaxValuesDecodeStreamRejectsHostileShapes(t *testing.T) {
+	for _, shape := range hostileShapes {
+		if shape.prefix == "" || strings.HasPrefix(shape.name, "unknown lines") {
+			continue // many small records, or raw tags: no one record is over
+		}
+		for _, strict := range []bool{false, true} {
+			data := repeatedLineFile(shape.prefix, shape.line, 64<<10)
+			_, err := streamCollect(t, string(data), &DecodeOptions{MaxValues: 100, StrictMode: strict})
+			if !errors.Is(err, ErrTooManyValues) {
+				t.Errorf("%s strict=%v: err = %v, want ErrTooManyValues", shape.name, strict, err)
+			}
+		}
+	}
+}
