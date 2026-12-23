@@ -163,8 +163,8 @@ jobs:
       run: ./scripts/check-module-path.sh
 
   # The hive Builder builds and tests with mise.toml's tasks, which it can
-  # never change. Running them here shows the two tasks still work on a clean
-  # runner. It is a subset of the checks above: no coverage floor, no lint.
+  # never change. Running them here shows the tasks still work on a clean
+  # runner. It is a subset of the checks above: no coverage floor.
   mise-tasks:
     name: Mise Tasks
     runs-on: ubuntu-latest
@@ -202,6 +202,9 @@ jobs:
 
     - name: Run the test task
       run: mise run test
+
+    - name: Run the lint task
+      run: mise run lint
 
   # Dependency review - blocks PRs introducing vulnerable dependencies
   dependency-review:
