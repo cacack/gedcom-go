@@ -190,10 +190,10 @@ func (sv *StreamingValidator) ready() {
 //     when they name no record of the kind they must
 //   - every other pointer in the raw Tags, reported by Finalize as
 //     CodeBrokenXRef when it names no record
-//   - the pointers in the raw Tags of every record, from which Finalize
-//     reports CodeUnreferencedRecord; until then the validator keeps the
-//     pointers of sources, repositories, media objects and notes, and the
-//     targets of every other record's pointers
+//   - at StrictnessStrict only, the pointers of every record (raw Tags and typed
+//     fields), from which Finalize reports CodeUnreferencedRecord; until then
+//     the validator keeps the pointers of sources, repositories, media objects
+//     and notes, and the targets of every other record's pointers
 //
 // With [StreamingOptions.CrossRecordChecks] set, ValidateRecord also keeps a
 // small summary of each individual and family (birth and death, sex, family
@@ -260,8 +260,11 @@ func (sv *StreamingValidator) ValidateRecord(record *gedcom.Record) []Issue {
 	if !isFileStructure(record) {
 		sv.collectRawPointers(record)
 	}
-	// HEAD is a root, as ValidateAll reads the header's tags.
-	sv.graph.add(sv.nullScope, record)
+	// The finding is Info, so only StrictnessStrict keeps it; below that, skip
+	// the pointer graph and its memory.
+	if sv.opts.Strictness == StrictnessStrict {
+		sv.graph.add(sv.nullScope, record)
+	}
 
 	return sv.filterByStrictness(issues)
 }

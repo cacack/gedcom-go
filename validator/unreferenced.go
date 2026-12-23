@@ -68,18 +68,52 @@ func (g *refGraph) addHeader(scope *gedcom.Document, tags []*gedcom.Tag) {
 // can never be pointed at and is left out.
 func (g *refGraph) add(scope *gedcom.Document, record *gedcom.Record) {
 	if !isReportable(record.Type) {
-		g.addHeader(scope, record.Tags)
+		for _, target := range recordPointerTargets(scope, record) {
+			g.roots[target] = struct{}{}
+		}
 		return
 	}
-	if record.XRef == "" || g.nodes[record.XRef] != nil {
+	if record.XRef == "" {
+		return
+	}
+	edges := recordPointerTargets(scope, record)
+	if node := g.nodes[record.XRef]; node != nil {
+		// A repeated XRef keeps the first record's type and line, but its
+		// pointers still count, so what only it cites is not reported.
+		node.edges = append(node.edges, edges...)
 		return
 	}
 	g.nodes[record.XRef] = &refNode{
 		recordType: record.Type,
 		line:       record.LineNumber,
-		edges:      pointerTargets(scope, record.Tags),
+		edges:      edges,
 	}
 	g.order = append(g.order, strings.Clone(record.XRef))
+}
+
+// recordPointerTargets returns the pointers of record: those in its raw Tags and
+// those only its typed Entity holds, so a record built or edited in code is
+// read as well as a decoded one.
+func recordPointerTargets(scope *gedcom.Document, record *gedcom.Record) []string {
+	targets := pointerTargets(scope, record.Tags)
+	if record.Entity == nil {
+		return targets
+	}
+	// Version551 accepts every shape a pointer can have; IsRecordPointer then
+	// decides, as for raw tags, which are pointers and which is the null one.
+	seen := make(map[string]struct{}, len(targets))
+	for _, target := range targets {
+		seen[target] = struct{}{}
+	}
+	gedcom.VisitForVersion(record, gedcom.Version551, func(value string) {
+		xref := strings.TrimSpace(value)
+		if _, dup := seen[xref]; dup || !scope.IsRecordPointer(xref) {
+			return
+		}
+		seen[xref] = struct{}{}
+		targets = append(targets, strings.Clone(xref))
+	})
+	return targets
 }
 
 // pointerTargets returns the pointers among tags, at any level: every value
@@ -139,7 +173,7 @@ func (g *refGraph) unreferenced() []Issue {
 
 // validateUnreferencedRecords reports the records of doc that nothing in the
 // rest of the file leads to (CodeUnreferencedRecord). Pointers are read from
-// the raw tags, as validateBrokenXRefs reads them.
+// the raw tags and the typed fields.
 func validateUnreferencedRecords(doc *gedcom.Document) []Issue {
 	g := newRefGraph()
 	if doc.Header != nil {
