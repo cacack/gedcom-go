@@ -318,6 +318,23 @@ func enumTag(uri string) string {
 	return s
 }
 
+// datatype70 maps each 7.0 datatype URI, without v7Prefix, to its payload kind.
+// Any other datatype is text.
+var datatype70 = map[string]string{
+	"http://www.w3.org/2001/XMLSchema#nonNegativeInteger": kindInteger,
+	"http://www.w3.org/2001/XMLSchema#Language":           kindLanguage,
+	"type-Enum":                           kindEnum,
+	"type-List#Enum":                      kindEnumList,
+	"type-Date#exact":                     kindDateExact,
+	"type-Time":                           kindTime,
+	"http://www.w3.org/ns/dcat#mediaType": kindMediaType,
+	"type-Age":                            kindAge,
+	"type-Name":                           kindName,
+	"type-Latitude":                       kindLatitude,
+	"type-Longitude":                      kindLongitude,
+	"type-TagDef":                         kindTagDef,
+}
+
 func payload70(p string) string {
 	switch {
 	case p == "":
@@ -327,31 +344,8 @@ func payload70(p string) string {
 	case strings.HasPrefix(p, "@<"):
 		return kindPointer
 	}
-	switch strings.TrimPrefix(p, v7Prefix) {
-	case "http://www.w3.org/2001/XMLSchema#nonNegativeInteger":
-		return kindInteger
-	case "http://www.w3.org/2001/XMLSchema#Language":
-		return kindLanguage
-	case "type-Enum":
-		return kindEnum
-	case "type-List#Enum":
-		return kindEnumList
-	case "type-Date#exact":
-		return kindDateExact
-	case "type-Time":
-		return kindTime
-	case "http://www.w3.org/ns/dcat#mediaType":
-		return kindMediaType
-	case "type-Age":
-		return kindAge
-	case "type-Name":
-		return kindName
-	case "type-Latitude":
-		return kindLatitude
-	case "type-Longitude":
-		return kindLongitude
-	case "type-TagDef":
-		return kindTagDef
+	if kind, ok := datatype70[strings.TrimPrefix(p, v7Prefix)]; ok {
+		return kind
 	}
 	return kindText
 }
