@@ -40,7 +40,7 @@ func TestFeaturesNumbersMatchTheirSources(t *testing.T) {
 	typed55, total55, typed551, total551 := coverage55ReportTotals(t)
 
 	fixtures := len(gedcomFixtures(t))
-	decodable := fixtures - knownListSize(t, "byte_roundtrip_test.go", "undecodable")
+	decodable := fixtures - knownListSize(t, "undecodable")
 
 	claims := []featuresClaim{
 		{"typed 7.0 structures", regexp.MustCompile(
@@ -62,10 +62,10 @@ func TestFeaturesNumbersMatchTheirSources(t *testing.T) {
 		{"typed 5.5.1 structures, restated", regexp.MustCompile(
 			`of\s+5\.5's, and (\d[\d,]*) of 5\.5\.1's`), typed551},
 		{"corpus fixtures", regexp.MustCompile(`Of (\d[\d,]*) corpus\s+fixtures`), fixtures},
-		{"undecodable fixtures", regexp.MustCompile(`fixtures, (\d[\d,]*) do not survive`), knownListSize(t, "byte_roundtrip_test.go", "undecodable")},
+		{"undecodable fixtures", regexp.MustCompile(`fixtures, (\d[\d,]*) do not survive`), knownListSize(t, "undecodable")},
 		{"decodable fixtures", regexp.MustCompile(`of the (\d[\d,]*) that do`), decodable},
-		{"headers that round-trip", regexp.MustCompile(`(\d[\d,]*)\s+reproduce their header`), decodable - knownListSize(t, "byte_roundtrip_test.go", "headerKnownBad")},
-		{"bodies that round-trip", regexp.MustCompile(`(\d[\d,]*) reproduce their record body`), decodable - knownListSize(t, "byte_roundtrip_test.go", "bodyKnownBad")},
+		{"headers that round-trip", regexp.MustCompile(`(\d[\d,]*)\s+reproduce their header`), decodable - knownListSize(t, "headerKnownBad")},
+		{"bodies that round-trip", regexp.MustCompile(`(\d[\d,]*) reproduce their record body`), decodable - knownListSize(t, "bodyKnownBad")},
 	}
 
 	for _, claim := range claims {

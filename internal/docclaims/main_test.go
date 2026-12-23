@@ -76,14 +76,17 @@ func gedcomFixtures(t *testing.T) []string {
 	return files
 }
 
-// knownListSize counts the entries of a package-level map literal in a root
-// test file. FEATURES.md states counts derived from the round-trip test's
+// roundTripTestFile holds the round-trip test's known-bad lists.
+const roundTripTestFile = "byte_roundtrip_test.go"
+
+// knownListSize counts the entries of a package-level map literal in
+// roundTripTestFile. FEATURES.md states counts derived from the round-trip test's
 // known-bad lists; reading them from source keeps one copy of each list.
-func knownListSize(t *testing.T, file, name string) int {
+func knownListSize(t *testing.T, name string) int {
 	t.Helper()
-	f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+	f, err := parser.ParseFile(token.NewFileSet(), roundTripTestFile, nil, 0)
 	if err != nil {
-		t.Fatalf("parse %s: %v", file, err)
+		t.Fatalf("parse %s: %v", roundTripTestFile, err)
 	}
 	for _, decl := range f.Decls {
 		gen, ok := decl.(*ast.GenDecl)
@@ -105,6 +108,6 @@ func knownListSize(t *testing.T, file, name string) int {
 			}
 		}
 	}
-	t.Fatalf("%s has no map literal named %s; update this test if it moved", file, name)
+	t.Fatalf("%s has no map literal named %s; update this test if it moved", roundTripTestFile, name)
 	return 0
 }
