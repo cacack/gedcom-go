@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.28.0](https://github.com/cacack/gedcom-go/compare/v3.27.0...v3.28.0) (2026-12-23)
+
+
+### Features
+
+* **decoder:** add DecodeStream, a lenient streaming decode ([05cd079](https://github.com/cacack/gedcom-go/commit/05cd079d1ea67280435e9525baa09d404dfefcf4))
+* **validator:** opt-in cross-record checks in StreamingValidator ([a00ea4c](https://github.com/cacack/gedcom-go/commit/a00ea4c3a2b19380bc06f287af313f8f5cf079d3))
+
+
+### Bug Fixes
+
+* **decoder:** bound DecodeStream's held parse errors and diagnostics ([0e97730](https://github.com/cacack/gedcom-go/commit/0e9773015fe4a3f017c38b84c73225b690ca1fbf))
+* **decoder:** hold one error per block in strict DecodeStream ([a475243](https://github.com/cacack/gedcom-go/commit/a4752439d67bdc44b2eaeba5b195d8a9bf33c65b))
+* **validator:** report a 7.0 FORM or MIME that is not a media type ([36b5415](https://github.com/cacack/gedcom-go/commit/36b5415047109cd1bfead590e323c7a2505856be))
+* **validator:** shrink the cross-record summaries in StreamingValidator ([8b3cd1a](https://github.com/cacack/gedcom-go/commit/8b3cd1a93765a49aaeb4108aa1e39c5f4db79ab4)), refs [#1149](https://github.com/cacack/gedcom-go/issues/1149)
+
 ## [3.27.0](https://github.com/cacack/gedcom-go/compare/v3.26.0...v3.27.0) (2026-12-05)
 
 
