@@ -62,6 +62,16 @@ const (
 	payloadTime
 	// payloadAge is an age at an event.
 	payloadAge
+	// payloadName is a 7.0 personal name: not empty, with at most one pair of
+	// slashes around the surname.
+	payloadName
+	// payloadLatitude is a 7.0 latitude: N or S and a number up to 90.
+	payloadLatitude
+	// payloadLongitude is a 7.0 longitude: E or W and a number up to 180.
+	payloadLongitude
+	// payloadTagDef is a 7.0 extension tag and the URI that defines it.
+	payloadTagDef
+
 	// payloadMediaType is a media type, as 7.0 FORM and MIME carry.
 	payloadMediaType
 )
@@ -196,6 +206,22 @@ var (
 	// or followed by one space (spec-interpretation policy SI-026), then
 	// years, months and days in that order, or a keyword.
 	age55 = regexp.MustCompile(`(?i)^(([<>] ?)?(\d+y( \d+m)?( \d+d)?|\d+m( \d+d)?|\d+d)|CHILD|INFANT|STILLBORN)$`)
+)
+
+var (
+	// name70 is PersonalName: name characters (any but control characters
+	// and "/") with no slashes, or with one pair around the surname.
+	name70 = regexp.MustCompile(`^(?:[\x20-.0-\x{10FFFF}]+|[\x20-.0-\x{10FFFF}]*/[\x20-.0-\x{10FFFF}]*/[\x20-.0-\x{10FFFF}]*)$`)
+	// latitude70 is Latitude: N or S, 0 to 90 and an optional fraction. The
+	// grammar's quoted letters are case-insensitive, as ABNF's are (SI-011);
+	// 90 takes no fraction but zeros.
+	latitude70 = regexp.MustCompile(`^[NSns](?:90(?:\.0+)?|[0-8]?\d(?:\.\d+)?)$`)
+	// longitude70 is Longitude: E or W, 0 to 180 and an optional fraction,
+	// as latitude70 is.
+	longitude70 = regexp.MustCompile(`^[EWew](?:180(?:\.0+)?|(?:1[0-7]\d|0\d\d|\d\d?)(?:\.\d+)?)$`)
+	// tagDef70 is TagDef: an extension tag, a space and a URI reference,
+	// which holds no space or control character.
+	tagDef70 = regexp.MustCompile(`^_[A-Z0-9_]+ [^\x00-\x20\x7f]+$`)
 )
 
 // grammarChecker walks one document against one grammar.
@@ -574,6 +600,22 @@ func (c *grammarChecker) payloadValid(kind payloadKind, v string) (datatype stri
 		return "time", c.byVersion(time70, time55).MatchString(v)
 	case payloadAge:
 		return "age", v == "" || c.byVersion(age70, age55).MatchString(v)
+	}
+	return payloadValid70(kind, v)
+}
+
+// payloadValid70 is payloadValid for the kinds only the 7.0 payload table
+// uses. A kind it does not parse is always valid.
+func payloadValid70(kind payloadKind, v string) (datatype string, ok bool) {
+	switch kind {
+	case payloadName:
+		return "personal name", name70.MatchString(v)
+	case payloadLatitude:
+		return "latitude", latitude70.MatchString(v)
+	case payloadLongitude:
+		return "longitude", longitude70.MatchString(v)
+	case payloadTagDef:
+		return "tag definition", tagDef70.MatchString(v)
 	case payloadMediaType:
 		return "media type", mediaType70.MatchString(v)
 	}

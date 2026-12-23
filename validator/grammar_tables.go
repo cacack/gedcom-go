@@ -3619,7 +3619,7 @@ var grammar70 = &grammarTable{
 			"SNOTE": {{"SNOTE", 0, -1}},
 			"STAT":  {{"FAMC-STAT", 0, 1}},
 		}},
-		"INDI-NAME": {payload: payloadText, children: map[string][]childDef{
+		"INDI-NAME": {payload: payloadName, children: map[string][]childDef{
 			"GIVN":  {{"GIVN", 0, -1}},
 			"NICK":  {{"NICK", 0, -1}},
 			"NOTE":  {{"NOTE", 0, -1}},
@@ -3730,9 +3730,9 @@ var grammar70 = &grammarTable{
 			"TEMP":  {{"TEMP", 0, 1}},
 		}},
 		"LANG": {payload: payloadLanguage},
-		"LATI": {payload: payloadText},
+		"LATI": {payload: payloadLatitude},
 		"LEFT": {payload: payloadInteger},
-		"LONG": {payload: payloadText},
+		"LONG": {payload: payloadLongitude},
 		"MAP": {payload: payloadNone, children: map[string][]childDef{
 			"LATI": {{"LATI", 1, 1}},
 			"LONG": {{"LONG", 1, 1}},
@@ -3857,7 +3857,7 @@ var grammar70 = &grammarTable{
 		}},
 		"MIME": {payload: payloadMediaType},
 		"NAME": {payload: payloadText},
-		"NAME-TRAN": {payload: payloadText, children: map[string][]childDef{
+		"NAME-TRAN": {payload: payloadName, children: map[string][]childDef{
 			"GIVN": {{"GIVN", 0, -1}},
 			"LANG": {{"LANG", 1, 1}},
 			"NICK": {{"NICK", 0, -1}},
@@ -4178,7 +4178,7 @@ var grammar70 = &grammarTable{
 		"SUBM":      {payload: payloadPointer},
 		"SUBM-LANG": {payload: payloadLanguage},
 		"SURN":      {payload: payloadText},
-		"TAG":       {payload: payloadText},
+		"TAG":       {payload: payloadTagDef},
 		"TEMP":      {payload: payloadText},
 		"TEXT": {payload: payloadText, children: map[string][]childDef{
 			"LANG": {{"LANG", 0, 1}},

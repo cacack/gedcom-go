@@ -372,6 +372,45 @@ func TestGrammar_OptInThroughValidatorAndQualityReport(t *testing.T) {
 	}
 }
 
+// TestGrammar_NameCoordinateAndTagDefPayloads pins the 7.0 Name, Latitude,
+// Longitude and TagDef datatypes, for INDI.NAME and NAME.TRAN alike, and
+// that 5.5.1 is left alone.
+func TestGrammar_NameCoordinateAndTagDefPayloads(t *testing.T) {
+	// Valid values: no finding.
+	assertGrammar(t, head70+"1 SCHMA\n2 TAG _X https://example.com/x\n"+
+		"0 @I1@ INDI\n1 NAME John /Doe/\n2 TRAN Jean /Doe/\n3 LANG fr\n1 NAME /Doe/\n1 NAME John\n"+
+		"1 BIRT\n2 PLAC Here\n3 MAP\n4 LATI N42.5\n4 LONG W71\n0 TRLR\n")
+	issues := assertGrammar(t, head70+"1 SCHMA\n2 TAG foo\n2 TAG\n2 TAG _X\n"+
+		"0 @I1@ INDI\n1 NAME\n2 TRAN\n3 LANG fr\n1 NAME A /B/ /C/\n2 TRAN a/b/c/d\n3 LANG fr\n"+
+		"1 BIRT\n2 PLAC Here\n3 MAP\n4 LATI abc\n4 LONG xyz\n"+
+		"1 DEAT\n2 PLAC Here\n3 MAP\n4 LATI\n4 LONG\n1 BURI\n2 PLAC Here\n3 MAP\n4 LATI N91\n4 LONG E181\n0 TRLR\n",
+		"INVALID_PAYLOAD L5 TAG",
+		"INVALID_PAYLOAD L6 TAG",
+		"INVALID_PAYLOAD L7 TAG",
+		"INVALID_PAYLOAD L9 NAME",
+		"INVALID_PAYLOAD L10 TRAN",
+		"INVALID_PAYLOAD L12 NAME",
+		"INVALID_PAYLOAD L13 TRAN",
+		"INVALID_PAYLOAD L18 LATI",
+		"INVALID_PAYLOAD L19 LONG",
+		"INVALID_PAYLOAD L23 LATI",
+		"INVALID_PAYLOAD L24 LONG",
+		"INVALID_PAYLOAD L28 LATI",
+		"INVALID_PAYLOAD L29 LONG")
+	for _, i := range issues {
+		want := map[string]string{"TAG": "tag definition", "NAME": "personal name", "TRAN": "personal name",
+			"LATI": "latitude", "LONG": "longitude"}[i.Details["tag"]]
+		if got := i.Details["datatype"]; got != want {
+			t.Errorf("L%d %s datatype = %q, want %q", i.LineNumber, i.Details["tag"], got, want)
+		}
+		if i.RecordXRef == "" && i.Details["tag"] != "TAG" {
+			t.Errorf("L%d %s has no record", i.LineNumber, i.Details["tag"])
+		}
+	}
+	// 5.5.1 does not check these.
+	assertGrammar(t, head551+"0 @I1@ INDI\n1 NAME\n1 NAME A /B/ /C/\n1 BIRT\n2 PLAC Here\n3 MAP\n4 LATI abc\n4 LONG xyz\n0 TRLR\n")
+}
+
 // TestGrammar_MediaTypePayload pins that a 7.0 FORM (under FILE and under
 // FILE.TRAN) and a MIME must be a MediaType, and that an empty FILE is not
 // reported: no spec passage in the checked-in 7.0 grammar requires a value.

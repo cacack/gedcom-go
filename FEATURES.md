@@ -2180,7 +2180,7 @@ carries `Details["version"]` and `Details["tag"]`.
 | MISSING_REQUIRED_SUBSTRUCTURE | Error | A required substructure is absent: `HEAD.GEDC.VERS`, 5.5.x `HEAD.SOUR`/`CHAR`/`GEDC.FORM`, 7.0 `SUBM.NAME`, ordinance `STAT.DATE`. 5.5.x `HEAD.SUBM` stays `MISSING_SUBM` |
 | CARDINALITY_EXCEEDED | Error | A substructure repeated past its cardinality, e.g. a second `SEX` or `GEDC` (`Details["cardinality"]`) |
 | INVALID_ENUM_VALUE | Error | An enumerated payload outside its set: `SEX`, `PEDI`, `RESN`, `ROLE`, `MEDI`, `ADOP`, `STAT`, `NAME.TYPE`, `QUAY`, 5.5.x `CHAR` and `LANG` (`Details["value"]`, `Details["allowed"]`) |
-| INVALID_PAYLOAD | Error | A payload not of its datatype: exact date (`CHAN.DATE`, `HEAD.DATE`), time, age, language tag, integer, pointer, `Y`, and in 7.0 a `FORM` or `MIME` that is not a media type (`Details["datatype"]`) |
+| INVALID_PAYLOAD | Error | A payload not of its datatype: exact date (`CHAN.DATE`, `HEAD.DATE`), time, age, language tag, integer, pointer, `Y`, and in 7.0 a `FORM` or `MIME` that is not a media type, a personal name (`INDI.NAME`, `NAME.TRAN`), latitude, longitude and tag definition (`SCHMA.TAG`) (`Details["datatype"]`) |
 | INVALID_RECORD_XREF | Error | A 7.0 record identifier outside `A-Z 0-9 _` or `@VOID@`; a 5.5.x record with no identifier |
 | DEPRECATED_STRUCTURE | Warning | A 7.0 deprecation: `ADR1`-`ADR3`, `HEAD.SOUR.DATA`, `EXID` without `TYPE`, ordinance statuses `COMPLETED`, `EXCLUDED`, `INFANT`, `PRE_1970`, `SUBMITTED`, `UNCLEARED` |
 
