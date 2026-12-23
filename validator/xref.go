@@ -49,24 +49,35 @@ func (x *XRefValidator) ValidateXRefs(doc *gedcom.Document) []Issue {
 	}
 
 	for xref, record := range doc.XRefMap {
-		content := strings.Trim(xref, "@")
-		if len(content) > MaxXRefLength {
-			// The record the XRef declares carries the line it was declared on.
-			line := 0
-			if record != nil {
-				line = record.LineNumber
-			}
-			issues = append(issues, NewIssue(
-				SeverityWarning,
-				CodeXRefTooLong,
-				fmt.Sprintf("XRef %s exceeds %d-character limit for GEDCOM %s", xref, MaxXRefLength, doc.Header.Version),
-				xref,
-			).
-				WithLineNumber(line).
-				WithDetail("length", fmt.Sprintf("%d", len(content))).
-				WithDetail("version", string(doc.Header.Version)))
+		// The record the XRef declares carries the line it was declared on.
+		line := 0
+		if record != nil {
+			line = record.LineNumber
+		}
+		if issue := xrefTooLong(xref, line, doc.Header.Version); issue != nil {
+			issues = append(issues, *issue)
 		}
 	}
 
 	return issues
+}
+
+// xrefTooLong returns the CodeXRefTooLong warning for xref, declared on line
+// in a document of the given version, or nil when it is within the limit.
+// The caller has already excluded GEDCOM 7.0.
+func xrefTooLong(xref string, line int, version gedcom.Version) *Issue {
+	content := strings.Trim(xref, "@")
+	if len(content) <= MaxXRefLength {
+		return nil
+	}
+	issue := NewIssue(
+		SeverityWarning,
+		CodeXRefTooLong,
+		fmt.Sprintf("XRef %s exceeds %d-character limit for GEDCOM %s", xref, MaxXRefLength, version),
+		xref,
+	).
+		WithLineNumber(line).
+		WithDetail("length", fmt.Sprintf("%d", len(content))).
+		WithDetail("version", string(version))
+	return &issue
 }

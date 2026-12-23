@@ -317,6 +317,9 @@ func ExampleStreamingValidator_ValidateRecord() {
 	gedcomData := `0 HEAD
 1 GEDC
 2 VERS 5.5.1
+1 SUBM @U1@
+0 @U1@ SUBM
+1 NAME Sub
 0 @I1@ INDI
 1 NAME John /Smith/
 1 BIRT

@@ -85,12 +85,12 @@ func TestStreamingPipeline_DecodeRecordMatchesBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Batch validation covers more than streaming; compare the issues
-	// streaming is documented to report: orphaned references and the
-	// per-individual date logic.
+	// streaming is documented to report: orphaned references, the
+	// per-individual date logic and the header submitter.
 	streamed := map[string]bool{
 		CodeOrphanedFAMC: true, CodeOrphanedFAMS: true, CodeOrphanedHUSB: true,
 		CodeOrphanedWIFE: true, CodeOrphanedCHIL: true, CodeOrphanedSOUR: true,
-		CodeDeathBeforeBirth: true,
+		CodeDeathBeforeBirth: true, CodeMissingSUBM: true,
 	}
 	var want []string
 	for _, issue := range New().ValidateAll(doc) {
@@ -205,7 +205,8 @@ func benchmarkShapeGEDCOM(individuals int) (text string, injected []string) {
 func TestStreamingPipeline_MatchesBatchOnBenchmarkSubset(t *testing.T) {
 	text, injected := benchmarkShapeGEDCOM(10_000)
 
-	got := streamValidate(t, text)
+	// Only the orphaned pointers are compared; the file has no submitter.
+	got := slices.DeleteFunc(streamValidate(t, text), func(k string) bool { return !strings.HasPrefix(k, "ORPHANED_") })
 
 	doc, err := decoder.Decode(strings.NewReader(text))
 	if err != nil {

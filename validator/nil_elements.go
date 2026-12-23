@@ -71,27 +71,40 @@ func validateNilElements(ctx context.Context, doc *gedcom.Document) []Issue {
 		}
 	}
 	if doc.Header != nil {
-		w.steps = append(w.steps[:0], nilStep{name: "Header"})
-		w.walk(reflect.ValueOf(doc.Header).Elem())
+		w.walkHeader(doc.Header)
 	}
 	for i, record := range doc.Records {
 		// Stops early, with the issues found so far, once ctx is done.
 		if ctx.Err() != nil {
 			break
 		}
-		w.xref = ""
-		w.steps = append(w.steps[:0], nilStep{name: "Records"}, nilStep{index: i, isIndex: true})
-		if record == nil {
-			w.report()
-			continue
-		}
-		w.xref = record.XRef
-		if record.XRef != "" && xrefCount[record.XRef] == 1 {
-			w.steps = w.steps[:0]
-		}
-		w.walk(reflect.ValueOf(record).Elem())
+		w.walkRecord(i, record, record != nil && record.XRef != "" && xrefCount[record.XRef] == 1)
 	}
 	return w.issues
+}
+
+// walkHeader walks h, naming its path from "Header".
+func (w *nilWalker) walkHeader(h *gedcom.Header) {
+	w.xref = ""
+	w.steps = append(w.steps[:0], nilStep{name: "Header"})
+	w.walk(reflect.ValueOf(h).Elem())
+}
+
+// walkRecord walks record, the i-th of a document's Records. A record named
+// by an XRef no other record shares (uniqueXRef) is reached by it; any other
+// by its index, so the path still locates it.
+func (w *nilWalker) walkRecord(i int, record *gedcom.Record, uniqueXRef bool) {
+	w.xref = ""
+	w.steps = append(w.steps[:0], nilStep{name: "Records"}, nilStep{index: i, isIndex: true})
+	if record == nil {
+		w.report()
+		return
+	}
+	w.xref = record.XRef
+	if uniqueXRef {
+		w.steps = w.steps[:0]
+	}
+	w.walk(reflect.ValueOf(record).Elem())
 }
 
 // nilStep is one step of the path to the value being walked: a field name, or
