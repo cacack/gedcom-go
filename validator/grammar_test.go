@@ -371,3 +371,54 @@ func TestGrammar_OptInThroughValidatorAndQualityReport(t *testing.T) {
 		t.Error("SkipRules listing every grammar code did not skip the check")
 	}
 }
+
+// TestGrammar_MediaTypePayload pins that a 7.0 FORM (under FILE and under
+// FILE.TRAN) and a MIME must be a MediaType, and that an empty FILE is not
+// reported: no spec passage in the checked-in 7.0 grammar requires a value.
+func TestGrammar_MediaTypePayload(t *testing.T) {
+	issues := assertGrammar(t, head70+
+		"0 @O1@ OBJE\n1 FILE\n2 FORM\n"+
+		"0 @O2@ OBJE\n1 FILE\n2 FORM htm\n"+
+		"0 @O3@ OBJE\n1 FILE media/a.jpg\n2 FORM image/jpeg\n"+
+		"0 TRLR\n",
+		"INVALID_PAYLOAD L6 FORM",
+		"INVALID_PAYLOAD L9 FORM")
+	if len(issues) == 2 && (issues[0].RecordXRef != "@O1@" || issues[1].RecordXRef != "@O2@") {
+		t.Errorf("records = %q, %q; want @O1@, @O2@", issues[0].RecordXRef, issues[1].RecordXRef)
+	}
+	assertGrammar(t, head70+
+		"0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM image/jpeg\n"+
+		"2 TRAN b.png\n3 FORM png\n2 TRAN c.png\n3 FORM\n2 TRAN d.png\n3 FORM image/png\n"+
+		"0 TRLR\n",
+		"INVALID_PAYLOAD L8 FORM",
+		"INVALID_PAYLOAD L10 FORM")
+	assertGrammar(t, head70+
+		"0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM x-foo/x-bar\n"+
+		"1 FILE b.jpg\n2 FORM text/plain ; charset=\"utf-8\"\n"+
+		"1 FILE c.jpg\n2 FORM application/vnd.api+json;\n"+
+		"1 FILE d.jpg\n2 FORM image/\n"+
+		"1 FILE e.jpg\n2 FORM image/jpeg/x\n"+
+		"1 FILE f.jpg\n2 FORM image/jpeg;charset\n"+
+		"0 TRLR\n",
+		"INVALID_PAYLOAD L12 FORM",
+		"INVALID_PAYLOAD L14 FORM",
+		"INVALID_PAYLOAD L16 FORM")
+	// MIME is a media type too, wherever it appears.
+	assertGrammar(t, head70+
+		"0 @N1@ SNOTE text\n1 MIME text/html\n"+
+		"0 @N2@ SNOTE text\n1 MIME html\n"+
+		"0 @I1@ INDI\n1 NAME A /B/\n1 NOTE text\n2 MIME X-a%b/X-c*d\n"+
+		"1 NOTE text\n2 MIME a%b/c\n"+
+		"0 TRLR\n",
+		"INVALID_PAYLOAD L7 MIME",
+		"INVALID_PAYLOAD L13 MIME")
+	// 5.5.1: FORM stays an enumeration check, whose findings are unchanged.
+	issues = assertGrammar(t, head551+
+		"0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n"+
+		"0 @O2@ OBJE\n1 FILE b.jpg\n2 FORM image/jpeg\n"+
+		"0 TRLR\n",
+		"INVALID_ENUM_VALUE L15 FORM")
+	if len(issues) == 1 && issues[0].Code != CodeInvalidEnumValue {
+		t.Errorf("5.5.1 code = %s", issues[0].Code)
+	}
+}

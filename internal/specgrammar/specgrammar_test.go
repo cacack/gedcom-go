@@ -177,3 +177,19 @@ func TestGenerateErrors(t *testing.T) {
 		})
 	}
 }
+
+// TestPayload70 pins the 7.0 datatype URIs the generator maps to a payload
+// kind, the media type among them.
+func TestPayload70(t *testing.T) {
+	for uri, want := range map[string]string{
+		"http://www.w3.org/ns/dcat#mediaType":        kindMediaType,
+		"https://gedcom.io/terms/v7/type-Age":        kindAge,
+		"https://gedcom.io/terms/v7/type-Time":       kindTime,
+		"https://gedcom.io/terms/v7/type-Date#exact": kindDateExact,
+		"http://www.w3.org/2001/XMLSchema#string":    kindText,
+	} {
+		if got := payload70(uri); got != want {
+			t.Errorf("payload70(%s) = %q, want %q", uri, got, want)
+		}
+	}
+}

@@ -3438,7 +3438,7 @@ var grammar70 = &grammarTable{
 		"FILE-TRAN": {payload: payloadText, children: map[string][]childDef{
 			"FORM": {{"FORM", 1, 1}},
 		}},
-		"FORM": {payload: payloadText, children: map[string][]childDef{
+		"FORM": {payload: payloadMediaType, children: map[string][]childDef{
 			"MEDI": {{"MEDI", 0, 1}},
 		}},
 		"GEDC": {payload: payloadNone, children: map[string][]childDef{
@@ -3855,7 +3855,7 @@ var grammar70 = &grammarTable{
 		"MEDI": {payload: payloadEnum, enum: []string{"AUDIO", "BOOK", "CARD", "ELECTRONIC", "FICHE", "FILM", "MAGAZINE", "MANUSCRIPT", "MAP", "NEWSPAPER", "OTHER", "PHOTO", "TOMBSTONE", "VIDEO"}, children: map[string][]childDef{
 			"PHRASE": {{"PHRASE", 0, 1}},
 		}},
-		"MIME": {payload: payloadText},
+		"MIME": {payload: payloadMediaType},
 		"NAME": {payload: payloadText},
 		"NAME-TRAN": {payload: payloadText, children: map[string][]childDef{
 			"GIVN": {{"GIVN", 0, -1}},
