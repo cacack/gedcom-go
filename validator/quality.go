@@ -310,7 +310,7 @@ func (a *QualityAnalyzer) runDateLogicValidator(doc *gedcom.Document, report *Qu
 // runReferenceValidator runs reference validation and adds issues to the report.
 func (a *QualityAnalyzer) runReferenceValidator(doc *gedcom.Document, report *QualityReport) {
 	issues := a.references.Validate(doc)
-	report.ReferenceIssues = issues
+	report.ReferenceIssues = append(issues, validateUnreferencedRecords(doc)...)
 }
 
 // runDuplicateDetector runs duplicate detection and converts results to issues.

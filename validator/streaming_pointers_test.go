@@ -81,6 +81,8 @@ func TestStreamingValidator_PointersMatchValidateAll(t *testing.T) {
 				"ERROR BROKEN_XREF @R1@ -> @N409@ line 26",
 				"ERROR BROKEN_XREF @S1@ -> @N408@ line 23",
 				"ERROR BROKEN_XREF @S1@ -> @R404@ line 22",
+				"INFO UNREFERENCED_RECORD @R1@ ->  line 24",
+				"INFO UNREFERENCED_RECORD @S1@ ->  line 20",
 			},
 		},
 		{

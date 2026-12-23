@@ -196,6 +196,19 @@ const (
 	// with no FAMC to the family.
 	CodeUnreciprocatedCHIL = "UNRECIPROCATED_CHIL"
 
+	// CodeUnreferencedRecord indicates a SOUR, REPO, OBJE or shared note
+	// (NOTE, or SNOTE in 7.0) record that no chain of pointers leads to from
+	// the rest of the file. The roots are HEAD and every record of another
+	// type (INDI, FAM, SUBM, SUBN, vendor and unknown records), so a
+	// repository cited only by an unreferenced source is reported with it, as
+	// are records that point only at each other. An INDI, FAM or SUBM is
+	// never reported. It is the reverse of the Orphaned* codes, a record
+	// nothing leads to rather than a pointer to no record, and a data-quality
+	// heuristic: every GEDCOM version allows such a record. It carries
+	// SeverityInfo, the record's XRef and its line, and [QualityReport] files
+	// it under ReferenceIssues.
+	CodeUnreferencedRecord = "UNREFERENCED_RECORD"
+
 	// CodeBrokenXRef indicates a pointer in a record's raw tags names no record
 	// in the document. It carries SeverityError, the line of the pointing tag,
 	// the missing pointer as RelatedXRef and the tag name under Details["tag"].

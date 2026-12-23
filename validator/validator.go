@@ -409,6 +409,8 @@ func (v *Validator) checks(ctx context.Context, doc *gedcom.Document, limitIssue
 		// heuristics, which QualityAnalyzer.Analyze files as completeness
 		// issues.
 		func() []Issue { return validateRecordStructure(doc) },
+		// Sources, repositories, media and notes nothing leads to.
+		func() []Issue { return validateUnreferencedRecords(doc) },
 		// Typed edits the encoder would not write, when asked to. It is
 		// outside recordChecks because it reads the document's raw tags back
 		// through the decoder, about a round trip's cost, so it is opt-in

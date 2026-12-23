@@ -114,6 +114,10 @@ type StreamingValidator struct {
 	// opts.Version; see addRef.
 	nullScope *gedcom.Document
 
+	// graph holds the pointers of the records that can be unreferenced, and
+	// the targets of the other records' pointers, for CodeUnreferencedRecord.
+	graph *refGraph
+
 	// dateLogic provides date validation for individual records.
 	dateLogic *DateLogicValidator
 
@@ -186,6 +190,10 @@ func (sv *StreamingValidator) ready() {
 //     when they name no record of the kind they must
 //   - every other pointer in the raw Tags, reported by Finalize as
 //     CodeBrokenXRef when it names no record
+//   - the pointers in the raw Tags of every record, from which Finalize
+//     reports CodeUnreferencedRecord; until then the validator keeps the
+//     pointers of sources, repositories, media objects and notes, and the
+//     targets of every other record's pointers
 //
 // With [StreamingOptions.CrossRecordChecks] set, ValidateRecord also keeps a
 // small summary of each individual and family (birth and death, sex, family
@@ -252,6 +260,8 @@ func (sv *StreamingValidator) ValidateRecord(record *gedcom.Record) []Issue {
 	if !isFileStructure(record) {
 		sv.collectRawPointers(record)
 	}
+	// HEAD is a root, as ValidateAll reads the header's tags.
+	sv.graph.add(sv.nullScope, record)
 
 	return sv.filterByStrictness(issues)
 }
@@ -357,6 +367,9 @@ func (sv *StreamingValidator) collectRawPointers(record *gedcom.Record) {
 //     CodeOrphaned* codes, and other pointers that name no record, as
 //     CodeBrokenXRef, each with the line of the pointer; never the GEDCOM
 //     7.0 null pointer "@VOID@" under [StreamingOptions.Version]
+//   - A source, repository, media object or shared note that no chain of
+//     pointers from the other records leads to (CodeUnreferencedRecord,
+//     SeverityInfo, so only under StrictnessStrict)
 //   - A stream with a HEAD record and no TRLR record (CodeMissingTRLR), or
 //     with a TRLR and no HEAD (CodeMissingHEAD). A stream with neither, such
 //     as a Document's Records, is taken to hold records alone and draws
@@ -375,6 +388,7 @@ func (sv *StreamingValidator) Finalize() []Issue {
 	if sv.opts.CrossRecordChecks {
 		issues = append(issues, sv.crossRecordIssues()...)
 	}
+	issues = append(issues, sv.graph.unreferenced()...)
 	issues = append(issues, sv.structure.finish()...)
 
 	return sv.filterByStrictness(issues)
@@ -383,6 +397,7 @@ func (sv *StreamingValidator) Finalize() []Issue {
 // Reset clears all internal state, allowing the validator to be reused.
 func (sv *StreamingValidator) Reset() {
 	sv.refs = newXRefTracker()
+	sv.graph = newRefGraph()
 	sv.structure = fileStructure{}
 	sv.cross = crossRecordState{}
 }

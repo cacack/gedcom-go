@@ -2068,6 +2068,10 @@ Typed detection for all GEDCOM reference types, each issue carrying the line of 
 | ORPHANED_CHIL | CHIL | Family references non-existent child |
 | ORPHANED_SOUR | SOUR | Citation references non-existent source |
 
+**Unreferenced Records:**
+
+The reverse of an orphaned reference is a record nothing leads to. `UNREFERENCED_RECORD` (Info, with the record's XRef and line, filed under `ReferenceIssues` by `QualityReport`) reports a `SOUR`, `REPO`, `OBJE` or shared note (`NOTE`, or `SNOTE` in 7.0) that no chain of pointers leads to from a root. The roots are `HEAD` and every record of another type: `INDI`, `FAM`, `SUBM`, `SUBN` and vendor records, so none of those is ever reported. One walk over the pointers marks what the roots reach, so a repository cited only by an unreferenced source is reported with it, as are records that point only at each other. It is a data-quality heuristic, since every GEDCOM version allows such a record, and Info because some files keep a source library on purpose. `@VOID@` is treated as the `ORPHANED_*` checks treat it. Pointers are read from the raw `Tags`.
+
 **Non-Reciprocated Family Links:**
 
 GEDCOM records each family membership on both sides: a `FAMS` or `FAMC` on the
@@ -2410,7 +2414,7 @@ declared. Left empty, `@VOID@` is taken as the null pointer.
 
 **Two-Phase Validation**:
 - **Immediate**: `DUPLICATE_XREF`, `DUPLICATE_HEAD` and `CONTENT_AFTER_TRLR`; `INVALID_DATE` on every record type, and `DATE_CASE`, `DATE_LEADING_ZERO` and `DATE_V5_FORM` when `Version` is 7.0; and on an individual the date logic of that individual alone, `DEATH_BEFORE_BIRTH`, `IMPOSSIBLE_AGE`, `BURIAL_BEFORE_DEATH` and `CHRISTENING_BEFORE_BIRTH`
-- **Deferred**: in `Finalize()`, each typed `FAMC`, `FAMS`, `SOUR` (on an individual), `HUSB`, `WIFE` and `CHIL` that names no record of the kind it must, under its `ORPHANED_*` code, and every other pointer in the raw `Tags` that names no record, as `BROKEN_XREF`, each with the line of the pointer; then `MISSING_TRLR` and `MISSING_HEAD`
+- **Deferred**: in `Finalize()`, each typed `FAMC`, `FAMS`, `SOUR` (on an individual), `HUSB`, `WIFE` and `CHIL` that names no record of the kind it must, under its `ORPHANED_*` code, and every other pointer in the raw `Tags` that names no record, as `BROKEN_XREF`, each with the line of the pointer; `UNREFERENCED_RECORD` (Info, so only at `StrictnessStrict`); then `MISSING_TRLR` and `MISSING_HEAD`
 
 For these checks the streaming validator reports what `ValidateAll` reports on
 the same file: the same code for the same record and line, which a test holds
@@ -2423,7 +2427,7 @@ and the opt-in checks.
 
 **Checks across records (opt-in)**: set `StreamingOptions.CrossRecordChecks` and `Finalize()` also reports `CHILD_BEFORE_PARENT`, `MARRIAGE_BEFORE_BIRTH`, `UNREASONABLE_PARENT_AGE`, `MARRIAGE_AFTER_DEATH`, `BIRTH_AFTER_PARENT_DEATH`, `ANCESTRY_CYCLE`, and `UNRECIPROCATED_FAMC`, `_FAMS`, `_HUSB`, `_WIFE` and `_CHIL`, the same code for the same record and line as `ValidateAll`, whether a family comes before or after its people. `ValidateRecord` keeps a small summary of each individual and family (never the decoded record) until `Finalize`; this costs about 520 bytes per individual and 310 per family, and `Finalize` adds under 100 bytes per individual while it runs (see [Decoding Untrusted Input](docs/guides/untrusted-input.md)), so it is off by default, and with it off findings and memory are unchanged.
 
-**Memory**: O(declared XRefs) not O(records) - with `CrossRecordChecks` off, keeps each declared XRef once, compactly, and only the references to XRefs not yet declared; a reference to a record already seen is checked and dropped. About 136 MB peak RSS for a 1.5 M-record file (see `docs/guides/performance.md`).
+**Memory**: O(declared XRefs) not O(records) - with `CrossRecordChecks` off, keeps each declared XRef once, compactly, and only the references to XRefs not yet declared; a reference to a record already seen is checked and dropped.  `UNREFERENCED_RECORD` also keeps the pointers of sources, repositories, media objects and notes, and the targets of other records' pointers, until `Finalize`. About 136 MB peak RSS for a 1.5 M-record file (see `docs/guides/performance.md`).
 
 **Custom Tag Registry:**
 
