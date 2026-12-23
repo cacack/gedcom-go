@@ -152,7 +152,7 @@ type DecodeOptions struct {
 	//
 	// The count is per call for [Decode], [DecodeWithOptions],
 	// [DecodeWithDiagnostics] and [DecodeRecords], and per record for
-	// [DecodeRecord], so a streaming caller holds one record at a time. The
+	// [DecodeRecord] and [DecodeStream], which hold one record at a time. The
 	// decode stops building as soon as it passes the limit: every loop over a
 	// record's or value's child lines checks it, so one record cannot build more.
 	MaxValues int
