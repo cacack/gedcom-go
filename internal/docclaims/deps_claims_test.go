@@ -1,4 +1,4 @@
-package gedcomgo
+package docclaims
 
 // The module's dependencies are stated once, in FEATURES.md's API Design
 // section; every other document links to it. Two things drift: that statement,

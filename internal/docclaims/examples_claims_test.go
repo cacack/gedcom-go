@@ -1,4 +1,4 @@
-package gedcomgo
+package docclaims
 
 // `make build-examples` builds every directory under examples/ by pattern, but
 // `make examples` (which CI runs) and examples/README.md name each example by

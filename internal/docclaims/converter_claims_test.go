@@ -1,4 +1,4 @@
-package gedcomgo
+package docclaims
 
 // docs/guides/converter.md said "Nothing the converter does drops a tag" and
 // ConvertOptions said "Nothing here can cause data loss", while a downgrade
@@ -10,6 +10,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	gedcomgo "github.com/cacack/gedcom-go/v3"
 )
 
 func TestConverterDataLossClaims(t *testing.T) {
@@ -37,11 +39,11 @@ func TestConverterDataLossClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	doc, err := Decode(f)
+	doc, err := gedcomgo.Decode(f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, report, err := Convert(doc, Version551)
+	_, report, err := gedcomgo.Convert(doc, gedcomgo.Version551)
 	if err != nil {
 		t.Fatal(err)
 	}

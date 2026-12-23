@@ -1,4 +1,4 @@
-package gedcomgo
+package docclaims
 
 // USAGE.md's examples are fragments, not programs, so they cannot be compiled
 // as they stand. What drifts in them is the API they name: a renamed function,

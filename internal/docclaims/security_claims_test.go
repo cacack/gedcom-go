@@ -1,4 +1,4 @@
-package gedcomgo
+package docclaims
 
 // SECURITY.md states which scanners run and when, and which versions get
 // security fixes. Both drifted from the workflows unnoticed (#745): it listed

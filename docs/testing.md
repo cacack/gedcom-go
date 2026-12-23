@@ -37,6 +37,10 @@ These alternatives were weighed and declined in [#409](https://github.com/cacack
 - **Suite-wide mutation testing**: it adds a tool and slow runs. The per-change revert check above gives the same evidence where it matters.
 - **Patch-coverage threshold**: it is the same line-counting measure on a smaller window, and it would reward line-hitting tests for new code.
 
+### Documentation-Claims Tests
+
+Tests that check a documentation or repository fact against the code (README, FEATURES, USAGE, SECURITY, doc snippets, the Go floor, dependency claims, conflict markers) live in `internal/docclaims/`, a test-only package. They don't call the `gedcomgo` facade as their subject, so they stay out of the root package. Its `TestMain` changes to the module root, so tests there open `README.md`, `docs/` and `testdata/` by repo-relative path. Run them with `go test ./internal/docclaims`.
+
 ## Critical Paths (Must Have Tests)
 
 These code paths handle core functionality where bugs would cause data loss or corruption. They require 100% test coverage and explicit edge case testing.

@@ -1,4 +1,4 @@
-package gedcomgo
+package docclaims
 
 // FEATURES.md claimed "Required tags present (HEAD, TRLR)" while a truncated,
 // headerless or doubled-header file decoded and validated clean (#1027).
@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	gedcomgo "github.com/cacack/gedcom-go/v3"
 	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/validator"
 )
@@ -42,7 +43,7 @@ func TestFileStructureClaims(t *testing.T) {
 		{"record after TRLR", head + "0 TRLR\n0 @I1@ INDI\n", []string{decoder.CodeContentAfterTRLR}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := DecodeWithDiagnostics(strings.NewReader(tc.input))
+			result, err := gedcomgo.DecodeWithDiagnostics(strings.NewReader(tc.input))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -55,7 +56,7 @@ func TestFileStructureClaims(t *testing.T) {
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("error diagnostics = %q, want %q", got, tc.want)
 			}
-			if n := len(validator.FilterByCode(ValidateAll(result.Document), validator.CodeMissingSUBM)); n != 0 {
+			if n := len(validator.FilterByCode(gedcomgo.ValidateAll(result.Document), validator.CodeMissingSUBM)); n != 0 {
 				t.Errorf("ValidateAll reported %d MISSING_SUBM for a file declaring no 5.x version", n)
 			}
 		})

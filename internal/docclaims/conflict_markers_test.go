@@ -1,4 +1,4 @@
-package gedcomgo
+package docclaims
 
 import (
 	"regexp"
