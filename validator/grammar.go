@@ -600,6 +600,14 @@ func (c *grammarChecker) payloadValid(kind payloadKind, v string) (datatype stri
 		return "time", c.byVersion(time70, time55).MatchString(v)
 	case payloadAge:
 		return "age", v == "" || c.byVersion(age70, age55).MatchString(v)
+	}
+	return payloadValid70(kind, v)
+}
+
+// payloadValid70 is payloadValid for the kinds only the 7.0 payload table
+// uses. A kind it does not parse is always valid.
+func payloadValid70(kind payloadKind, v string) (datatype string, ok bool) {
+	switch kind {
 	case payloadName:
 		return "personal name", name70.MatchString(v)
 	case payloadLatitude:
@@ -608,7 +616,6 @@ func (c *grammarChecker) payloadValid(kind payloadKind, v string) (datatype stri
 		return "longitude", longitude70.MatchString(v)
 	case payloadTagDef:
 		return "tag definition", tagDef70.MatchString(v)
-
 	case payloadMediaType:
 		return "media type", mediaType70.MatchString(v)
 	}
