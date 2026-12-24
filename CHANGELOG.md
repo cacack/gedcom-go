@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.29.0](https://github.com/cacack/gedcom-go/compare/v3.28.0...v3.29.0) (2026-12-24)
+
+
+### Features
+
+* **decoder:** add DecodeOptions.MaxValues to bound typed values ([0a1afae](https://github.com/cacack/gedcom-go/commit/0a1afae9bec6303d5f381193d46be3300b4b09fd))
+* **decoder:** apply MaxValues to each record of DecodeStream ([736b4b3](https://github.com/cacack/gedcom-go/commit/736b4b30148ea09e73afe037872afe7b1f4de7e2))
+* **validator:** report records the rest of the file cannot reach ([947841e](https://github.com/cacack/gedcom-go/commit/947841e96d7f00f24af1218dc45c39c73772aa26))
+* **validator:** rule out duplicate pairs linked as ancestor and descendant ([22b9c98](https://github.com/cacack/gedcom-go/commit/22b9c982b0a7166bc5a708f7688e74a13d30612c)), refs [#1169](https://github.com/cacack/gedcom-go/issues/1169)
+* **validator:** run single-record and header checks in streaming ([82cff06](https://github.com/cacack/gedcom-go/commit/82cff063e0a9a5595cc5a70e67f2532f7b5571e1))
+
+
+### Bug Fixes
+
+* **validator:** check 7.0 NAME, LATI, LONG and SCHMA.TAG payloads ([cc4a0d1](https://github.com/cacack/gedcom-go/commit/cc4a0d180f0bfdf4db973c7e40a96a9429b9a384))
+* **validator:** count name, event and attribute citations as sourced ([ad18114](https://github.com/cacack/gedcom-go/commit/ad181146172e939502a91adaf9266b161984a88c)), refs [#1168](https://github.com/cacack/gedcom-go/issues/1168)
+* **validator:** follow typed pointers; skip graph below strict ([77982ca](https://github.com/cacack/gedcom-go/commit/77982ca174f8c063a02e33270a893beb550e71c6))
+* **validator:** split payloadValid to clear gocyclo ([7515ecb](https://github.com/cacack/gedcom-go/commit/7515ecb3f4d741c2927b30774ce75379d7ca4f75))
+
 ## [3.28.0](https://github.com/cacack/gedcom-go/compare/v3.27.0...v3.28.0) (2026-12-23)
 
 
