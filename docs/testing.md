@@ -18,16 +18,18 @@ What has caught real defects is showing that a test fails without the change it 
 
 ### Cross-Package Tests
 
-Per-package coverage counts only tests in the same package. `header_writepath_test.go` in the root package runs `merge`, `converter` and `encoder` together on one document. None of that execution counts toward those packages' numbers.
+Per-package coverage counts only tests in the same package. `internal/integration/header_writepath_test.go` runs `merge`, `converter` and `encoder` together on one document. None of that execution counts toward those packages' numbers.
 
 So a package with cross-package tests can look under-covered when it isn't. Don't "fix" it by duplicating behaviour in a weaker same-package test. To see the attributed number, pass `-coverpkg`:
 
 ```bash
-go test -coverpkg=./converter -coverprofile=cross.out . ./converter
+go test -coverpkg=./converter -coverprofile=cross.out . ./internal/integration ./converter
 go tool cover -func=cross.out
 ```
 
-The `total:` line is the attributed figure: `converter`'s own tests plus the root-package tests. This is a reporting aid, not a threshold. The gate stays on per-package numbers.
+The `total:` line is the attributed figure: `converter`'s own tests plus the tests in the root package and `internal/integration/`. This is a reporting aid, not a threshold. The gate stays on per-package numbers.
+
+Put a new cross-package test, such as a round trip through several packages, in `internal/integration/`, a test-only package. Tests of the `gedcomgo` facade stay in the root package. The `TestMain` of `internal/integration/` changes to the module root, as the one in `internal/docclaims/` does. Helpers that more than one test package uses (the fixture walk, the round-trip known-bad lists, the allowlist) live in `internal/testcorpus/`.
 
 ### Considered and Declined
 
@@ -181,7 +183,7 @@ The full sweep (about 28,000 cases) takes about 2.5 s, or 20 s with `-race`. Und
 
 Some bugs live between two APIs that answer the same question, each tested alone. `api_parity_test.go` (root package) compares such pairs: `Parser.Parse`, `parser.Records` and `LazyParser` over every fixture's bytes; `Date.ToTime` against `Date.Bounds`, and `Date.Compare` within one calendar against the same day in another, over generated dates; and the `GEDC` header `converter.Convert` writes against the one `EncodeOptions.TargetVersion` writes. Its header comment also names the two pairs tested in their own packages, beside helpers they share there: `Decode` against the streaming decode (`decoder.TestDecodeRecord_MatchesDecodeOnTestdata`) and `ValidateAll` against `StreamingValidator` (`validator.TestStreamingValidator_ParityWithValidateAll`).
 
-`version_roundtrip_test.go` converts every 5.5.1 fixture to 7.0 and back (and every 5.5 fixture to 7.0 and back to 5.5) and fails on a record whose typed model changed with no report note naming it, a header field changed with no report entry, or a structure the downgrade dropped that the source never carried: one the upgrade built from source content and the downgrade cannot read back.
+`internal/integration/version_roundtrip_test.go` converts every 5.5.1 fixture to 7.0 and back (and every 5.5 fixture to 7.0 and back to 5.5) and fails on a record whose typed model changed with no report note naming it, a header field changed with no report entry, or a structure the downgrade dropped that the source never carried: one the upgrade built from source content and the downgrade cannot read back.
 
 Each intended or known difference is an allowlist entry beside its test, giving the documented contract that makes it intended or the issue tracking it. As in the spec sweep, a difference no entry explains fails the test, and so does an entry that explains nothing.
 

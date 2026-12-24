@@ -1,4 +1,4 @@
-package gedcomgo
+package integration
 
 import (
 	"bytes"
@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	gedcomgo "github.com/cacack/gedcom-go/v3"
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
@@ -57,7 +58,7 @@ func decodeFile(t *testing.T, path string) *gedcom.Document {
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
 	}
-	doc, err := Decode(bytes.NewReader(data))
+	doc, err := gedcomgo.Decode(bytes.NewReader(data))
 	if err != nil {
 		t.Fatalf("Decode %s: %v", path, err)
 	}
@@ -117,12 +118,12 @@ func TestAddressEntityRoundTripCorpus(t *testing.T) {
 				}
 			}
 			var buf bytes.Buffer
-			if err := Encode(&buf, doc); err != nil {
+			if err := gedcomgo.Encode(&buf, doc); err != nil {
 				t.Fatalf("Encode: %v", err)
 			}
 			assertNoContinuationUnderADRn(t, buf.String())
 
-			doc2, err := Decode(bytes.NewReader(buf.Bytes()))
+			doc2, err := gedcomgo.Decode(bytes.NewReader(buf.Bytes()))
 			if err != nil {
 				t.Fatalf("re-Decode: %v", err)
 			}

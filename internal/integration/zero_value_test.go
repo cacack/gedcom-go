@@ -1,4 +1,4 @@
-package gedcomgo
+package integration
 
 import (
 	"context"
@@ -20,6 +20,7 @@ import (
 	"github.com/cacack/gedcom-go/v3/encoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
 	"github.com/cacack/gedcom-go/v3/gedzip"
+	"github.com/cacack/gedcom-go/v3/internal/testcorpus"
 	"github.com/cacack/gedcom-go/v3/merge"
 	gparser "github.com/cacack/gedcom-go/v3/parser"
 	"github.com/cacack/gedcom-go/v3/validator"
@@ -199,8 +200,8 @@ var zeroValueTypes = []reflect.Type{
 type zeroCall struct{ typ, method string }
 
 // zeroValuePanics are the calls allowed to panic, each with its reason. The
-// list is self-cleaning (see allowlist): an entry no call needs fails the test.
-var zeroValuePanics = newAllowlist[zeroCall]()
+// list is self-cleaning (see testcorpus.Allowlist): an entry no call needs fails the test.
+var zeroValuePanics = testcorpus.NewAllowlist[zeroCall]()
 
 // typeKey is "pkg.Name" for t.
 func typeKey(t reflect.Type) string {
@@ -294,7 +295,7 @@ func TestZeroValue_MethodsDoNotPanic(t *testing.T) {
 			t.Run(call.typ+"."+call.method, func(t *testing.T) {
 				recv := reflect.New(typ)
 				if p := callRecovering(func() { drainIterators(callZero(recv.Method(i))) }); p != nil {
-					if !zeroValuePanics.excused(call) {
+					if !zeroValuePanics.Excused(call) {
 						t.Errorf("zero %s.%s panicked: %v", call.typ, call.method, p)
 					}
 				}
@@ -302,7 +303,7 @@ func TestZeroValue_MethodsDoNotPanic(t *testing.T) {
 		}
 	}
 	if !t.Failed() {
-		zeroValuePanics.checkStale(t)
+		zeroValuePanics.CheckStale(t)
 	}
 }
 

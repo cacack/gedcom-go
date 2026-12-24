@@ -1,4 +1,4 @@
-package gedcomgo
+package integration
 
 import (
 	"bytes"
@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	gedcomgo "github.com/cacack/gedcom-go/v3"
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
@@ -166,10 +167,10 @@ func encodeDecode(t *testing.T, xref string, typ gedcom.RecordType, entity inter
 	}
 
 	var buf bytes.Buffer
-	if err := Encode(&buf, doc); err != nil {
+	if err := gedcomgo.Encode(&buf, doc); err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
-	back, err := Decode(bytes.NewReader(buf.Bytes()))
+	back, err := gedcomgo.Decode(bytes.NewReader(buf.Bytes()))
 	if err != nil {
 		t.Fatalf("Decode of our own output: %v\n%s", err, buf.String())
 	}
@@ -361,7 +362,7 @@ func TestEntityNilElementDoesNotPanic(t *testing.T) {
 			}
 
 			var buf bytes.Buffer
-			if err := Encode(&buf, doc); err != nil {
+			if err := gedcomgo.Encode(&buf, doc); err != nil {
 				t.Errorf("Encode() error = %v", err)
 			}
 		})

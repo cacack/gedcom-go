@@ -1,9 +1,11 @@
-package gedcomgo
+package integration
 
 import (
 	"bytes"
 	"strings"
 	"testing"
+
+	gedcomgo "github.com/cacack/gedcom-go/v3"
 )
 
 // TestBlankLinesLeaveDocumentUnchanged checks that a lenient decode skips
@@ -17,7 +19,7 @@ func TestBlankLinesLeaveDocumentUnchanged(t *testing.T) {
 
 	encode := func(input string) []byte {
 		t.Helper()
-		result, err := DecodeWithDiagnostics(strings.NewReader(input))
+		result, err := gedcomgo.DecodeWithDiagnostics(strings.NewReader(input))
 		if err != nil {
 			t.Fatalf("DecodeWithDiagnostics() error = %v", err)
 		}
@@ -25,7 +27,7 @@ func TestBlankLinesLeaveDocumentUnchanged(t *testing.T) {
 			t.Errorf("diagnostics have errors: %v", result.Diagnostics)
 		}
 		var buf bytes.Buffer
-		if err := Encode(&buf, result.Document); err != nil {
+		if err := gedcomgo.Encode(&buf, result.Document); err != nil {
 			t.Fatalf("Encode() error = %v", err)
 		}
 		return buf.Bytes()

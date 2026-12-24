@@ -1,4 +1,4 @@
-package gedcomgo
+package integration
 
 import (
 	"bytes"
@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	gedcomgo "github.com/cacack/gedcom-go/v3"
 	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
@@ -34,7 +35,7 @@ func TestMisplacedFamilyEventOnIndividual(t *testing.T) {
 			input := fmt.Sprintf("0 HEAD\n1 GEDC\n2 VERS %s\n0 @I1@ INDI\n1 %s\n2 DATE 1900\n2 PLAC Boston\n0 TRLR\n",
 				tt.version, tt.tag)
 
-			res, err := DecodeWithDiagnostics(strings.NewReader(input))
+			res, err := gedcomgo.DecodeWithDiagnostics(strings.NewReader(input))
 			if err != nil {
 				t.Fatalf("DecodeWithDiagnostics: %v", err)
 			}
@@ -58,10 +59,10 @@ func TestMisplacedFamilyEventOnIndividual(t *testing.T) {
 				rec.Tags = nil
 			}
 			var buf bytes.Buffer
-			if err := Encode(&buf, res.Document); err != nil {
+			if err := gedcomgo.Encode(&buf, res.Document); err != nil {
 				t.Fatalf("Encode: %v", err)
 			}
-			again, err := Decode(&buf)
+			again, err := gedcomgo.Decode(&buf)
 			if err != nil {
 				t.Fatalf("Decode of typed rewrite: %v", err)
 			}
@@ -75,7 +76,7 @@ func TestMisplacedFamilyEventOnIndividual(t *testing.T) {
 func TestFamilyOnlyEventTagsTypeOnFamily(t *testing.T) {
 	for _, tag := range familyOnlyEventTags {
 		input := fmt.Sprintf("0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @F1@ FAM\n1 %s\n2 DATE 1900\n0 TRLR\n", tag)
-		doc, err := Decode(strings.NewReader(input))
+		doc, err := gedcomgo.Decode(strings.NewReader(input))
 		if err != nil {
 			t.Fatalf("%s: Decode: %v", tag, err)
 		}

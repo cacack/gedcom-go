@@ -1,4 +1,4 @@
-package gedcomgo
+package integration
 
 import (
 	"bytes"
@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	gedcomgo "github.com/cacack/gedcom-go/v3"
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
@@ -49,7 +50,7 @@ func birthCitationData(t *testing.T, doc *gedcom.Document) *gedcom.SourceCitatio
 }
 
 func TestSourceCitationDataTextRepeats(t *testing.T) {
-	doc, err := Decode(strings.NewReader(citationTextInput))
+	doc, err := gedcomgo.Decode(strings.NewReader(citationTextInput))
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
@@ -72,7 +73,7 @@ func TestSourceCitationDataTextRepeats(t *testing.T) {
 // to write the citation from the typed model, then requires the exact input
 // back and the same typed value on re-decode.
 func TestSourceCitationDataTextByteRoundTrip(t *testing.T) {
-	doc, err := Decode(strings.NewReader(citationTextInput))
+	doc, err := gedcomgo.Decode(strings.NewReader(citationTextInput))
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
@@ -82,14 +83,14 @@ func TestSourceCitationDataTextByteRoundTrip(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := Encode(&buf, doc); err != nil {
+	if err := gedcomgo.Encode(&buf, doc); err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
 	if got := buf.String(); got != citationTextInput {
 		t.Fatalf("typed-path round trip is not byte-identical:\n--- got ---\n%s--- want ---\n%s", got, citationTextInput)
 	}
 
-	back, err := Decode(bytes.NewReader(buf.Bytes()))
+	back, err := gedcomgo.Decode(bytes.NewReader(buf.Bytes()))
 	if err != nil {
 		t.Fatalf("re-Decode: %v", err)
 	}
@@ -107,7 +108,7 @@ func TestSourceCitationDataTextCONC(t *testing.T) {
 		"4 TEXT Split mid-\n5 CONC word here.\n5 CONT Next line.\n" +
 		"4 TEXT Second.\n" +
 		"0 @S1@ SOUR\n0 TRLR\n"
-	doc, err := Decode(strings.NewReader(input))
+	doc, err := gedcomgo.Decode(strings.NewReader(input))
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
