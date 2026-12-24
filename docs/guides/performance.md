@@ -204,7 +204,7 @@ pairs within a group are compared.
 
 Blocking is what makes this tractable. The scale fixture's 203,154 individuals
 fall into 55,801 surname groups, the largest of 519, so detection compares
-about 3.06 million candidate pairs rather than 20 billion, and returns 55,259
+about 3.06 million candidate pairs rather than 20 billion, and returns 49,726
 (`TestDuplicateCapPreservesCorpusResults` logs the groups and the pairs
 returned). Two consequences follow:
 
@@ -295,11 +295,19 @@ seconds for each 1,000 same-surname individuals with distinct 64-rune names. A
 service exposed to hostile uploads at scale should set both caps lower than
 the defaults.
 
+A pair that passes every other check is also tested for an ancestor link, which
+rules it out (`DuplicateConfig.DisableAncestorVeto` turns that off). Each
+individual's ancestry is walked at most once per group and over at most 16,384
+parent links, and all the walks share a budget of 2^24 links plus 256 per
+individual in the document, so this too stays linear in document size.
+
 Skipping and prefix comparison are reported rather than silent. When any group
 exceeds the cap, or any given name is compared on a prefix, the detector emits
 **one** aggregate `DUPLICATE_DETECTION_LIMITED` issue at Warning severity, with
 details for the number of groups and individuals skipped, the largest group, the
-resolved caps, the number of names cut, and a sample of skipped surnames. It
+resolved caps, the number of names cut, the number of individuals in
+reported pairs whose ancestry was read only in part (`truncated_ancestries`,
+when any), and a sample of skipped surnames. It
 surfaces through `Validator.ValidateAll` and `Validator.QualityReport`, and
 through `DuplicateDetector.FindDuplicatesReport` as `DuplicateReport.LimitIssues`.
 `FindDuplicates` returns pairs only, so use the report form when you need to know

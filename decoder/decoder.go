@@ -72,7 +72,8 @@ func DecodeWithOptions(r io.Reader, opts *DecodeOptions) (*gedcom.Document, erro
 //   - If no valid lines could be parsed at all, an empty document is returned
 //     together with an error wrapping the first *parser.ParseError
 //   - An error is returned with a nil *DecodeResult only when an I/O failure
-//     occurs before any line was read
+//     occurs before any line was read, the context is done, or the decode
+//     goes over [DecodeOptions.MaxValues]
 //
 // In strict mode (StrictMode=true):
 //   - Parsing fails on the first error that stands (see [DecodeOptions.StrictMode])
@@ -295,6 +296,7 @@ func decode(r io.Reader, opts *DecodeOptions, collect bool, target *gedcom.Docum
 		textVersion: detectedVersion,
 		discard:     opts.StrictMode || !collect,
 		budget:      budget,
+		maxValues:   opts.MaxValues,
 	}
 
 	// Lenient mode: recover from malformed indentation in real-world exports by

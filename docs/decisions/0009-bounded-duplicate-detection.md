@@ -1,7 +1,7 @@
 # ADR-009: Bounded Duplicate Detection
 
 **Status**: Accepted
-**Date**: 2026-09-20 (name-length bound added 2026-11-09, [#717](https://github.com/cacack/gedcom-go/issues/717))
+**Date**: 2026-09-20 (name-length bound added 2026-11-09, [#717](https://github.com/cacack/gedcom-go/issues/717); ancestor veto added 2026-12-23, [#1169](https://github.com/cacack/gedcom-go/issues/1169))
 **Context**: Duplicate detection work bounds in the validator package
 
 ## Decision
@@ -237,6 +237,66 @@ surname are each cut to `MaxNameRunes` runes. Name normalization is then linear 
 and the rest of the relatives work is bounded by the links read. Building the spouse groups
 checks the context, as the surname pass does.
 
+### Ancestor Veto (`DisableAncestorVeto`)
+
+A pair the document links as ancestor and descendant is not reported ([#1169](https://github.com/cacack/gedcom-go/issues/1169)):
+nobody is their own ancestor, and a parent and child, or grandparent and grandchild, often
+share a name. Two points were decided:
+
+- **Every parent link counts, whatever its `PEDI`** (birth, adopted, foster, sealing, other).
+  Nobody is their own adoptive or foster parent either. A link counts as
+  `Document.Ancestors` counts it, when both sides record it, so there is one notion of parent.
+- **The veto can be switched off**, with `DuplicateConfig.DisableAncestorVeto`. A duplicate
+  that was wrongly linked to its other half would otherwise be hidden for good. The zero
+  value keeps the veto on.
+
+`FindDuplicatesBetween` never applies it: no link joins two documents.
+
+Links are pointers the document's author controls, so the walk is bounded like the rest:
+
+- **Only pairs every other gate accepts are tested**, so a document without such pairs reads
+  no links.
+- **One individual's parents are read once per document, and only up to 1,024 entries**
+  (`maxParentLinkReads`), counting the `FAMC` links, each family's `CHIL` and each partner's
+  `FAMS`, which the reciprocal-link rule searches. Past that they are not read at all.
+  Without it the children of one huge family cost the square of its size.
+- **One walk follows at most 16,384 parent links** (`maxAncestryLinks`), breadth-first, so a
+  cut walk has met the nearest ancestors. It counts links rather than people, so repeated and
+  tangled links are paid for too, and it reaches each person once, so a cycle ends.
+- **Each individual is walked at most once per group.** The walk remembers only the ancestors
+  that are members of the group being compared, as positions, and the next group reuses their
+  memory. Further pairs of that individual cost a binary search.
+- **All the walks of one sweep share a budget** of 2^24 links plus 256 per individual in the
+  document (`baseSweepAncestryLinks`, `sweepAncestryLinksPerIndividual`). The other bounds
+  leave many small groups that share one deep ancestry each repeating the longest walk: about
+  a billion links for a 5 MB file. Once the budget is spent a walk still follows 64 links
+  (`minAncestryLinks`), so a parent or grandparent, the usual namesakes, is always ruled out.
+  Groups are compared in sorted order, so which walks are cut does not vary between runs.
+
+The added work is therefore linear in document size with a small constant, and the memory
+held at most `MaxGroupSize` positions per member of one group plus one entry per person
+reached. The worst case for one group, 1,000 namesakes who share one ancestry 16,384
+generations deep, is `BenchmarkFindDuplicates_DeepAncestry`; many small groups that spend the whole
+budget, 20,000 surname pairs under such an ancestry, are
+`BenchmarkFindDuplicates_DeepAncestryManyGroups`. Each adds a few tenths of a second on a
+loaded development machine.
+
+A shared budget was rejected for the pair sweep itself, because which groups were compared
+would depend on an arbitrary order. It is acceptable here because no group goes uncompared: a
+spent budget can only leave in a pair with a distant ancestor link, and the notice says so.
+
+A bound that cuts a walk **fails open**: the pair is still reported, and its individuals
+whose ancestry was cut are counted on the notice as `truncated_ancestries`. A cut that leaves
+no reported pair in doubt is not counted. A false pair a person can dismiss is better
+than a duplicate dropped on a guess. The message says which way the error goes, since the
+other limits hide pairs and this one adds them.
+
+The bounds are fixed constants, set from the corpus. The longest walk any reported pair
+needs in `testdata/` follows 6,100 links and the costliest individual takes 66 entries to
+read, both in `longsword.ged`; that file's sweep follows 16 million links of a budget of 69
+million. So no bound cuts anything there. The veto drops 5,533 of
+that file's 55,259 pairs (10%), and 72 of 178 in `pres2020.ged`.
+
 ### Streaming Validation (`StreamingValidator`)
 
 [#1150](https://github.com/cacack/gedcom-go/issues/1150) asked whether `StreamingValidator`
@@ -299,4 +359,5 @@ the caller does not already have.
 - `validator/issue.go` - `CodeDuplicateDetectionLimited`
 - `validator/validator.go` - `SkipDuplicateDetection`, limit issues in `ValidateAll`
 - [#1150](https://github.com/cacack/gedcom-go/issues/1150) - streaming duplicate detection
+- [#1169](https://github.com/cacack/gedcom-go/issues/1169) - ancestor veto; `validator/duplicates_ancestry.go`
 - [ADR-008](0008-validator-architecture.md) - validator architecture, strictness levels

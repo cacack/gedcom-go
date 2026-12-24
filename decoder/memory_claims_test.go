@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -129,8 +130,9 @@ func readMemoryClaim(t *testing.T, api string) memoryClaim {
 
 // checkMemoryClaim fails if any shape retained more than the guide states, if
 // the guide states more than a tenth above the worst shape, or if its
-// input-limit rule does not cover its own peak figure.
-func checkMemoryClaim(t *testing.T, claim memoryClaim, hold func(data []byte) any) {
+// input-limit rule does not cover its own peak figure. It returns the highest
+// peak of any shape, in bytes per input byte.
+func checkMemoryClaim(t *testing.T, claim memoryClaim, hold func(data []byte) any) (worstPeak float64) {
 	t.Helper()
 	if claim.divisor <= claim.peak {
 		t.Errorf("the guide's rule M / %.0f does not cover its stated peak of %.0f×", claim.divisor, claim.peak)
@@ -142,6 +144,7 @@ func checkMemoryClaim(t *testing.T, claim memoryClaim, hold func(data []byte) an
 		retained, peak = retained/float64(len(data)), peak/float64(len(data))
 		t.Logf("%-32s retained %6.1f×, peak %6.1f×", shape.name, retained, peak)
 		worst = math.Max(worst, retained)
+		worstPeak = math.Max(worstPeak, peak)
 		if math.Round(retained) > claim.retained {
 			t.Errorf("%s (%q repeated) retained %.1f× the input; the guide states a worst case of %.0f×. "+
 				"Lower the memory, or raise the figures and the rule in %s: SECURITY.md makes memory beyond them a vulnerability",
@@ -152,6 +155,7 @@ func checkMemoryClaim(t *testing.T, claim memoryClaim, hold func(data []byte) an
 		t.Errorf("the worst shape retained %.1f×, well under the %.0f× the guide states: lower the guide's figures and rule",
 			worst, claim.retained)
 	}
+	return worstPeak
 }
 
 // skipMemoryClaims skips where the heap figures would not be the documented
@@ -207,4 +211,202 @@ func TestDecodeRecordMemoryWithinDocumentedWorstCase(t *testing.T) {
 		}
 		return largest
 	})
+}
+
+// TestDecodeRecordsMemoryWithinDocumentedWorstCase does the same for
+// DecodeRecords. It builds each entity twice, so its peak, not what it
+// retains, sets its rule; the peak is held to that rule.
+func TestDecodeRecordsMemoryWithinDocumentedWorstCase(t *testing.T) {
+	skipMemoryClaims(t)
+	claim := readMemoryClaim(t, "`decoder.DecodeRecords`")
+	peak := checkMemoryClaim(t, claim, func(data []byte) any {
+		records, _, err := DecodeRecords(bytes.NewReader(recordsOnly(data)), fragmentTarget(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return records
+	})
+	if peak > claim.divisor {
+		t.Errorf("DecodeRecords peaked at %.0f× the input, over the guide's rule M / %.0f", peak, claim.divisor)
+	}
+}
+
+// fragmentTarget returns the document the memory tests decode fragments for.
+func fragmentTarget() *gedcom.Document {
+	return &gedcom.Document{Header: &gedcom.Header{Version: gedcom.Version551, DeclaredVersion: gedcom.Version551}}
+}
+
+// recordsOnly returns the lines of a repeatedLineFile between its header and
+// trailer: the fragment DecodeRecords takes.
+func recordsOnly(data []byte) []byte {
+	const headEnd = "1 CHAR UTF-8\n"
+	return bytes.TrimSuffix(data[bytes.Index(data, []byte(headEnd))+len(headEnd):], []byte("0 TRLR\n"))
+}
+
+// maxValuesClaim is one of the guide's rows for decodes with MaxValues set.
+type maxValuesClaim struct {
+	valuesDivisor, maxDiagnostics float64 // the settings the row asks for
+	memoryClaim
+}
+
+// readMaxValuesClaim returns the guide's MaxValues row for api, written as
+// "| With `MaxValues` set to *M* / N and `MaxDiagnostics` to N: api… | … |
+// N× peak, N× retained, 0× after an error | *M* / N |".
+func readMaxValuesClaim(t *testing.T, api string) maxValuesClaim {
+	t.Helper()
+	guide, err := os.ReadFile(untrustedInputGuide)
+	if err != nil {
+		t.Fatalf("reading the guide: %v", err)
+	}
+	row := regexp.MustCompile("(?m)^\\| With `MaxValues` set to \\*M\\* / (\\d+) and `MaxDiagnostics` to (\\d+): " + regexp.QuoteMeta(api) +
+		"[^\\n]*\\| (\\d+)× peak, (\\d+)× retained, 0× after an error \\| \\*M\\* / (\\d+) \\|$").FindSubmatch(guide)
+	if row == nil {
+		t.Fatalf("%s has no MaxValues sizing row for %s", untrustedInputGuide, api)
+	}
+	var n [5]float64
+	for i := range n {
+		if n[i], err = strconv.ParseFloat(string(row[i+1]), 64); err != nil {
+			t.Fatalf("parsing %q: %v", row[i+1], err)
+		}
+	}
+	return maxValuesClaim{n[0], n[1], memoryClaim{peak: n[2], retained: n[3], divisor: n[4]}}
+}
+
+// mixedShapes spend the whole of MaxValues on counted lines and the rest of
+// the input on the costliest lines it does not count, so the decode is
+// accepted: the worst case with the option set, where a file of counted lines
+// alone is rejected.
+var mixedShapes = []struct{ name, counted, filler string }{
+	{"events, then unknown lines", "1 CHR\n", "1 A\n"},
+	{"events, then media links", "1 CHR\n", "1 OBJE\n"},
+	{"events, then lines each with a diagnostic", "1 CHR\n", "1 NO\n"},
+	{"events with places, then unknown lines", "1 CHR\n2 ADDR\n2 PLAC\n", "1 A\n"},
+	{"events with places, then places", "1 CHR\n2 ADDR\n2 PLAC\n", "2 PLAC\n"},
+	{"events with places, then media links", "1 CHR\n2 ADDR\n2 PLAC\n", "1 OBJE\n"},
+}
+
+// maxValuesInputs returns the inputs for a limit of maxValues: each hostile
+// and nested shape, and each mixed shape up to exactly the limit.
+func maxValuesInputs(maxValues int) map[string][]byte {
+	inputs := make(map[string][]byte)
+	for _, s := range hostileShapes {
+		inputs[s.name] = repeatedLineFile(s.prefix, s.line, memoryClaimBytes)
+	}
+	for _, s := range nestedShapes {
+		inputs[s.name] = repeatedLineFile(s.prefix, s.line, memoryClaimBytes)
+	}
+	for _, s := range mixedShapes {
+		// The individual is itself one value.
+		events := min(maxValues-1, memoryClaimBytes/len(s.counted))
+		inputs[s.name] = repeatedLineFile("0 @I1@ INDI\n"+strings.Repeat(s.counted, events), s.filler, memoryClaimBytes)
+	}
+	return inputs
+}
+
+// TestMaxValuesMemoryWithinDocumentedRule holds decodes with MaxValues to the
+// guide's rules. For a budget M, each input is M / input divisor bytes and
+// MaxValues and MaxDiagnostics are as the row says. Every input must peak
+// under M, retain no more than the row states and, if rejected, nothing. The
+// peak is held to M, not to the row's figure, as it varies between runs.
+func TestMaxValuesMemoryWithinDocumentedRule(t *testing.T) {
+	skipMemoryClaims(t)
+	type api struct {
+		name string
+		hold func(data []byte, opts *DecodeOptions) (any, error)
+	}
+	rows := []struct {
+		first string // the API the row names first
+		apis  []api
+	}{
+		{"`decoder.DecodeWithOptions`", []api{
+			{"DecodeWithOptions", func(data []byte, opts *DecodeOptions) (any, error) {
+				return DecodeWithOptions(bytes.NewReader(data), opts)
+			}},
+			{"DecodeWithDiagnostics", func(data []byte, opts *DecodeOptions) (any, error) {
+				return DecodeWithDiagnostics(bytes.NewReader(data), opts)
+			}},
+			{"DecodeRecord", holdLargestRecord},
+		}},
+		{"`decoder.DecodeRecords`", []api{
+			{"DecodeRecords", func(data []byte, opts *DecodeOptions) (any, error) {
+				records, _, err := DecodeRecords(bytes.NewReader(recordsOnly(data)), fragmentTarget(), opts)
+				return records, err
+			}},
+			{"DecodeStream", holdLargestItem},
+		}},
+	}
+	for _, row := range rows {
+		claim := readMaxValuesClaim(t, row.first)
+		if claim.divisor <= claim.peak {
+			t.Errorf("the guide's rule M / %.0f does not cover its stated peak of %.0f×", claim.divisor, claim.peak)
+		}
+		opts := &DecodeOptions{
+			MaxValues:      int(memoryClaimBytes * claim.divisor / claim.valuesDivisor),
+			MaxDiagnostics: int(claim.maxDiagnostics),
+		}
+		inputs := maxValuesInputs(opts.MaxValues)
+		worst := 0.0
+		for _, api := range row.apis {
+			for shape, data := range inputs {
+				var err error
+				retained, peak := heapCost(func() any {
+					var held any
+					held, err = api.hold(data, opts)
+					return held
+				})
+				retained, peak = retained/float64(len(data)), peak/float64(len(data))
+				t.Logf("%-42s %-22s retained %5.1f×, peak %5.1f×, err %v", shape, api.name, retained, peak, err)
+				worst = math.Max(worst, retained)
+				if peak > claim.divisor {
+					t.Errorf("%s via %s peaked at %.0f× the input, over the guide's rule M / %.0f", shape, api.name, peak, claim.divisor)
+				}
+				if math.Round(retained) > claim.retained {
+					t.Errorf("%s via %s retained %.1f× the input; the guide states %.0f×", shape, api.name, retained, claim.retained)
+				}
+				if err != nil && retained > 0.1 {
+					t.Errorf("%s via %s retained %.1f× the input after its error", shape, api.name, retained)
+				}
+			}
+		}
+		if worst < 0.9*claim.retained {
+			t.Errorf("the worst shape retained %.1f×, well under the %.0f× the guide states: lower the guide's figures", worst, claim.retained)
+		}
+	}
+}
+
+// holdLargestRecord passes each record of data to DecodeRecord and returns
+// the largest, raw and typed.
+func holdLargestRecord(data []byte, opts *DecodeOptions) (any, error) {
+	type pair struct {
+		raw    *parser.RawRecord
+		record *gedcom.Record
+	}
+	var largest pair
+	for raw, err := range parser.Records(bytes.NewReader(data)) {
+		if err != nil {
+			return nil, err
+		}
+		record, err := DecodeRecord(raw, gedcom.Version551, opts)
+		if err != nil {
+			return nil, err
+		}
+		if largest.raw == nil || len(raw.Lines) > len(largest.raw.Lines) {
+			largest = pair{raw, record}
+		}
+	}
+	return largest, nil
+}
+
+// holdLargestItem reads data with DecodeStream and returns its largest item.
+func holdLargestItem(data []byte, opts *DecodeOptions) (any, error) {
+	var largest *StreamItem
+	for item, err := range DecodeStream(bytes.NewReader(data), opts) {
+		if err != nil {
+			return nil, err
+		}
+		if item.Record != nil && (largest == nil || len(item.Record.Tags) > len(largest.Record.Tags)) {
+			largest = item
+		}
+	}
+	return largest, nil
 }

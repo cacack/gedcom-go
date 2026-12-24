@@ -245,7 +245,10 @@ const (
 	// one or more given names on a prefix because they exceeded
 	// DuplicateConfig.MaxNameRunes, or both, so some duplicates may be
 	// unreported or approximate. The "skipped_groups" and "truncated_names"
-	// details say which applied; either may be "0".
+	// details say which applied; either may be "0". It is also raised, with a
+	// "truncated_ancestries" detail, when the ancestry of some individuals in
+	// reported pairs was read only in part, so a pair of theirs may be a
+	// person and their own ancestor (see DuplicateConfig.DisableAncestorVeto).
 	//
 	// Unlike CodePotentialDuplicate this carries SeverityWarning and no
 	// RecordXRef: it describes the completeness of the analysis rather than a
@@ -272,7 +275,11 @@ const (
 	// [QualityReport] files it under CompletenessIssues.
 	CodeMissingName = "MISSING_NAME"
 
-	// CodeNoSources indicates a record has no source citations.
+	// CodeNoSources indicates an individual has no source citation directly
+	// under the record, a name, an event (a GEDCOM 7.0 negative assertion,
+	// NO <EVENT>, included) or an attribute. Citations anywhere else, such as
+	// on the individual's families, do not count; [QualityReport]'s
+	// SourceCoverage field lists them.
 	CodeNoSources = "NO_SOURCES"
 )
 

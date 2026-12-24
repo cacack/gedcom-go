@@ -27,6 +27,7 @@ yours to set.
 | Charset header probe | 64 KiB | No | `CHAR` is looked for in the first 64 KiB only. A `CHAR` line past that is not seen, so the encoding falls back to detection from the bytes ([ADR 0004](../decisions/0004-encoding-detection-cascade.md)). The rest of the file is still read. |
 | ANSEL combining marks held | `charset.MaxPendingCombining` (16) | No | A longer run of marks is written out standalone in groups of 16, not rejected. |
 | Diagnostics returned | `DecodeOptions.MaxDiagnostics`, default `decoder.DefaultMaxDiagnostics` (100,000) | Yes; a negative value (`decoder.UnlimitedDiagnostics`) removes it | The first ones are kept and one `DIAGNOSTICS_TRUNCATED` diagnostic counts the rest. Errors for an XRef containing a space are held past the cap while decoding, but the returned list is still capped. See [Bounds on Diagnostics](decoding.md#bounds-on-diagnostics). |
+| Typed values built from one input | `DecodeOptions.MaxValues`, default 0 (no limit) | Yes; zero or a negative value | The decode stops with no document and an error wrapping `decoder.ErrTooManyValues`. Per call for `Decode*` and `DecodeRecords`; per record for `DecodeRecord` and `DecodeStream`, whose stream ends with the error. See [Sizing `io.LimitReader`](#sizing-iolimitreader). |
 | Unknown-tag diagnostics per tag name | `decoder.MaxUnknownTagDiagnosticsPerTag` (10) | No | The rest of that tag's lines are counted in one closing diagnostic. Every line stays in `Record.Tags`. Unknown level-0 record types are not capped. |
 | Empty-line diagnostics | `decoder.MaxEmptyLineDiagnostics` (10) | No | Every blank line is still skipped; the rest are counted in one closing diagnostic. |
 | Invalid-UTF-8 diagnostics | `decoder.MaxInvalidEncodingDiagnostics` (100) | No | Every invalid byte is still replaced; the rest are counted in one closing diagnostic. |
@@ -36,6 +37,7 @@ yours to set.
 | Duplicate-detection group size | `DuplicateConfig.MaxGroupSize`, default 1000 | Yes; 0 means the default, negative is unlimited | The surname group is skipped whole, with one `DUPLICATE_DETECTION_LIMITED` warning. See [Bounding Untrusted Input](performance.md#bounding-untrusted-input). |
 | Given-name runes compared | `DuplicateConfig.MaxNameRunes`, default 64 | Yes; as above | Longer names are compared on their first 64 runes and counted on the same warning. |
 | Relatives read per individual (`DuplicateConfig.CompareRelatives` only) | 64 spouse links and 64 child links | No | The rest are not read; the individuals cut are counted on the same warning (`truncated_relatives`). Spouse-name groups are bounded by `MaxGroupSize` like surname groups. Each relative's name is normalized once per document, and cut to `MaxNameRunes` runes per part. |
+| Ancestry read for duplicate detection | 16,384 parent links followed from one individual; 2^24 plus 256 per individual in the document over all of them, past which each still has 64; 1,024 entries (`FAMC`, the families' `CHIL`, the partners' `FAMS`) to read one individual's parents | No; `DuplicateConfig.DisableAncestorVeto` turns the check off | The rest is not read. A pair whose ancestor link lies past the bound is still reported, and its individuals whose ancestry was cut are counted on the same warning (`truncated_ancestries`). See [ADR 0009](../decisions/0009-bounded-duplicate-detection.md). |
 | GEDZIP entry count | `gedzip.ReadOptions.MaxEntries`, default `gedzip.DefaultMaxEntries` (100,000), directories included | Yes; in every `ReadOptions` field 0 means the default and a negative value is unlimited | `gedzip.NewReader`/`OpenReader` fail for the whole archive with an error wrapping `gedzip.ErrLimitExceeded`, before anything is inflated. See [GEDZIP Archives](#gedzip-archives). |
 | GEDZIP dataset size | `ReadOptions.MaxDocumentBytes`, default `gedzip.DefaultMaxDocumentBytes` (256 MiB), on the uncompressed size `gedcom.ged` declares | Yes; as above | As above. |
 | GEDZIP media entry size | `ReadOptions.MaxEntryBytes`, default `gedzip.DefaultMaxEntryBytes` (1 GiB), on the uncompressed size each other entry declares | Yes; as above | As above: one oversized entry refuses the archive, whether or not the dataset references it. |
@@ -134,11 +136,32 @@ differs by API because what is held differs:
 | API | Holds | Worst case measured | Input limit for a memory budget *M* |
 |-----|-------|---------------------|-------------------------------------|
 | `decoder.Decode`, `DecodeWithOptions`, `DecodeWithDiagnostics` | The whole document | 200× peak, 185× retained | *M* / 225 |
-| `decoder.DecodeRecords`, `DecodeHeader` | The whole fragment's records or header, and, when the target document's encoding is single-byte (ANSEL, a code page), the fragment's bytes as read | As `Decode`, plus 1× for those bytes | *M* / 225 |
+| With `MaxValues` set to *M* / 4096 and `MaxDiagnostics` to 1000: `decoder.DecodeWithOptions`, `DecodeWithDiagnostics`, and each record passed to `DecodeRecord` | The input's lines, and at most that many typed values | 105× peak, 85× retained, 0× after an error | *M* / 125 |
+| With `MaxValues` set to *M* / 4096 and `MaxDiagnostics` to 1000: `decoder.DecodeRecords`, and each record of `DecodeStream` | As above; `DecodeRecords` builds each typed value twice | 200× peak, 95× retained, 0× after an error | *M* / 250 |
+| `decoder.DecodeRecords` | The whole fragment's records, built twice, and, when the target document's encoding is single-byte (ANSEL, a code page), the fragment's bytes as read (1× more) | 375× peak, 185× retained | *M* / 425 |
+| `decoder.DecodeHeader` | The fragment's header, and its bytes as read, as `DecodeRecords` | As `Decode`, plus 1× for those bytes | *M* / 225 |
 | `parser.Parse`, `ParseWithOptions` | Every line | 25× | *M* / 30 |
 | `parser.Records`, `RecordIterator`, `RecordsWithOffset`, `LazyParser.FindRecord` | One record at a time | 25× | *M* / 30 |
 | The same, each record passed to `decoder.DecodeRecord` | One record and its typed form | 200× peak, 195× retained | *M* / 225 |
 | `parser.LazyParser.BuildIndex` | One index entry per record with an XRef | 39× | *M* / 45 |
+
+The "225" rule exists because a file of short lines that each become a typed
+value (`1 CHR`, `1 SSN`, `1 NAME`, a bare `0 FAM`) costs up to 200× its size,
+and it rejects large honest files, which cost 15–20×. `DecodeOptions.MaxValues`
+eases that trade. It counts the typed records, events, attributes, names,
+family links, citations, associations and LDS ordinances a decode builds, and
+stops with `decoder.ErrTooManyValues` and no document once it passes the
+limit. The worst input is then one that stays just under it: as many
+`1 CHR` lines as it allows, some with a bare `ADDR` and `PLAC`, and the rest
+lines it does not count (addresses, places, media links, unknown tags). Lines
+that each raise a diagnostic cost as much again until `MaxDiagnostics` is
+reached, so set both. A 1 GB budget then allows an 8 MB input and 250,000
+values, not 4.4 MB. `decoder/memory_claims_test.go` holds the decoder to
+these rows.
+
+`PreserveLayout` is outside every figure in the table: a file of blank lines
+peaked at up to 420× with it set, with or without `MaxValues`. Allow
+*M* / 450 for untrusted input, or leave it unset.
 
 The streaming rows need a limit as strict as the batch ones. They hold one
 record at a time, but nothing stops one record being the whole input, so only
