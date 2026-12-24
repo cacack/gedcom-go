@@ -32,7 +32,15 @@ type QualityReport struct {
 	// Percentages (calculated) - 0.0 to 1.0
 	BirthDateCoverage float64 `json:"birth_date_coverage"`
 	DeathDateCoverage float64 `json:"death_date_coverage"`
-	SourceCoverage    float64 `json:"source_coverage"`
+
+	// SourceCoverage is IndividualsWithSources / TotalIndividuals. An
+	// individual counts when a source citation (SOUR) sits directly under the
+	// record, one of its names, one of its events (a GEDCOM 7.0 negative
+	// assertion, NO <EVENT>, included) or one of its attributes. Citations
+	// anywhere else do not count: on the individual's families, or beneath
+	// its sex, associations, LDS ordinances, notes, media links or a name's
+	// phonetic and romanized variations.
+	SourceCoverage float64 `json:"source_coverage"`
 
 	// Issues by severity
 	Errors   []Issue `json:"errors"`
@@ -365,7 +373,7 @@ func (a *QualityAnalyzer) calculateCompleteness(individuals []*gedcom.Individual
 		}
 
 		// Check sources
-		if len(ind.SourceCitations) > 0 {
+		if hasSource(ind) {
 			report.IndividualsWithSources++
 		} else {
 			// Generate NO_SOURCES issue
@@ -397,6 +405,42 @@ func (a *QualityAnalyzer) calculateCompleteness(individuals []*gedcom.Individual
 func (a *QualityAnalyzer) hasPlace(ind *gedcom.Individual) bool {
 	for _, event := range ind.OccurredEvents() {
 		if event.PlaceName() != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// hasSource checks if an individual has a source citation on the record itself,
+// a name, an event or an attribute. Unlike hasPlace it reads negative
+// assertions (NO <EVENT>): a citation there supports a statement about the
+// person, whether or not the event happened.
+func hasSource(ind *gedcom.Individual) bool {
+	if hasCitation(ind.SourceCitations) {
+		return true
+	}
+	for _, name := range ind.Names {
+		if name != nil && hasCitation(name.SourceCitations) {
+			return true
+		}
+	}
+	for _, event := range ind.Events {
+		if event != nil && hasCitation(event.SourceCitations) {
+			return true
+		}
+	}
+	for _, attr := range ind.Attributes {
+		if attr != nil && hasCitation(attr.SourceCitations) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasCitation reports whether citations holds a non-nil entry.
+func hasCitation(citations []*gedcom.SourceCitation) bool {
+	for _, cite := range citations {
+		if cite != nil {
 			return true
 		}
 	}

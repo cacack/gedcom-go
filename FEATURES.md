@@ -2296,7 +2296,7 @@ Additional QualityReport methods:
 | `IssuesForRecord(xref)` | `[]Issue` | Get all issues affecting a specific record |
 | `IssuesByCode(code)` | `[]Issue` | Get all issues with a specific error code |
 
-Two completeness findings are reported only here, at Info, in `CompletenessIssues`: an individual with no birth date (`MISSING_BIRTH_DATE`) and one with no source citations (`NO_SOURCES`). `MISSING_DEATH_DATE` is defined as a code, but no check reports it; death dates are counted in `IndividualsWithDeathDate` and `DeathDateCoverage` only.
+Two completeness findings are reported only here, at Info, in `CompletenessIssues`: an individual with no birth date (`MISSING_BIRTH_DATE`) and one with no source citations (`NO_SOURCES`). A citation counts toward `IndividualsWithSources` and `SourceCoverage` when it is directly on the individual, a name, an event (a 7.0 `NO <EVENT>` included) or an attribute; one on the person's families, or beneath any other structure such as `SEX` or `ASSO`, does not. `MISSING_DEATH_DATE` is defined as a code, but no check reports it; death dates are counted in `IndividualsWithDeathDate` and `DeathDateCoverage` only.
 
 **Issue Filtering:**
 

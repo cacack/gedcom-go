@@ -214,6 +214,80 @@ func TestQualityAnalyzer_Analyze_CompletenessMetrics(t *testing.T) {
 	}
 }
 
+// A person is sourced when a citation sits on the record, a name, an event or
+// an attribute (#1168). Citations anywhere else do not count.
+func TestQualityReport_SourceCoveragePlacement(t *testing.T) {
+	tests := []struct {
+		name    string
+		lines   string // under 0 @I1@ INDI
+		sourced bool
+	}{
+		{"record", "1 SOUR @S1@\n", true},
+		{"name", "1 NAME Alma /Example/\n2 SOUR @S1@\n", true},
+		{"second name", "1 NAME Alma /Example/\n1 NAME Alma /Other/\n2 SOUR @S1@\n", true},
+		{"event", "1 BIRT\n2 DATE 1 JAN 1950\n2 SOUR @S1@\n", true},
+		{"attribute", "1 OCCU Baker\n2 SOUR @S1@\n", true},
+		{"negative assertion", "1 NO MARR\n2 SOUR @S1@\n", true},
+		{"no citation", "1 NAME Alma /Example/\n1 BIRT\n2 DATE 1 JAN 1950\n1 OCCU Baker\n1 NO MARR\n", false},
+		{"sex", "1 SEX F\n2 SOUR @S1@\n", false},
+		{"association", "1 ASSO @I2@\n2 ROLE WITN\n2 SOUR @S1@\n", false},
+		{"note on an event", "1 BIRT\n2 NOTE Born at home\n3 SOUR @S1@\n", false},
+		{"LDS ordinance", "1 BAPL\n2 SOUR @S1@\n", false},
+		{"family", "1 FAMS @F1@\n", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := decodeText(t, "0 HEAD\n1 GEDC\n2 VERS 7.0\n"+
+				"0 @S1@ SOUR\n1 TITL Example Register\n"+
+				"0 @F1@ FAM\n1 HUSB @I1@\n1 SOUR @S1@\n1 MARR\n2 SOUR @S1@\n"+
+				"0 @I1@ INDI\n"+tt.lines+
+				"0 @I2@ INDI\n1 NAME Unsourced /Control/\n0 TRLR\n")
+
+			report := New().QualityReport(doc)
+
+			wantCount, wantIssues, wantCoverage := 0, 1, 0.0
+			if tt.sourced {
+				wantCount, wantIssues, wantCoverage = 1, 0, 0.5
+			}
+			if report.IndividualsWithSources != wantCount {
+				t.Errorf("IndividualsWithSources = %d, want %d", report.IndividualsWithSources, wantCount)
+			}
+			if report.SourceCoverage != wantCoverage {
+				t.Errorf("SourceCoverage = %f, want %f", report.SourceCoverage, wantCoverage)
+			}
+			if got := countCode(report.CompletenessIssues, CodeNoSources, "@I1@"); got != wantIssues {
+				t.Errorf("NO_SOURCES issues for @I1@ = %d, want %d", got, wantIssues)
+			}
+			if got := countCode(report.CompletenessIssues, CodeNoSources, "@I2@"); got != 1 {
+				t.Errorf("NO_SOURCES issues for @I2@ = %d, want 1", got)
+			}
+		})
+	}
+}
+
+// Nil elements are passed over: they neither panic nor count as a citation.
+func TestHasSource_SkipsNilElements(t *testing.T) {
+	noCitation := []*gedcom.SourceCitation{nil}
+	ind := &gedcom.Individual{
+		XRef:            "@I1@",
+		SourceCitations: noCitation,
+		Names:           []*gedcom.PersonalName{nil, {SourceCitations: noCitation}},
+		Events:          []*gedcom.Event{nil, {SourceCitations: noCitation}},
+		Attributes:      []*gedcom.Attribute{nil, {SourceCitations: noCitation}},
+	}
+	if hasSource(ind) {
+		t.Error("hasSource() = true with only nil citations, want false")
+	}
+
+	ind.Attributes = append(ind.Attributes, &gedcom.Attribute{
+		SourceCitations: []*gedcom.SourceCitation{nil, {SourceXRef: "@S1@"}},
+	})
+	if !hasSource(ind) {
+		t.Error("hasSource() = false with a citation after nil elements, want true")
+	}
+}
+
 func TestQualityAnalyzer_Analyze_CompletenessIssues(t *testing.T) {
 	a := NewQualityAnalyzer()
 

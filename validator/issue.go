@@ -272,7 +272,11 @@ const (
 	// [QualityReport] files it under CompletenessIssues.
 	CodeMissingName = "MISSING_NAME"
 
-	// CodeNoSources indicates a record has no source citations.
+	// CodeNoSources indicates an individual has no source citation directly
+	// under the record, a name, an event (a GEDCOM 7.0 negative assertion,
+	// NO <EVENT>, included) or an attribute. Citations anywhere else, such as
+	// on the individual's families, do not count; [QualityReport]'s
+	// SourceCoverage field lists them.
 	CodeNoSources = "NO_SOURCES"
 )
 
