@@ -7,13 +7,16 @@
 // Contradictions veto a pair outright: exact birth years, or exact death
 // years, further apart than DuplicateConfig.MaxBirthYearDiff, or two known
 // sexes (M, F or X, compared case-insensitively) that differ. The sex veto has
-// no switch.
+// no switch. Within one document, so does a parent link: a pair the document
+// links as ancestor and descendant is ruled out, unless
+// DuplicateConfig.DisableAncestorVeto is set.
 
 package validator
 
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -264,6 +267,28 @@ type DuplicateConfig struct {
 	//
 	// Default: false (relatives are not read, and surnames must match)
 	CompareRelatives bool
+
+	// DisableAncestorVeto reports a pair even when the document links one
+	// individual as the other's ancestor (#1169). By default such a pair is
+	// never reported, whatever its score, since nobody is their own ancestor
+	// and a parent and child often share a name. Every parent link counts,
+	// whatever its PEDI (birth, adopted, foster, sealing or other), and it
+	// counts when both sides record it, as in [gedcom.Document.Ancestors].
+	// Set it to look for duplicates that were wrongly linked to each other.
+	//
+	// The work is bounded: at most 16,384 parent links are followed from one
+	// individual, and at most 2^24 plus 256 per individual in the document
+	// over all of them, past which each still has 64. The parents of a person
+	// who is a child in a family of more than about 1,000 children are not
+	// read. A pair whose link lies past a bound is still reported, and the
+	// individuals of reported pairs whose ancestry was cut are counted on the
+	// DUPLICATE_DETECTION_LIMITED notice ("truncated_ancestries").
+	//
+	// FindDuplicatesBetween never applies this veto: no link joins two
+	// documents.
+	//
+	// Default: false (a linked ancestor and descendant are not reported)
+	DisableAncestorVeto bool
 }
 
 // DefaultDuplicateConfig returns a new *DuplicateConfig with default values,
@@ -281,6 +306,7 @@ func DefaultDuplicateConfig() *DuplicateConfig {
 		MaxGroupSize:             DefaultMaxGroupSize,
 		MaxNameRunes:             DefaultMaxNameRunes,
 		CompareRelatives:         false,
+		DisableAncestorVeto:      false,
 	}
 }
 
@@ -343,7 +369,9 @@ type DuplicatePair struct {
 	// signal but sex withholds its weight in both cases, and sex earns it in
 	// both, since an unrecorded sex is no evidence of two people (#932).
 	// Contradictions are vetoes instead (see [DuplicateConfig.MaxBirthYearDiff]):
-	// two known sexes that differ rule the pair out.
+	// two known sexes that differ rule the pair out, and so does a document
+	// that links one individual as the other's ancestor (see
+	// [DuplicateConfig.DisableAncestorVeto]).
 	//
 	// Places are compared whole, as recorded, after the normalization names
 	// get (trim, lowercase, remove accents) unless
@@ -522,7 +550,10 @@ type DuplicateReport struct {
 	// same issue counts oversized spouse-name groups among the skipped
 	// groups (named "spouse:<name>" in its "surnames" sample) and carries a
 	// "truncated_relatives" detail when some individual's relatives were read
-	// only in part. Empty when the entire document was compared in full.
+	// only in part. A "truncated_ancestries" detail counts the individuals
+	// of reported pairs whose ancestry was read only in part, so that a pair
+	// of theirs may be a person and their own ancestor (see
+	// DuplicateConfig.DisableAncestorVeto). Empty when the entire document was compared in full.
 	LimitIssues []Issue
 }
 
@@ -533,8 +564,10 @@ type DuplicateReport struct {
 // Contradictions veto a pair whatever its score: exact birth years, or exact
 // death years, further apart than DuplicateConfig.MaxBirthYearDiff, or two
 // known sexes (M, F or X, compared case-insensitively; empty and U are
-// unknown) that differ. The sex veto has no switch. The signals that make up
-// the score are listed on [DuplicatePair.Confidence].
+// unknown) that differ. The sex veto has no switch. A pair the document links
+// as ancestor and descendant is vetoed too, unless
+// DuplicateConfig.DisableAncestorVeto is set. The signals that make up the
+// score are listed on [DuplicatePair.Confidence].
 //
 // Complexity is O(Σ kᵢ²) over the surname groups, which
 // DuplicateConfig.MaxGroupSize bounds to O(n · MaxGroupSize / 2) pair
@@ -576,9 +609,12 @@ func (d *DuplicateDetector) findDuplicatesReport(ctx context.Context, doc *gedco
 	var skipped skippedGroups
 	builder := d.newCandidateBuilder(doc, nameLimit, &skipped)
 	scratch := new(levenshteinScratch)
+	ancestry := d.newAncestryVeto(doc, len(individuals), &skipped)
 
-	// Compare pairs within each surname group
-	for surname, group := range surnameGroups {
+	// Compare pairs within each surname group, in a fixed order because the
+	// groups share one budget of ancestor links (see ancestryVeto).
+	for _, surname := range slices.Sorted(maps.Keys(surnameGroups)) {
+		group := surnameGroups[surname]
 		if ctx.Err() != nil {
 			break
 		}
@@ -598,11 +634,12 @@ func (d *DuplicateDetector) findDuplicatesReport(ctx context.Context, doc *gedco
 		// Derived only now that the group is known to be compared: see
 		// candidateBuilder on why this is not done during grouping.
 		candidates := builder.group(surname, group)
+		ancestry.startGroup(group)
 
 		// Compare all pairs within the group
 		for i := 0; i < len(candidates); i++ {
 			for j := i + 1; j < len(candidates); j++ {
-				if pair, ok := d.comparePair(&candidates[i], &candidates[j], scratch); ok {
+				if pair, ok := d.comparePair(&candidates[i], &candidates[j], ancestry, scratch); ok {
 					duplicates = append(duplicates, pair)
 				}
 			}
@@ -610,7 +647,7 @@ func (d *DuplicateDetector) findDuplicatesReport(ctx context.Context, doc *gedco
 	}
 
 	if d.config.CompareRelatives {
-		duplicates = d.compareSpouseGroups(ctx, individuals, builder, limit, &skipped, scratch, duplicates)
+		duplicates = d.compareSpouseGroups(ctx, individuals, builder, limit, &skipped, ancestry, scratch, duplicates)
 	}
 
 	return skipped.report(duplicates, limit, nameLimit)
@@ -622,8 +659,10 @@ func (d *DuplicateDetector) findDuplicatesReport(ctx context.Context, doc *gedco
 // as a surname group is, and an oversized one is skipped whole. A pair that
 // shares more than one spouse's name is compared once, in the group of the
 // first name it shares (see ownsPair).
-func (d *DuplicateDetector) compareSpouseGroups(ctx context.Context, individuals []*gedcom.Individual, builder *candidateBuilder, limit int, skipped *skippedGroups, scratch *levenshteinScratch, duplicates []DuplicatePair) []DuplicatePair {
-	for key, group := range builder.spouseGroups(ctx, individuals) {
+func (d *DuplicateDetector) compareSpouseGroups(ctx context.Context, individuals []*gedcom.Individual, builder *candidateBuilder, limit int, skipped *skippedGroups, ancestry *ancestryVeto, scratch *levenshteinScratch, duplicates []DuplicatePair) []DuplicatePair {
+	groups := builder.spouseGroups(ctx, individuals)
+	for _, key := range slices.Sorted(maps.Keys(groups)) {
+		group := groups[key]
 		if ctx.Err() != nil {
 			break
 		}
@@ -634,13 +673,14 @@ func (d *DuplicateDetector) compareSpouseGroups(ctx context.Context, individuals
 			skipped.record(spouseGroupLabel(key), len(group))
 			continue
 		}
+		ancestry.startGroup(group)
 		for i := 0; i < len(group); i++ {
 			for j := i + 1; j < len(group); j++ {
 				c1, c2 := builder.candidate(group[i]), builder.candidate(group[j])
 				if !ownsPair(key, &c1, &c2) {
 					continue
 				}
-				if pair, ok := d.comparePair(&c1, &c2, scratch); ok {
+				if pair, ok := d.comparePair(&c1, &c2, ancestry, scratch); ok {
 					duplicates = append(duplicates, pair)
 				}
 			}
@@ -698,14 +738,16 @@ func spouseGroupLabel(key string) string {
 // in no particular order.
 //
 // Scoring, thresholds, vetoes and limits are those of FindDuplicates under the
-// same DuplicateConfig, and the pairs are the cross-document pairs that
-// FindDuplicates would report on the two documents combined (for example by
-// merge.Combine with PrefixDoc2), with their XRefs left unchanged, except
-// that an individual shared by both documents is not paired with its own
-// copy. In particular a surname group is the union of that surname's
-// individuals in both documents, and MaxGroupSize applies to that union: a
-// combined group larger than the cap is skipped whole. A shared individual
-// still counts once per document toward the cap and the limit counts. Use FindDuplicatesBetweenReport to
+// same DuplicateConfig, but for the ancestor veto: no link joins the two
+// documents, so none rules a pair out, whatever DisableAncestorVeto says. The
+// pairs are otherwise the cross-document pairs that FindDuplicates would
+// report on the two documents combined (for example by merge.Combine with
+// PrefixDoc2), with their XRefs left unchanged, except that an individual
+// shared by both documents is not paired with its own copy. In particular a
+// surname group is the union of that surname's individuals in both documents,
+// and MaxGroupSize applies to that union: a combined group larger than the
+// cap is skipped whole. A shared individual still counts once per document
+// toward the cap and the limit counts. Use FindDuplicatesBetweenReport to
 // learn when that happened.
 //
 // Cost: grouping is linear in the individuals of both documents, as it is for
@@ -773,7 +815,7 @@ func (d *DuplicateDetector) FindDuplicatesBetweenReport(a, b *gedcom.Document) D
 				if ca.ind == cb.ind {
 					continue
 				}
-				if pair, ok := d.comparePair(ca, cb, scratch); ok {
+				if pair, ok := d.comparePair(ca, cb, nil, scratch); ok {
 					duplicates = append(duplicates, pair)
 				}
 			}
@@ -812,7 +854,7 @@ func (d *DuplicateDetector) compareSpouseGroupsBetween(ctx context.Context, buil
 				if !ownsPair(key, &ca, &cb) {
 					continue
 				}
-				if pair, ok := d.comparePair(&ca, &cb, scratch); ok {
+				if pair, ok := d.comparePair(&ca, &cb, nil, scratch); ok {
 					duplicates = append(duplicates, pair)
 				}
 			}
@@ -840,6 +882,10 @@ type skippedGroups struct {
 	// truncatedRelatives counts individuals whose relatives were read only up
 	// to maxRelativesRead links (CompareRelatives).
 	truncatedRelatives int
+
+	// truncatedAncestries counts individuals of reported pairs whose ancestry
+	// was read only in part (see ancestryVeto).
+	truncatedAncestries int
 }
 
 // record notes one skipped group of the given surname key and size.
@@ -859,7 +905,7 @@ func (s *skippedGroups) record(surname string, size int) {
 // group was skipped or any given name compared on a prefix.
 func (s *skippedGroups) report(pairs []DuplicatePair, limit, nameLimit int) DuplicateReport {
 	report := DuplicateReport{Pairs: pairs}
-	if s.groups > 0 || s.truncatedNames > 0 || s.truncatedRelatives > 0 {
+	if s.groups > 0 || s.truncatedNames > 0 || s.truncatedRelatives > 0 || s.truncatedAncestries > 0 {
 		report.LimitIssues = []Issue{s.toIssue(limit, nameLimit)}
 	}
 	return report
@@ -874,7 +920,9 @@ func (s *skippedGroups) report(pairs []DuplicatePair, limit, nameLimit int) Dupl
 // that the analysis was incomplete, since a quiet Info would let "no duplicates
 // found" be read as "none exist". Prefix comparison is reported on the same
 // issue, with the same severity, because a verdict reached on a prefix can
-// differ from one on the whole name in either direction.
+// differ from one on the whole name in either direction. A cut ancestry errs
+// the other way, toward a pair that should not have been reported, and the
+// message says so.
 func (s *skippedGroups) toIssue(limit, nameLimit int) Issue {
 	// Map iteration order is randomized, so the sample must be sorted to keep
 	// the emitted Issue identical across runs of the same document.
@@ -900,7 +948,16 @@ func (s *skippedGroups) toIssue(limit, nameLimit int) Issue {
 			"read only the first %d spouse and child links of %d individual(s)",
 			maxRelativesRead, s.truncatedRelatives))
 	}
-	message := "Duplicate detection " + strings.Join(parts, " and ") + "; some duplicates may be unreported"
+	var effects []string
+	if len(parts) > 0 {
+		effects = append(effects, "some duplicates may be unreported")
+	}
+	if s.truncatedAncestries > 0 {
+		parts = append(parts, fmt.Sprintf(
+			"read only part of the ancestry of %d individual(s)", s.truncatedAncestries))
+		effects = append(effects, "some reported pairs may be a person and their own ancestor")
+	}
+	message := "Duplicate detection " + strings.Join(parts, " and ") + "; " + strings.Join(effects, " and ")
 
 	issue := NewIssue(SeverityWarning, CodeDuplicateDetectionLimited, message, "").
 		WithDetail("skipped_groups", strconv.Itoa(s.groups)).
@@ -911,6 +968,9 @@ func (s *skippedGroups) toIssue(limit, nameLimit int) Issue {
 		WithDetail("max_name_runes", strconv.Itoa(nameLimit))
 	if s.truncatedRelatives > 0 {
 		issue = issue.WithDetail("truncated_relatives", strconv.Itoa(s.truncatedRelatives))
+	}
+	if s.truncatedAncestries > 0 {
+		issue = issue.WithDetail("truncated_ancestries", strconv.Itoa(s.truncatedAncestries))
 	}
 	if s.groups > 0 {
 		issue = issue.WithDetail("surnames", strings.Join(sample, ", "))
@@ -1257,8 +1317,12 @@ func extractGivenFromFull(fullName string) string {
 // a pairSignals and spelled out as MatchReasons only once the pair is
 // accepted; a rejected pair allocates nothing (#949).
 //
+// The ancestry veto runs last, on pairs every other gate accepts, because it
+// is the one check whose cost is not fixed. Both individuals must be members
+// of the group ancestry was last started on; a nil ancestry vetoes nothing.
+//
 //nolint:gocyclo // Complexity is appropriate for comparison logic
-func (d *DuplicateDetector) comparePair(c1, c2 *candidate, scratch *levenshteinScratch) (DuplicatePair, bool) {
+func (d *DuplicateDetector) comparePair(c1, c2 *candidate, ancestry *ancestryVeto, scratch *levenshteinScratch) (DuplicatePair, bool) {
 	var confidence float64
 	var signals pairSignals
 
@@ -1371,6 +1435,10 @@ func (d *DuplicateDetector) comparePair(c1, c2 *candidate, scratch *levenshteinS
 
 	// Check if confidence meets threshold
 	if confidence < d.config.MinConfidence {
+		return DuplicatePair{}, false
+	}
+
+	if ancestry.linked(ind1, ind2) {
 		return DuplicatePair{}, false
 	}
 
