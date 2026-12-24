@@ -135,8 +135,10 @@ differs by API because what is held differs:
 | API | Holds | Worst case measured | Input limit for a memory budget *M* |
 |-----|-------|---------------------|-------------------------------------|
 | `decoder.Decode`, `DecodeWithOptions`, `DecodeWithDiagnostics` | The whole document | 200× peak, 185× retained | *M* / 225 |
-| With `MaxValues` set to *M* / 2048, `decoder.Decode`, `DecodeWithOptions`, `DecodeWithDiagnostics`, `DecodeRecords`, and each record of `DecodeRecord` or `DecodeStream` | The input's lines, and at most that many typed values | 100× peak, 0× retained on an error | *M* / 100 |
-| `decoder.DecodeRecords`, `DecodeHeader` | The whole fragment's records or header, and, when the target document's encoding is single-byte (ANSEL, a code page), the fragment's bytes as read | As `Decode`, plus 1× for those bytes | *M* / 225 |
+| With `MaxValues` set to *M* / 4096 and `MaxDiagnostics` to 1000: `decoder.DecodeWithOptions`, `DecodeWithDiagnostics`, and each record passed to `DecodeRecord` | The input's lines, and at most that many typed values | 105× peak, 85× retained, 0× after an error | *M* / 125 |
+| With `MaxValues` set to *M* / 4096 and `MaxDiagnostics` to 1000: `decoder.DecodeRecords`, and each record of `DecodeStream` | As above; `DecodeRecords` builds each typed value twice | 200× peak, 95× retained, 0× after an error | *M* / 250 |
+| `decoder.DecodeRecords` | The whole fragment's records, built twice, and, when the target document's encoding is single-byte (ANSEL, a code page), the fragment's bytes as read (1× more) | 375× peak, 185× retained | *M* / 425 |
+| `decoder.DecodeHeader` | The fragment's header, and its bytes as read, as `DecodeRecords` | As `Decode`, plus 1× for those bytes | *M* / 225 |
 | `parser.Parse`, `ParseWithOptions` | Every line | 25× | *M* / 30 |
 | `parser.Records`, `RecordIterator`, `RecordsWithOffset`, `LazyParser.FindRecord` | One record at a time | 25× | *M* / 30 |
 | The same, each record passed to `decoder.DecodeRecord` | One record and its typed form | 200× peak, 195× retained | *M* / 225 |
@@ -145,15 +147,20 @@ differs by API because what is held differs:
 The "225" rule exists because a file of short lines that each become a typed
 value (`1 CHR`, `1 SSN`, `1 NAME`, a bare `0 FAM`) costs up to 200× its size,
 and it rejects large honest files, which cost 15–20×. `DecodeOptions.MaxValues`
-removes that trade. It counts the typed records, events, attributes, names,
+eases that trade. It counts the typed records, events, attributes, names,
 family links, citations, associations and LDS ordinances a decode builds, and
 stops with `decoder.ErrTooManyValues` and no document once it passes the
-limit. Set it to *M* / 2048 (a typed value measured at most about 1 KiB) and
-the input limit to *M* / 100: the hostile shapes peaked at up to 77× the input (at
-that setting, parsed lines included), under 100×. A 1 GB budget then allows a 10 MB input and 500,000
-values, not 4.4 MB. `decoder/memory_claims_test.go` holds the decoder to that
-row. The option does not count unknown tags, which stay raw lines at the
-parser's 25× cost, or values nested in a value that is not counted.
+limit. The worst input is then one that stays just under it: as many
+`1 CHR` lines as it allows, some with a bare `ADDR` and `PLAC`, and the rest
+lines it does not count (addresses, places, media links, unknown tags). Lines
+that each raise a diagnostic cost as much again until `MaxDiagnostics` is
+reached, so set both. A 1 GB budget then allows an 8 MB input and 250,000
+values, not 4.4 MB. `decoder/memory_claims_test.go` holds the decoder to
+these rows.
+
+`PreserveLayout` is outside every figure in the table: a file of blank lines
+peaked at up to 420× with it set, with or without `MaxValues`. Allow
+*M* / 450 for untrusted input, or leave it unset.
 
 The streaming rows need a limit as strict as the batch ones. They hold one
 record at a time, but nothing stops one record being the whole input, so only
