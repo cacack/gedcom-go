@@ -1,4 +1,4 @@
-package gedcomgo
+package integration
 
 import (
 	"bytes"
@@ -11,6 +11,7 @@ import (
 	"github.com/cacack/gedcom-go/v3/converter"
 	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
+	"github.com/cacack/gedcom-go/v3/internal/testcorpus"
 )
 
 // Whole-document version round trip (#1089): a 5.5.1 file converted to 7.0
@@ -38,16 +39,16 @@ type roundTripCase struct {
 	detail string
 }
 
-var roundTripKnownDifferences = newAllowlist(
-	knownDifference[roundTripCase]{
-		reason: "an empty SOUR is no 5.x citation (the inline form needs its description): the upgrade " +
+var roundTripKnownDifferences = testcorpus.NewAllowlist(
+	testcorpus.KnownDifference[roundTripCase]{
+		Reason: "an empty SOUR is no 5.x citation (the inline form needs its description): the upgrade " +
 			"points it at @VOID@ and the downgrade, which has no null pointer, drops it as reported data loss",
-		applies: func(c roundTripCase) bool { return strings.Contains(c.detail, `> SOUR "@VOID@"`) },
+		Applies: func(c roundTripCase) bool { return strings.Contains(c.detail, `> SOUR "@VOID@"`) },
 	},
-	knownDifference[roundTripCase]{
-		reason: "a 7.0 TRAN is not mapped back to FONE or ROMN on a downgrade, since its LANG names no " +
+	testcorpus.KnownDifference[roundTripCase]{
+		Reason: "a 7.0 TRAN is not mapped back to FONE or ROMN on a downgrade, since its LANG names no " +
 			"scheme (docs/guides/converter.md, Name variations); the upgrade made it from one, and the drop is reported",
-		applies: func(c roundTripCase) bool { return strings.Contains(c.detail, "> TRAN ") },
+		Applies: func(c roundTripCase) bool { return strings.Contains(c.detail, "> TRAN ") },
 	},
 )
 
@@ -222,7 +223,7 @@ func TestVersionRoundTrip(t *testing.T) {
 		t.Skip("skipping corpus walk in -short mode")
 	}
 	tripped := map[gedcom.Version]int{}
-	for _, path := range gedcomFixtures(t) {
+	for _, path := range testcorpus.Fixtures(t) {
 		data, err := os.ReadFile(path) // #nosec G304 -- paths come from the repo's own testdata
 		if err != nil {
 			t.Fatal(err)
@@ -302,7 +303,7 @@ func TestVersionRoundTrip(t *testing.T) {
 		}
 
 		for _, c := range unexplained {
-			if !roundTripKnownDifferences.excused(c) {
+			if !roundTripKnownDifferences.Excused(c) {
 				t.Errorf("%s (%s -> 7.0 -> %s): %s: %s", c.path, source, source, c.record, c.detail)
 			}
 		}
@@ -313,5 +314,5 @@ func TestVersionRoundTrip(t *testing.T) {
 		}
 	}
 	t.Logf("round-tripped %d 5.5 and %d 5.5.1 fixtures", tripped[gedcom.Version55], tripped[gedcom.Version551])
-	roundTripKnownDifferences.checkStale(t)
+	roundTripKnownDifferences.CheckStale(t)
 }

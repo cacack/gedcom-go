@@ -1,4 +1,4 @@
-package gedcomgo
+package integration
 
 import (
 	"bytes"
@@ -8,7 +8,9 @@ import (
 	"reflect"
 	"testing"
 
+	gedcomgo "github.com/cacack/gedcom-go/v3"
 	"github.com/cacack/gedcom-go/v3/gedcom"
+	"github.com/cacack/gedcom-go/v3/internal/testcorpus"
 )
 
 // JSON round-trip: encoding/json on a decoded Document must stay a small
@@ -109,7 +111,7 @@ func TestJSONRoundTripPres2020(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
-	doc, err := Decode(bytes.NewReader(orig))
+	doc, err := gedcomgo.Decode(bytes.NewReader(orig))
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
@@ -149,15 +151,15 @@ func TestJSONRoundTripFixtures(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping corpus walk in -short mode")
 	}
-	for _, path := range gedcomFixtures(t) {
+	for _, path := range testcorpus.Fixtures(t) {
 		t.Run(path, func(t *testing.T) {
 			orig, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatalf("ReadFile: %v", err)
 			}
-			doc, err := Decode(bytes.NewReader(orig))
+			doc, err := gedcomgo.Decode(bytes.NewReader(orig))
 			if err != nil {
-				if _, expected := undecodable[path]; expected {
+				if _, expected := testcorpus.Undecodable[path]; expected {
 					return
 				}
 				t.Fatalf("Decode: %v", err)
@@ -255,7 +257,7 @@ func TestJSONMeaningfulZeroValues(t *testing.T) {
 // NewDocument such a slice for Records.
 func TestJSONEmptyReadsBackNil(t *testing.T) {
 	const input = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n0 @I1@ INDI\n1 NAME A /B/\n0 TRLR\n"
-	doc, err := Decode(bytes.NewReader([]byte(input)))
+	doc, err := gedcomgo.Decode(bytes.NewReader([]byte(input)))
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}

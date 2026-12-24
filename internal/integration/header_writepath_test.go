@@ -1,4 +1,4 @@
-package gedcomgo
+package integration
 
 import (
 	"bytes"
@@ -23,8 +23,8 @@ import (
 // every existing test because none of them encoded the output of a merge or a
 // conversion and looked at the header it produced.
 //
-// These live in the root package because that is the only one that may import
-// merge, converter and encoder together.
+// These live in internal/integration, which may import merge, converter and
+// encoder together.
 
 func decodeFixture(t *testing.T, path string) *gedcom.Document {
 	t.Helper()

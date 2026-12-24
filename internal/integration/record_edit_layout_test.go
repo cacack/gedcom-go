@@ -1,10 +1,11 @@
-package gedcomgo
+package integration
 
 import (
 	"bytes"
 	"strings"
 	"testing"
 
+	gedcomgo "github.com/cacack/gedcom-go/v3"
 	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/encoder"
 )
@@ -32,7 +33,7 @@ const recordEditSource = "0 HEAD\r\n" +
 	"\r\n" +
 	"0 TRLR\r\n"
 
-func decodeForEdit(t *testing.T) *Document {
+func decodeForEdit(t *testing.T) *gedcomgo.Document {
 	t.Helper()
 	doc, err := decoder.DecodeWithOptions(strings.NewReader(recordEditSource), &decoder.DecodeOptions{PreserveLayout: true})
 	if err != nil {
@@ -41,7 +42,7 @@ func decodeForEdit(t *testing.T) *Document {
 	return doc
 }
 
-func encodeLayout(t *testing.T, doc *Document) string {
+func encodeLayout(t *testing.T, doc *gedcomgo.Document) string {
 	t.Helper()
 	var out bytes.Buffer
 	if err := encoder.EncodeWithOptions(&out, doc, &encoder.EncodeOptions{PreserveLayout: true}); err != nil {

@@ -1,4 +1,4 @@
-package gedcomgo
+package integration
 
 import (
 	"bytes"
@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	gedcomgo "github.com/cacack/gedcom-go/v3"
 	"github.com/cacack/gedcom-go/v3/encoder"
 	"github.com/cacack/gedcom-go/v3/validator"
 )
@@ -49,19 +50,19 @@ func TestReadmeEditExampleSyncsBeforeEncode(t *testing.T) {
 	}
 
 	for _, synced := range []bool{false, true} {
-		doc, err := Decode(strings.NewReader(syncTagsInput))
+		doc, err := gedcomgo.Decode(strings.NewReader(syncTagsInput))
 		if err != nil {
 			t.Fatal(err)
 		}
 		person := doc.GetIndividual("@I1@")
 		person.Sex = "F"
 		if synced {
-			if err := SyncTags(doc); err != nil {
+			if err := gedcomgo.SyncTags(doc); err != nil {
 				t.Fatalf("SyncTags: %v", err)
 			}
 		}
 		var w bytes.Buffer
-		if err := Encode(&w, doc); err != nil {
+		if err := gedcomgo.Encode(&w, doc); err != nil {
 			t.Fatalf("Encode: %v", err)
 		}
 		out := w.String()
@@ -75,28 +76,28 @@ func TestReadmeEditExampleSyncsBeforeEncode(t *testing.T) {
 }
 
 func TestFacadeCheckEntityTags(t *testing.T) {
-	doc, err := Decode(strings.NewReader(syncTagsInput))
+	doc, err := gedcomgo.Decode(strings.NewReader(syncTagsInput))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := CheckEntityTags(doc); len(got) != 0 {
+	if got := gedcomgo.CheckEntityTags(doc); len(got) != 0 {
 		t.Fatalf("unedited document reported %v", got)
 	}
 	doc.GetIndividual("@I1@").Sex = "F"
-	got := CheckEntityTags(doc)
+	got := gedcomgo.CheckEntityTags(doc)
 	if len(got) != 1 || got[0].RecordXRef != "@I1@" {
 		t.Fatalf("edited record reported %v, want one issue on @I1@", got)
 	}
-	if err := SyncTags(doc); err != nil {
+	if err := gedcomgo.SyncTags(doc); err != nil {
 		t.Fatal(err)
 	}
-	if got := CheckEntityTags(doc); len(got) != 0 {
+	if got := gedcomgo.CheckEntityTags(doc); len(got) != 0 {
 		t.Errorf("after SyncTags reported %v", got)
 	}
 }
 
 func TestFacadeSyncTagsErrors(t *testing.T) {
-	doc, err := Decode(strings.NewReader(`0 HEAD
+	doc, err := gedcomgo.Decode(strings.NewReader(`0 HEAD
 1 GEDC
 2 VERS 5.5.1
 0 @I1@ INDI
@@ -111,15 +112,15 @@ func TestFacadeSyncTagsErrors(t *testing.T) {
 	}
 	events := doc.GetIndividual("@I1@").Events
 	events[0], events[1] = events[1], events[0]
-	if err := SyncTags(doc); !errors.Is(err, ErrSyncReorder) {
+	if err := gedcomgo.SyncTags(doc); !errors.Is(err, gedcomgo.ErrSyncReorder) {
 		t.Errorf("SyncTags after a cross-tag reorder = %v, want ErrSyncReorder", err)
 	}
 	// Since #1058 the reorder is reported on its record.
-	if got := CheckEntityTags(doc); len(got) != 1 || got[0].Severity != validator.SeverityWarning ||
+	if got := gedcomgo.CheckEntityTags(doc); len(got) != 1 || got[0].Severity != validator.SeverityWarning ||
 		got[0].RecordXRef != "@I1@" || got[0].Details["error"] == "" {
 		t.Errorf("CheckEntityTags = %v, want a warning on @I1@ carrying the SyncTags error", got)
 	}
-	if ErrSyncBaseline != encoder.ErrSyncBaseline || ErrSyncReorder != encoder.ErrSyncReorder {
+	if gedcomgo.ErrSyncBaseline != encoder.ErrSyncBaseline || gedcomgo.ErrSyncReorder != encoder.ErrSyncReorder {
 		t.Error("ErrSyncBaseline and ErrSyncReorder must be the encoder sentinels")
 	}
 }

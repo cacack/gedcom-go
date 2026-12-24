@@ -7,7 +7,7 @@ package docclaims
 //
 // This checks them against the two places they are actually derived: the
 // generated coverage report, and the self-cleaning lists in
-// byte_roundtrip_test.go. Fixing any of the issues those lists track will fail
+// internal/testcorpus. Fixing any of the issues those lists track will fail
 // this test until the prose is updated, which is the point.
 
 import (
@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/cacack/gedcom-go/v3/internal/testcorpus"
 )
 
 // The generated inventories, which are the authority for every coverage number
@@ -39,8 +41,8 @@ func TestFeaturesNumbersMatchTheirSources(t *testing.T) {
 	typed, total := coverageReportTotals(t)
 	typed55, total55, typed551, total551 := coverage55ReportTotals(t)
 
-	fixtures := len(gedcomFixtures(t))
-	decodable := fixtures - knownListSize(t, "undecodable")
+	fixtures := len(testcorpus.Fixtures(t))
+	decodable := fixtures - len(testcorpus.Undecodable)
 
 	claims := []featuresClaim{
 		{"typed 7.0 structures", regexp.MustCompile(
@@ -62,10 +64,10 @@ func TestFeaturesNumbersMatchTheirSources(t *testing.T) {
 		{"typed 5.5.1 structures, restated", regexp.MustCompile(
 			`of\s+5\.5's, and (\d[\d,]*) of 5\.5\.1's`), typed551},
 		{"corpus fixtures", regexp.MustCompile(`Of (\d[\d,]*) corpus\s+fixtures`), fixtures},
-		{"undecodable fixtures", regexp.MustCompile(`fixtures, (\d[\d,]*) do not survive`), knownListSize(t, "undecodable")},
+		{"undecodable fixtures", regexp.MustCompile(`fixtures, (\d[\d,]*) do not survive`), len(testcorpus.Undecodable)},
 		{"decodable fixtures", regexp.MustCompile(`of the (\d[\d,]*) that do`), decodable},
-		{"headers that round-trip", regexp.MustCompile(`(\d[\d,]*)\s+reproduce their header`), decodable - knownListSize(t, "headerKnownBad")},
-		{"bodies that round-trip", regexp.MustCompile(`(\d[\d,]*) reproduce their record body`), decodable - knownListSize(t, "bodyKnownBad")},
+		{"headers that round-trip", regexp.MustCompile(`(\d[\d,]*)\s+reproduce their header`), decodable - len(testcorpus.HeaderKnownBad)},
+		{"bodies that round-trip", regexp.MustCompile(`(\d[\d,]*) reproduce their record body`), decodable - len(testcorpus.BodyKnownBad)},
 	}
 
 	for _, claim := range claims {
