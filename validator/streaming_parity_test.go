@@ -23,22 +23,16 @@ import (
 
 // inMemoryOnlyCodes lists the codes ValidateAll reports and the
 // StreamingValidator does not, because the check needs more than one record
-// at a time (the header, the record a pointer names, every record) or is not
-// a per-record conformance check. It is the list on
+// at a time (the record a pointer names, every record) or is not a
+// per-record conformance check. It is the list on
 // [StreamingValidator.ValidateRecord]; keep the two in step.
 var inMemoryOnlyCodes = codeSet(
-	// The header and encoding checks: the streaming validator never sees a
-	// decoded header.
-	CodeMissingSUBM, CodeInvalidEncodingForVersion, CodeBannedControlCharacter,
 	// Date logic across records.
 	CodeChildBeforeParent, CodeMarriageBeforeBirth, CodeUnreasonableParentAge,
 	CodeMarriageAfterDeath, CodeBirthAfterParentDeath, CodeAncestryCycle,
 	// The other side of a family link.
 	CodeUnreciprocatedFAMC, CodeUnreciprocatedFAMS, CodeUnreciprocatedHUSB,
 	CodeUnreciprocatedWIFE, CodeUnreciprocatedCHIL,
-	// Record checks ValidateAll runs that ValidateRecord does not.
-	CodeMissingName, CodeEmptyFamily, CodeXRefTooLong, CodeOverlappingNotePointers, CodeNilElement,
-	CodeUnpairedTextTags, CodeUnpairedTags,
 	// Duplicate detection.
 	CodePotentialDuplicate, CodeDuplicateDetectionLimited,
 )

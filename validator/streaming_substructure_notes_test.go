@@ -108,8 +108,11 @@ func TestStreamingValidator_SubstructureNotePointers(t *testing.T) {
 
 	sv := NewStreamingValidator(StreamingOptions{})
 	for _, record := range doc.Records {
-		if issues := sv.ValidateRecord(record); len(issues) != 0 {
-			t.Fatalf("ValidateRecord(%s) = %v, want no immediate issues", record.XRef, issues)
+		// @ has no NAME, which is reported at once and is not what this tests.
+		for _, issue := range sv.ValidateRecord(record) {
+			if issue.Code != CodeMissingName {
+				t.Fatalf("ValidateRecord(%s) reported %v, want no immediate pointer issue", record.XRef, issue)
+			}
 		}
 	}
 

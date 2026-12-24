@@ -251,7 +251,8 @@ func TestStreamingValidator_ValidateRecord_DeathBeforeBirth(t *testing.T) {
 
 	// Create individual with death before birth
 	ind := &gedcom.Individual{
-		XRef: "@I1@",
+		XRef:  "@I1@",
+		Names: []*gedcom.PersonalName{{Full: "A /B/"}},
 		Events: []*gedcom.Event{
 			{Type: gedcom.EventBirth, Date: "1900", ParsedDate: &gedcom.Date{Year: 1900, Original: "1900"}},
 			{Type: gedcom.EventDeath, Date: "1850", ParsedDate: &gedcom.Date{Year: 1850, Original: "1850"}},
@@ -846,8 +847,9 @@ func TestStreamingValidator_RecordWithNoXRef(t *testing.T) {
 	// Should not panic
 	issues := sv.ValidateRecord(record)
 
-	if len(issues) != 0 {
-		t.Errorf("Expected 0 issues for record with no XRef, got %d", len(issues))
+	// The one finding is the missing name.
+	if len(issues) != 1 || issues[0].Code != CodeMissingName {
+		t.Errorf("Expected only MISSING_NAME for record with no XRef, got %v", issues)
 	}
 
 	// Empty XRef should not be registered as declared
@@ -869,8 +871,9 @@ func TestStreamingValidator_NilEntity(t *testing.T) {
 	// Should not panic
 	issues := sv.ValidateRecord(record)
 
-	if len(issues) != 0 {
-		t.Errorf("Expected 0 issues for record with nil Entity, got %d", len(issues))
+	// The one finding is the missing name.
+	if len(issues) != 1 || issues[0].Code != CodeMissingName {
+		t.Errorf("Expected only MISSING_NAME for record with nil Entity, got %v", issues)
 	}
 
 	// XRef should still be registered even with nil Entity

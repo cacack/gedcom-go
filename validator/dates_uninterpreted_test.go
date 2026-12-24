@@ -31,6 +31,7 @@ func TestUninterpretedCalendarNotInvalidDate(t *testing.T) {
 		Header: &gedcom.Header{Version: gedcom.Version551, DeclaredVersion: gedcom.Version551},
 		Records: []*gedcom.Record{{XRef: "@I1@", Type: gedcom.RecordTypeIndividual, Entity: &gedcom.Individual{
 			XRef:   "@I1@",
+			Names:  []*gedcom.PersonalName{{Full: "A /B/"}},
 			Events: []*gedcom.Event{{Type: gedcom.EventDeath, Date: "@#DROMAN@ 1860"}},
 		}}},
 	}

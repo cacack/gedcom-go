@@ -2413,17 +2413,22 @@ the 7.0 null pointer (never orphaned) or as a 5.5/5.5.1 identifier that must be
 declared. Left empty, `@VOID@` is taken as the null pointer.
 
 **Two-Phase Validation**:
-- **Immediate**: `DUPLICATE_XREF`, `DUPLICATE_HEAD` and `CONTENT_AFTER_TRLR`; `INVALID_DATE` on every record type, and `DATE_CASE`, `DATE_LEADING_ZERO` and `DATE_V5_FORM` when `Version` is 7.0; and on an individual the date logic of that individual alone, `DEATH_BEFORE_BIRTH`, `IMPOSSIBLE_AGE`, `BURIAL_BEFORE_DEATH` and `CHRISTENING_BEFORE_BIRTH`
+- **Immediate**: `DUPLICATE_XREF`, `DUPLICATE_HEAD` and `CONTENT_AFTER_TRLR`; on the `HEAD` record, `MISSING_SUBM` (5.5 and 5.5.1, from the header's own `SUBM` pointer), `INVALID_ENCODING_FOR_VERSION` and `BANNED_CONTROL_CHARACTER`; on every other record, `MISSING_NAME`, `EMPTY_FAMILY`, `XREF_TOO_LONG`, `OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, `UNPAIRED_TEXT_TAGS`, `UNPAIRED_TAGS` and `BANNED_CONTROL_CHARACTER`; `INVALID_DATE` on every record type, and `DATE_CASE`, `DATE_LEADING_ZERO` and `DATE_V5_FORM` when `Version` is 7.0; and on an individual the date logic of that individual alone, `DEATH_BEFORE_BIRTH`, `IMPOSSIBLE_AGE`, `BURIAL_BEFORE_DEATH` and `CHRISTENING_BEFORE_BIRTH`
 - **Deferred**: in `Finalize()`, each typed `FAMC`, `FAMS`, `SOUR` (on an individual), `HUSB`, `WIFE` and `CHIL` that names no record of the kind it must, under its `ORPHANED_*` code, and every other pointer in the raw `Tags` that names no record, as `BROKEN_XREF`, each with the line of the pointer; `UNREFERENCED_RECORD` (Info, so only at `StrictnessStrict`); then `MISSING_TRLR` and `MISSING_HEAD`
 
 For these checks the streaming validator reports what `ValidateAll` reports on
 the same file: the same code for the same record and line, which a test holds
-over every testdata file. The rest of `ValidateAll` needs the whole document or
-is not a per-record conformance check, and does not run in streaming mode: the
-header and encoding checks (`MISSING_SUBM`, `INVALID_ENCODING_FOR_VERSION`,
-`BANNED_CONTROL_CHARACTER`), `MISSING_NAME`, `EMPTY_FAMILY`, `XREF_TOO_LONG`,
-`OVERLAPPING_NOTE_POINTERS`, `NIL_ELEMENT`, `UNPAIRED_TEXT_TAGS`, `UNPAIRED_TAGS`, duplicate detection
-and the opt-in checks.
+over every testdata file. The rest of `ValidateAll` needs more than one record or is not a
+per-record conformance check, and does not run in streaming mode: the checks
+across records (unless opted in below), duplicate detection and the opt-in
+checks.
+
+The header checks read `StreamingOptions.Version` as the header's version. Where
+the header declares none, leave it empty: `MISSING_SUBM` and the 7.0 encoding
+and control-character checks then do not run, while `ValidateAll` may use the
+decoder's guess. A stream with no `HEAD` gets no header finding. In a
+`NIL_ELEMENT` path a record is named by its XRef when it is the first to declare
+it, and by its index in the stream otherwise.
 
 **Checks across records (opt-in)**: set `StreamingOptions.CrossRecordChecks` and `Finalize()` also reports `CHILD_BEFORE_PARENT`, `MARRIAGE_BEFORE_BIRTH`, `UNREASONABLE_PARENT_AGE`, `MARRIAGE_AFTER_DEATH`, `BIRTH_AFTER_PARENT_DEATH`, `ANCESTRY_CYCLE`, and `UNRECIPROCATED_FAMC`, `_FAMS`, `_HUSB`, `_WIFE` and `_CHIL`, the same code for the same record and line as `ValidateAll`, whether a family comes before or after its people. `ValidateRecord` keeps a small summary of each individual and family (never the decoded record) until `Finalize`; this costs about 520 bytes per individual and 310 per family, and `Finalize` adds under 100 bytes per individual while it runs (see [Decoding Untrusted Input](docs/guides/untrusted-input.md)), so it is off by default, and with it off findings and memory are unchanged.
 

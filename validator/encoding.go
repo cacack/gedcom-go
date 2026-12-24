@@ -105,48 +105,48 @@ func (e *EncodingValidator) ValidateControlCharacters(doc *gedcom.Document) []Is
 	}
 
 	var issues []Issue
-
-	// Scan header string fields
-	headerFields := []struct {
-		value string
-		field string
-	}{
-		{doc.Header.SourceSystem, "SOUR"},
-		{doc.Header.Language, "LANG"},
-		{doc.Header.Copyright, "COPR"},
-		{doc.Header.Submitter, "SUBM"},
-		{doc.Header.AncestryTreeID, "_TREE"},
-	}
-	for _, hf := range headerFields {
-		if hf.value != "" {
-			if issue := e.checkControlChars(hf.value, "", hf.field, 0); issue != nil {
-				issues = append(issues, *issue)
-			}
-		}
-	}
-
-	// Scan header tags
-	if doc.Header.Tags != nil {
-		e.scanTagsForControlChars(doc.Header.Tags, "", &issues)
-	}
-
-	// Scan all records
+	e.scanHeaderForControlChars(doc.Header, &issues)
 	for _, record := range doc.Records {
-		if record == nil {
-			continue
-		}
-
-		e.scanTagsForControlChars(record.Tags, record.XRef, &issues)
-
-		// Also check the record's value field
-		if record.Value != "" {
-			if issue := e.checkControlChars(record.Value, record.XRef, string(record.Type), record.LineNumber); issue != nil {
-				issues = append(issues, *issue)
-			}
+		if record != nil {
+			e.scanRecordForControlChars(record, &issues)
 		}
 	}
 
 	return issues
+}
+
+// scanHeaderForControlChars scans the header's string fields and tags for
+// banned control characters, whatever the version.
+func (e *EncodingValidator) scanHeaderForControlChars(h *gedcom.Header, issues *[]Issue) {
+	headerFields := []struct {
+		value string
+		field string
+	}{
+		{h.SourceSystem, "SOUR"},
+		{h.Language, "LANG"},
+		{h.Copyright, "COPR"},
+		{h.Submitter, "SUBM"},
+		{h.AncestryTreeID, "_TREE"},
+	}
+	for _, hf := range headerFields {
+		if hf.value != "" {
+			if issue := e.checkControlChars(hf.value, "", hf.field, 0); issue != nil {
+				*issues = append(*issues, *issue)
+			}
+		}
+	}
+	e.scanTagsForControlChars(h.Tags, "", issues)
+}
+
+// scanRecordForControlChars scans a record's tags and its value for banned
+// control characters, whatever the version.
+func (e *EncodingValidator) scanRecordForControlChars(record *gedcom.Record, issues *[]Issue) {
+	e.scanTagsForControlChars(record.Tags, record.XRef, issues)
+	if record.Value != "" {
+		if issue := e.checkControlChars(record.Value, record.XRef, string(record.Type), record.LineNumber); issue != nil {
+			*issues = append(*issues, *issue)
+		}
+	}
 }
 
 // scanTagsForControlChars recursively scans tags for banned control characters.

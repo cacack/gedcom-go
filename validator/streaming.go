@@ -48,8 +48,8 @@ type StreamingOptions struct {
 	// decides what Finalize makes of a pointer to "@VOID@" that no record
 	// declares: in GEDCOM 7.0 it is the null pointer and is never reported,
 	// while in 5.5 and 5.5.1 it is an ordinary identifier and is reported as
-	// orphaned like any other. The streaming validator never sees the
-	// header, so the version has to be given here; leave it empty when
+	// orphaned like any other. The streaming validator is not handed a
+	// decoded header, so the version has to be given here; leave it empty when
 	// unknown, and @VOID@ is taken as the null pointer, the rule
 	// [gedcom.Document.IsNullPointer] applies to a document that declares
 	// no version (#703). It also decides whether ValidateRecord compares
@@ -57,6 +57,12 @@ type StreamingOptions struct {
 	// CodeDateCase and CodeDateLeadingZero reported, so an empty or other
 	// version skips them, as ValidateAll does for a document whose version
 	// it cannot tell.
+	//
+	// Version is also the header's version for the checks run on the HEAD
+	// record and the records after it: CodeMissingSUBM (5.5 and 5.5.1) and the
+	// 7.0 checks CodeInvalidEncodingForVersion and CodeBannedControlCharacter.
+	// Left empty, they do not run, and CodeXRefTooLong does, as for an unknown
+	// version, so set it for a 7.0 file to avoid that warning.
 	Version gedcom.Version
 
 	// CrossRecordChecks turns on the checks that compare two records, so a
@@ -127,6 +133,14 @@ type StreamingValidator struct {
 	// cross holds a summary of each individual and family, in stream order,
 	// when opts.CrossRecordChecks is set; see keepSummary.
 	cross crossRecordState
+
+	// nilWalk is the walker of the nil-element check, kept so its per-type
+	// plans are built once; it holds no record.
+	nilWalk *nilWalker
+
+	// recordIndex counts the records ValidateRecord has seen other than the
+	// HEAD and TRLR, as the index in Document.Records.
+	recordIndex int
 }
 
 // NewStreamingValidator creates a new StreamingValidator with the given options.
@@ -190,10 +204,26 @@ func (sv *StreamingValidator) ready() {
 //     when they name no record of the kind they must
 //   - every other pointer in the raw Tags, reported by Finalize as
 //     CodeBrokenXRef when it names no record
+//   - on the first HEAD record, the header checks: CodeMissingSUBM (from the
+//     header's own SUBM pointer, not whether a SUBM record exists),
+//     CodeInvalidEncodingForVersion and CodeBannedControlCharacter in the
+//     header. A stream with no HEAD gets no header finding
+//   - on every other record: CodeMissingName, CodeEmptyFamily,
+//     CodeXRefTooLong, CodeOverlappingNotePointers, CodeNilElement,
+//     CodeUnpairedTextTags, CodeUnpairedTags, and under Version 7.0
+//     CodeBannedControlCharacter
 //   - at StrictnessStrict only, the pointers of every record (raw Tags and typed
 //     fields), from which Finalize reports CodeUnreferencedRecord; until then
 //     the validator keeps the pointers of sources, repositories, media objects
 //     and notes, and the targets of every other record's pointers
+//
+// The version-dependent checks (CodeMissingSUBM, CodeInvalidEncodingForVersion,
+// CodeBannedControlCharacter, CodeXRefTooLong) use [StreamingOptions.Version]
+// as the header's version. Where the header declares none, Version is empty
+// and the first three do not run, while ValidateAll may use the decoder's
+// guess. A CodeNilElement path names a record by its XRef when it is the first
+// to declare it and by its index in the stream otherwise, since a stream cannot
+// know a later record will share the XRef.
 //
 // With [StreamingOptions.CrossRecordChecks] set, ValidateRecord also keeps a
 // small summary of each individual and family (birth and death, sex, family
@@ -206,15 +236,10 @@ func (sv *StreamingValidator) ready() {
 // whether a family comes before or after its people. The option costs memory
 // per individual and per family; docs/guides/untrusted-input.md gives it.
 //
-// ValidateAll's other checks need the whole document or are not per-record
-// conformance checks, and do not run here: the header and encoding checks
-// (CodeMissingSUBM, CodeInvalidEncodingForVersion,
-// CodeBannedControlCharacter); with the option off, the cross-record checks
-// above; CodeMissingName,
-// CodeEmptyFamily, CodeXRefTooLong, CodeOverlappingNotePointers,
-// CodeNilElement, CodeUnpairedTextTags and CodeUnpairedTags; duplicate
-// detection (CodePotentialDuplicate and CodeDuplicateDetectionLimited); and
-// the opt-in checks (custom tags, entity tags, grammar, name style). Use
+// ValidateAll's other checks need more than one record or are not per-record
+// conformance checks, and do not run here: with the option off, the
+// cross-record checks above; duplicate detection (CodePotentialDuplicate and
+// CodeDuplicateDetectionLimited); and the opt-in checks (custom tags, entity tags, grammar, name style). Use
 // [Validator.ValidateAll] for them — it trades memory for completeness.
 //
 // Duplicate detection is in-memory only by design: it would keep a summary
@@ -227,6 +252,7 @@ func (sv *StreamingValidator) ValidateRecord(record *gedcom.Record) []Issue {
 	}
 	sv.ready()
 
+	firstHead := record.Type == "HEAD" && isFileStructure(record) && !sv.structure.sawHead
 	issues := sv.structure.check(record)
 
 	// Register this record's XRef as declared. A redefinition is reported
@@ -241,6 +267,13 @@ func (sv *StreamingValidator) ValidateRecord(record *gedcom.Record) []Issue {
 	}
 
 	issues = appendRecordDateIssues(issues, sv.opts.Version, record)
+
+	if firstHead {
+		issues = append(issues, sv.headerChecks(record)...)
+	} else if !isFileStructure(record) {
+		issues = append(issues, sv.recordChecks(record, sv.recordIndex, firstDecl)...)
+		sv.recordIndex++
+	}
 
 	if sv.opts.CrossRecordChecks {
 		sv.keepSummary(record, firstDecl)
@@ -403,6 +436,7 @@ func (sv *StreamingValidator) Reset() {
 	sv.graph = newRefGraph()
 	sv.structure = fileStructure{}
 	sv.cross = crossRecordState{}
+	sv.recordIndex = 0
 }
 
 // filterByStrictness filters issues based on the configured strictness level.
