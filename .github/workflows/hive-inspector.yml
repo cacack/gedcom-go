@@ -36,7 +36,7 @@ jobs:
       issue-number: ${{ fromJSON(github.event.issue.number || inputs.issue || '0') }}
       pr-number: ${{ fromJSON(inputs.pr || '0') }}
       anthropic-organization-id: 1ad87528-1f7c-4f9c-bf30-7f02422df021
-      anthropic-federation-rule-id: fdrl_01R9AKTGnFJQn72FPYWxbDt8
+      anthropic-federation-rule-id: fdrl_01FSMu6XG8gKfmF8dhSThEXX
       anthropic-service-account-id: svac_01ADe242CbdQh5ReeoKruKJA
       anthropic-workspace-id: wrkspc_01A9j6yLVqFZQREwhgaYEWqy
     # These exist only in the main-only hive-inspector environment; a reusable
