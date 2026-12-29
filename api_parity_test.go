@@ -13,6 +13,7 @@ import (
 	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/encoder"
 	"github.com/cacack/gedcom-go/v3/gedcom"
+	"github.com/cacack/gedcom-go/v3/internal/testcorpus"
 	"github.com/cacack/gedcom-go/v3/parser"
 )
 
@@ -38,51 +39,11 @@ import (
 //     validator because its allowlist (inMemoryOnlyCodes, streamingOnlyCodes)
 //     is shared with three other validator tests.
 //
-// Each intended difference is a knownDifference with its reason: the
+// Each intended difference is a testcorpus.KnownDifference with its reason: the
 // documented contract that makes it intended, or the issue that tracks it as
 // a defect. The lists are self-cleaning: a difference no entry explains fails
 // the test, and so does an entry no case needs, so fixing a defect fails the
 // test until its entry is removed.
-
-// knownDifference is one allowlist entry: the cases it explains, and why they
-// differ.
-type knownDifference[T any] struct {
-	reason  string
-	applies func(T) bool
-}
-
-// allowlist checks disagreements against its entries and remembers which
-// entries were needed. It is not safe for concurrent use.
-type allowlist[T any] struct {
-	entries []knownDifference[T]
-	used    []bool
-}
-
-func newAllowlist[T any](entries ...knownDifference[T]) *allowlist[T] {
-	return &allowlist[T]{entries: entries, used: make([]bool, len(entries))}
-}
-
-// excused reports whether an entry explains c, marking each that does.
-func (a *allowlist[T]) excused(c T) bool {
-	found := false
-	for i, e := range a.entries {
-		if e.applies(c) {
-			a.used[i], found = true, true
-		}
-	}
-	return found
-}
-
-// checkStale fails t for each entry no case needed. Call it only after every
-// case ran: a filtered run (-run on a subtest) leaves entries unused.
-func (a *allowlist[T]) checkStale(t *testing.T) {
-	t.Helper()
-	for i, e := range a.entries {
-		if !a.used[i] {
-			t.Errorf("allowlist entry no longer needed; remove it: %s", e.reason)
-		}
-	}
-}
 
 // utf8BOM is the byte order mark a UTF-8 file may start with.
 const utf8BOM = "\xEF\xBB\xBF"
@@ -94,11 +55,11 @@ type lineReadCase struct {
 	odd  string
 }
 
-var lineReadKnownDifferences = newAllowlist(
-	knownDifference[lineReadCase]{
-		reason: "LazyParser reads UTF-8 files only and fails on any other line (NewLazyParser's contract); " +
+var lineReadKnownDifferences = testcorpus.NewAllowlist(
+	testcorpus.KnownDifference[lineReadCase]{
+		Reason: "LazyParser reads UTF-8 files only and fails on any other line (NewLazyParser's contract); " +
 			"Parse and Records read bytes, normally charset.NewReader's UTF-8 output",
-		applies: func(c lineReadCase) bool {
+		Applies: func(c lineReadCase) bool {
 			return strings.HasPrefix(c.odd, "LazyParser") && !utf8.Valid(bytes.TrimPrefix(c.data, []byte(utf8BOM)))
 		},
 	},
@@ -146,7 +107,7 @@ func recordLines(seq func(func(*parser.RawRecord, error) bool)) (lines []string,
 // Records gives it.
 func TestParity_LineReaders(t *testing.T) {
 	compared := 0
-	for _, path := range gedcomFixtures(t) {
+	for _, path := range testcorpus.Fixtures(t) {
 		data, err := os.ReadFile(path) // #nosec G304 -- paths come from the repo's own testdata
 		if err != nil {
 			t.Fatal(err)
@@ -174,7 +135,7 @@ func TestParity_LineReaders(t *testing.T) {
 		default:
 			odd = "all three"
 		}
-		if odd != "" && !lineReadKnownDifferences.excused(lineReadCase{data, odd}) {
+		if odd != "" && !lineReadKnownDifferences.Excused(lineReadCase{data, odd}) {
 			t.Errorf("%s: %s disagrees (Parse err %v, Records err %v, LazyParser err %v)",
 				path, odd, parseErr, recordsErr, lazyErr)
 		}
@@ -203,7 +164,7 @@ func TestParity_LineReaders(t *testing.T) {
 				}
 			}
 			if readResult(got, err) != strings.Join(wantLines, "\n") &&
-				!lineReadKnownDifferences.excused(lineReadCase{data, "LazyParser.FindRecord"}) {
+				!lineReadKnownDifferences.Excused(lineReadCase{data, "LazyParser.FindRecord"}) {
 				t.Errorf("%s: LazyParser.FindRecord(%s) disagrees with Records (err %v)", path, xref, err)
 			}
 		}
@@ -211,7 +172,7 @@ func TestParity_LineReaders(t *testing.T) {
 	if compared == 0 {
 		t.Fatal("no fixture was compared")
 	}
-	lineReadKnownDifferences.checkStale(t)
+	lineReadKnownDifferences.CheckStale(t)
 }
 
 // generatedDates returns date values across the forms Bounds distinguishes:
@@ -247,11 +208,11 @@ func generatedDates() []string {
 	)
 }
 
-var toTimeBoundsKnownDifferences = newAllowlist(
-	knownDifference[*gedcom.Date]{
-		reason: "ToTime converts a range's or period's first date and does not read EndDate (its documented " +
+var toTimeBoundsKnownDifferences = testcorpus.NewAllowlist(
+	testcorpus.KnownDifference[*gedcom.Date]{
+		Reason: "ToTime converts a range's or period's first date and does not read EndDate (its documented " +
 			"contract); Bounds places no day for one whose EndDate names a day that does not exist",
-		applies: func(d *gedcom.Date) bool { return d.EndDate != nil && d.EndDate.Validate() != nil },
+		Applies: func(d *gedcom.Date) bool { return d.EndDate != nil && d.EndDate.Validate() != nil },
 	},
 )
 
@@ -281,17 +242,17 @@ func TestParity_DateToTimeWithinBounds(t *testing.T) {
 		case ok && earliest == latest && d.Calendar == gedcom.CalendarGregorian:
 			problem = fmt.Sprintf("Bounds pins JDN %d, ToTime fails: %v", earliest, err)
 		}
-		if problem != "" && !toTimeBoundsKnownDifferences.excused(d) {
+		if problem != "" && !toTimeBoundsKnownDifferences.Excused(d) {
 			t.Errorf("%q: %s", s, problem)
 		}
 	}
 	if converted == 0 {
 		t.Fatal("ToTime converted no date; the test proves nothing")
 	}
-	toTimeBoundsKnownDifferences.checkStale(t)
+	toTimeBoundsKnownDifferences.CheckStale(t)
 }
 
-var validateBoundsKnownDifferences = newAllowlist[*gedcom.Date]()
+var validateBoundsKnownDifferences = testcorpus.NewAllowlist[*gedcom.Date]()
 
 // TestParity_DateValidateBounds checks that Validate accepts exactly the
 // dates Bounds places: a date Validate accepts names days that exist, and one
@@ -315,7 +276,7 @@ func TestParity_DateValidateBounds(t *testing.T) {
 			compared++
 			_, _, ok := e.Bounds()
 			err := e.Validate()
-			if (err == nil) == ok || validateBoundsKnownDifferences.excused(e) {
+			if (err == nil) == ok || validateBoundsKnownDifferences.Excused(e) {
 				continue
 			}
 			if ok {
@@ -328,7 +289,7 @@ func TestParity_DateValidateBounds(t *testing.T) {
 	if compared == 0 {
 		t.Fatal("no date was compared")
 	}
-	validateBoundsKnownDifferences.checkStale(t)
+	validateBoundsKnownDifferences.CheckStale(t)
 }
 
 // compareCase is a date x compared with one day written in the Gregorian
@@ -337,7 +298,7 @@ type compareCase struct {
 	x, gregorian, other *gedcom.Date
 }
 
-var compareKnownDifferences = newAllowlist[compareCase]()
+var compareKnownDifferences = testcorpus.NewAllowlist[compareCase]()
 
 // sameDayIn writes the Gregorian day jdn in calendar cal.
 func sameDayIn(cal gedcom.Calendar, jdn int) *gedcom.Date {
@@ -388,7 +349,7 @@ func TestParity_DateCompareAcrossCalendars(t *testing.T) {
 				if within == across && reverseWithin == reverseAcross {
 					continue
 				}
-				if !compareKnownDifferences.excused(compareCase{x, y, other}) {
+				if !compareKnownDifferences.Excused(compareCase{x, y, other}) {
 					t.Errorf("Compare(%d-%02d-%02d, %d-%02d-%02d) = %d, but against the same day in %s (%d-%02d-%02d) = %d; reversed %d and %d",
 						x.Year, x.Month, x.Day, y.Year, y.Month, y.Day, within,
 						cal, other.Year, other.Month, other.Day, across, reverseWithin, reverseAcross)
@@ -399,7 +360,7 @@ func TestParity_DateCompareAcrossCalendars(t *testing.T) {
 	if compared == 0 {
 		t.Fatal("no date was compared")
 	}
-	compareKnownDifferences.checkStale(t)
+	compareKnownDifferences.CheckStale(t)
 }
 
 // gedcStructure returns the GEDC structure of the header in GEDCOM text: its
@@ -435,7 +396,7 @@ type headerCase struct {
 	target gedcom.Version
 }
 
-var headerKnownDifferences = newAllowlist[headerCase]()
+var headerKnownDifferences = testcorpus.NewAllowlist[headerCase]()
 
 // TestParity_ConvertedAndRetargetedGEDC checks that converter.Convert and
 // EncodeOptions.TargetVersion, which build the header's GEDC structure
@@ -443,7 +404,7 @@ var headerKnownDifferences = newAllowlist[headerCase]()
 // every other version.
 func TestParity_ConvertedAndRetargetedGEDC(t *testing.T) {
 	compared := 0
-	for _, path := range gedcomFixtures(t) {
+	for _, path := range testcorpus.Fixtures(t) {
 		data, err := os.ReadFile(path) // #nosec G304 -- paths come from the repo's own testdata
 		if err != nil {
 			t.Fatal(err)
@@ -472,7 +433,7 @@ func TestParity_ConvertedAndRetargetedGEDC(t *testing.T) {
 			}
 			compared++
 			got, want := gedcStructure(t, viaEncoder.Bytes()), gedcStructure(t, viaConverter.Bytes())
-			if !slices.Equal(got, want) && !headerKnownDifferences.excused(headerCase{path, target}) {
+			if !slices.Equal(got, want) && !headerKnownDifferences.Excused(headerCase{path, target}) {
 				t.Errorf("%s to %s: TargetVersion writes GEDC\n  %s\nthe converter writes\n  %s",
 					path, target, strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 			}
@@ -481,5 +442,5 @@ func TestParity_ConvertedAndRetargetedGEDC(t *testing.T) {
 	if compared == 0 {
 		t.Fatal("no header was compared")
 	}
-	headerKnownDifferences.checkStale(t)
+	headerKnownDifferences.CheckStale(t)
 }

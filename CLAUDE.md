@@ -57,7 +57,9 @@ version/    # GEDCOM version detection (5.5, 5.5.1, 7.0)
 merge/      # Combine documents (XRef remap, collision strategies, header merge), merge two records
 converter/  # Convert documents between GEDCOM versions (5.5 ↔ 5.5.1 ↔ 7.0)
 gedzip/     # Read and write GEDZIP (.gdz) archives: bounded reads, lazy media
+internal/integration/  # Test-only: cross-package tests (round trips, header write path)
 internal/docclaims/  # Test-only: checks README, FEATURES, USAGE, SECURITY and other docs against the code
+internal/testcorpus/  # Test helpers shared across packages (fixture walk, known-bad lists, allowlist)
 ```
 
 ### Data Flow

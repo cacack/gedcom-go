@@ -1,4 +1,4 @@
-package gedcomgo
+package integration
 
 import (
 	"bytes"
@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	gedcomgo "github.com/cacack/gedcom-go/v3"
 	"github.com/cacack/gedcom-go/v3/gedcom"
 )
 
@@ -48,7 +49,7 @@ const sourceDataInput = "0 HEAD\n" +
 	"0 TRLR\n"
 
 func TestSourceDataAndCitationEventTyped(t *testing.T) {
-	doc, err := Decode(strings.NewReader(sourceDataInput))
+	doc, err := gedcomgo.Decode(strings.NewReader(sourceDataInput))
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
@@ -98,7 +99,7 @@ func TestSourceDataAndCitationEventTyped(t *testing.T) {
 // TestSourceDataByteRoundTrip drops the raw tags so the encoder has to write
 // every record from the typed model, then requires the exact input back.
 func TestSourceDataByteRoundTrip(t *testing.T) {
-	doc, err := Decode(strings.NewReader(sourceDataInput))
+	doc, err := gedcomgo.Decode(strings.NewReader(sourceDataInput))
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
@@ -107,7 +108,7 @@ func TestSourceDataByteRoundTrip(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := Encode(&buf, doc); err != nil {
+	if err := gedcomgo.Encode(&buf, doc); err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
 	if got := buf.String(); got != sourceDataInput {
@@ -125,7 +126,7 @@ func TestSour1EntityRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatalf("read: %v", err)
 			}
-			first, err := Decode(bytes.NewReader(data))
+			first, err := gedcomgo.Decode(bytes.NewReader(data))
 			if err != nil {
 				t.Fatalf("Decode: %v", err)
 			}
@@ -154,10 +155,10 @@ func TestSour1EntityRoundTrip(t *testing.T) {
 				rec.Tags = nil
 			}
 			var buf bytes.Buffer
-			if err := Encode(&buf, second); err != nil {
+			if err := gedcomgo.Encode(&buf, second); err != nil {
 				t.Fatalf("Encode: %v", err)
 			}
-			back, err := Decode(bytes.NewReader(buf.Bytes()))
+			back, err := gedcomgo.Decode(bytes.NewReader(buf.Bytes()))
 			if err != nil {
 				t.Fatalf("re-Decode: %v", err)
 			}

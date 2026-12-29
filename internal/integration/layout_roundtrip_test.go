@@ -1,4 +1,4 @@
-package gedcomgo
+package integration
 
 import (
 	"bytes"
@@ -7,6 +7,7 @@ import (
 
 	"github.com/cacack/gedcom-go/v3/decoder"
 	"github.com/cacack/gedcom-go/v3/encoder"
+	"github.com/cacack/gedcom-go/v3/internal/testcorpus"
 )
 
 // Layout-preserving round-trip: with PreserveLayout on both sides, decode
@@ -14,7 +15,7 @@ import (
 // byte, with none of normalizeGEDCOM's accepted differences applied (#876).
 //
 // layoutKnownBad lists the fixtures that cannot, with why. It is self-cleaning
-// like the lists in byte_roundtrip_test.go: a listed fixture that starts
+// like the lists in internal/testcorpus: a listed fixture that starts
 // passing fails asking to be removed.
 var layoutKnownBad = map[string]string{
 	// The encoder writes UTF-8 and says so (#425), so a source in another
@@ -73,7 +74,7 @@ var layoutKnownBad = map[string]string{
 }
 
 func TestLayoutByteRoundTrip(t *testing.T) {
-	for _, path := range gedcomFixtures(t) {
+	for _, path := range testcorpus.Fixtures(t) {
 		t.Run(path, func(t *testing.T) {
 			orig, err := os.ReadFile(path)
 			if err != nil {

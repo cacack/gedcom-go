@@ -131,7 +131,7 @@ work left per version, not the versions.
 **Re-encoding.** Not byte-for-byte, and this is measured too. Of 166 corpus
 fixtures, 0 do not survive decode and encode at all; of the 166 that do, 153
 reproduce their header byte for byte and 140 reproduce their record body.
-`byte_roundtrip_test.go` names the reason behind every exception. What remains
+`internal/testcorpus` names the reason behind every exception. What remains
 in the body count is not a defect but a limit of byte comparison itself: a
 source that was not UTF-8 has been transcoded, so its bytes cannot match
 whatever the encoder does, and eight fixtures with malformed lines are rewritten by lenient

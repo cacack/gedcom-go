@@ -59,7 +59,7 @@ for the structure, not that the structure is dropped: every line is kept in
 `Record.Tags` under [ADR 0003](../decisions/0003-lossless-dual-storage.md),
 whether the decoder understands it or not. That is a statement about decoding.
 Whether the encoder writes those raw tags back out is a different question with a
-different answer — see `byte_roundtrip_test.go`, which enumerates where it does
+different answer — see `internal/testcorpus`, which enumerates where it does
 not. This report measures the decoder alone. `TestSpecPaths` runs documents
 generated from the same tables -- every context path, every enumeration value,
 grammar payload variants -- through the encoder, validator and converter; see

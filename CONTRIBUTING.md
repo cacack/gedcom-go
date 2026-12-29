@@ -352,7 +352,7 @@ A race, an OS-specific failure or a break on the `go.mod` floor therefore shows 
 
 Tests that skip under `-short` (`make test-short`, not used in CI) are the ones that walk the whole fixture corpus or a multi-megabyte file:
 
-- root package: `TestJSONRoundTripFixtures`
+- `internal/integration`: `TestJSONRoundTripFixtures`, `TestVersionRoundTrip`
 - `converter`: `TestConvertedEntitiesAgreeWithTags`
 - `decoder`: `TestScaleFixture`, `TestLargeRealWorldFiles`, `TestDecodeDeadlineOnLargeInput`, `TestMaxDiagnosticsBoundsMemory`
 - `encoder`: `TestEncodeRecord_MatchesEncodeForDecodedFiles`, `TestSyncTagsUnmodifiedIsNoOp`, `TestSyncTagsReachesFixpoint`, `TestSyncRoundUnmodifiedConverges`
